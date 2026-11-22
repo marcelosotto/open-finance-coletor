@@ -1,0 +1,137 @@
+# language: pt
+# Casos de uso: UC03, UC04, UC05 — ../casos-de-uso/README.md
+# Regras (RNxx): ../regras-de-negocio.md
+Funcionalidade: Agendar e coletar ativamente os fluxos dos consentimentos
+  Como engenheira de plataforma
+  Quero que cada fluxo seja coletado uma vez, no tempo certo
+  Para gerar tráfego de dados sem desperdiçar cota
+
+  Contexto:
+    Dado que Mariana tem um consentimento "AUTHORISED" com a Instituição A no Banco Estável
+    E a conta dela está "AVAILABLE" na API de Recursos
+
+  # RN10
+  Cenário: A chamada da coleta ativa também é capturada
+    Quando o Coletor coleta as transações da conta de Mariana
+    Então deve existir um evento "chamada.capturada" com a origem "coleta"
+
+  # RN11
+  Esquema do Cenário: Só recurso disponível de consentimento autorizado é coletado
+    Dado que o consentimento está "<consentimento>"
+    E o recurso está "<recurso>"
+    Então o fluxo <resultado> estar na fila
+
+    Exemplos:
+      | consentimento | recurso                 | resultado |
+      | AUTHORISED    | AVAILABLE               | deve      |
+      | AUTHORISED    | TEMPORARILY_UNAVAILABLE | não deve  |
+      | REJECTED      | AVAILABLE               | não deve  |
+
+  # RN11
+  Cenário: Dados Cadastrais não vêm da API de Recursos
+    Dado que o consentimento só tem permissões cadastrais
+    Então nenhum fluxo de recurso deve ser criado
+
+  # RN12
+  Cenário: Incluir um fluxo é configuração
+    Quando o engenheiro liga um fluxo novo na configuração
+    Então o fluxo deve valer sem deploy
+
+  # RN13
+  Esquema do Cenário: A janela sai da data coberta
+    Dado que hoje é 2026-11-22
+    E a data coberta do fluxo é <coberta>
+    Quando o Coletor coleta o fluxo
+    Então deve chamar "<chamada>" de <de> até 2026-11-22
+
+    Exemplos:
+      | coberta    | chamada               | de         |
+      | vazia      | /transactions         | 2025-11-22 |
+      | 2026-11-19 | /transactions-current | 2026-11-19 |
+      | 2026-10-01 | /transactions         | 2026-10-01 |
+
+  # RN14
+  Cenário: As datas vão sempre em par
+    Quando o Coletor chama "/transactions" da conta de Mariana
+    Então a URL deve ter "fromBookingDate" e "toBookingDate"
+
+  # RN14
+  Cenário: Pagamentos de empréstimo são uma foto
+    Dado que Mariana tem um empréstimo no Banco Estável
+    Quando o Coletor coleta o fluxo "pagamentos"
+    Então a chamada deve ser "/contracts/{contractId}/payments" sem datas
+
+  # RN15
+  Cenário: O dia coberto entra de novo
+    Dado que a data coberta é 2026-11-21
+    Quando o Coletor coleta o fluxo
+    Então a janela deve começar em 2026-11-21
+
+  # RN15
+  Cenário: Identificador provisório que muda não é erro do Coletor
+    Dado que uma transação veio com identificador provisório em "TRANSACAO_PROCESSANDO"
+    E no dia seguinte veio "TRANSACAO_EFETIVADA" com o identificador definitivo
+    Então o Coletor deve entregar as duas respostas como vieram
+
+  # RN16
+  Cenário: A data coberta só avança com todas as páginas aceitas
+    Dado uma coleta de 3 páginas
+    E a página 3 ainda não foi aceita pela saída
+    Então a data coberta não deve avançar
+
+  # RN16
+  Cenário: Coleta interrompida recomeça da primeira página
+    Dado que a instância caiu depois da página 2
+    Quando o fluxo é coletado de novo
+    Então a coleta deve começar pela página 1 da mesma janela
+
+  # RN17
+  Cenário: A periodicidade não passa da cota
+    Dado que o endpoint tem cota mensal de 8
+    Quando o engenheiro configura a periodicidade diária
+    Então a configuração deve ser recusada
+
+  # RN18
+  Cenário: Consentimento revogado sai da fila sem esperar o 401
+    Quando o gestor de consentimentos informa que o consentimento de Mariana foi revogado
+    Então os fluxos dele devem ficar bloqueados na próxima atualização
+
+  # RN19
+  Cenário: O Coletor não guarda refresh token
+    Quando o Coletor precisa chamar o Banco Estável
+    Então deve pedir o token de acesso ao gestor de consentimentos
+    E nenhum refresh token deve ser gravado
+
+  # RN20
+  Cenário: Dois workers não coletam o mesmo fluxo
+    Dado duas instâncias fazendo claim ao mesmo tempo
+    Quando há 100 fluxos vencidos
+    Então cada fluxo deve ficar com uma só instância
+
+  # RN20
+  Cenário: O lease é renovado enquanto o worker trabalha
+    Dado que um fluxo está sendo coletado há 3 minutos
+    Então o lease dele deve continuar válido
+
+  # RN21
+  Cenário: Worker que cai devolve o fluxo
+    Dado que a instância caiu com o fluxo em lease
+    Quando passam 2 minutos
+    Então outra instância deve poder pegar o fluxo
+    E o update da instância antiga não deve valer
+
+  # RN22
+  Cenário: Uma transmissora lenta não segura as outras
+    Dado que o Banco Lento demora 10 s por chamada
+    Quando o Coletor trabalha
+    Então os fluxos do Banco Estável devem seguir no ritmo normal
+
+  # RN23
+  Esquema do Cenário: Fluxo fora de ação sai da fila
+    Dado que o fluxo está "<status>"
+    Então ele não deve entrar no claim
+
+    Exemplos:
+      | status        |
+      | bloqueado     |
+      | em quarentena |

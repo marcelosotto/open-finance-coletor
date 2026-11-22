@@ -1,0 +1,54 @@
+# language: pt
+# Casos de uso: UC09, UC14 — ../casos-de-uso/README.md
+# Regras (RNxx): ../regras-de-negocio.md · Contrato: ../contrato-de-saida.md
+Funcionalidade: Cumprir o contrato de saída
+  Como time do MQD e do PCM
+  Quero eventos com formato, campos e versão previsíveis
+  Para consumir o Coletor sem conhecer o armazenamento dele
+
+  # RN60
+  Cenário: Todo evento tem o envelope comum
+    Quando o Coletor emite qualquer evento
+    Então ele deve ter "eventId", "eventType", "schemaVersion", "source", "environment", "producer" e "producedAt"
+
+  # RN60
+  Cenário: chamada.capturada traz o que o PCM precisa
+    Dado que a Instituição A chamou o Banco Estável em "/accounts/v2/accounts" e recebeu 200 em 320 ms
+    Quando sai o evento "chamada.capturada"
+    Então ele deve ter "role" "CLIENT", "clientOrgId", "serverOrgId", "httpMethod", "endpoint", "statusCode" 200, o desfecho "resposta", "timestamp", "processTimespan" e "fapiInteractionId"
+
+  # RN60, RN74
+  Cenário: resposta.capturada traz o corpo inteiro
+    Dado uma resposta 200 de 478 KB em "/accounts/v2/accounts/{accountId}/transactions"
+    Quando sai o evento "resposta.capturada"
+    Então o corpo deve estar inteiro, sem truncar
+    E o evento deve ter a query string e o "x-fapi-interaction-id" enviado e o recebido
+
+  # RN46
+  Cenário: paginacao.concluida aponta a primeira página
+    Quando sai o evento "paginacao.concluida"
+    Então ele deve ter o "traceId" da primeira página, as páginas, o total declarado, os registros recebidos e os identificadores por página
+
+  # RN61
+  Cenário: O eventId é determinístico
+    Dado o mesmo fato emitido duas vezes
+    Então os dois eventos devem ter o mesmo "eventId"
+    E fatos diferentes devem ter "eventId" diferentes
+
+  # RN66
+  Cenário: O descarte é contado
+    Quando um evento não chega à ingestão por qualquer motivo
+    Então o descarte deve estar contado na métrica com o motivo
+
+  # UC14
+  Esquema do Cenário: Mudança de contrato segue o versionamento
+    Dado que o contrato está na versão "1.2.0"
+    Quando a mudança é "<mudanca>"
+    Então a nova versão deve ser "<versao>"
+    E o Coletor deve emitir <emissao>
+
+    Exemplos:
+      | mudanca                    | versao | emissao                              |
+      | campo novo e opcional      | 1.3.0  | só a versão nova                     |
+      | campo removido             | 2.0.0  | as duas versões durante a transição  |
+      | sentido de um campo mudado | 2.0.0  | as duas versões durante a transição  |
