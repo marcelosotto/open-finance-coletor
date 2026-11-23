@@ -15,7 +15,7 @@ Funcionalidade: Cumprir o contrato de envio
   Cenário: chamada.capturada traz o que o Validador PCM precisa, sem corpo
     Dado que a Instituição A chamou o Banco Estável em "/accounts/v2/accounts" e recebeu 200 em 320 ms
     Quando sai o evento "chamada.capturada"
-    Então ele deve ter "role" "CLIENT", "clientOrgId", "serverOrgId", "httpMethod", "endpoint", "statusCode" 200, o desfecho "resposta", "timestamp", "processTimespan" e "fapiInteractionId"
+    Então ele deve ter "role" "CLIENT", "clientOrgId", "serverOrgId", "httpMethod", "endpoint", "statusCode" 200, o "outcome" "response", "timestamp", "processTimespan" e "fapiInteractionId"
     E ele não deve ter corpo nem query string
 
   # RN60, RN74

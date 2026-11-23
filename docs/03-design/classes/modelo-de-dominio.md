@@ -119,7 +119,7 @@ classDiagram
 ## Entidades e invariantes
 | Entidade | Invariantes | Regras |
 |---|---|---|
-| **Chamada** | Tem papel e origem (`trafego` ou `coleta`). Sem status quando o desfecho é `timeout` ou `rede`. Nunca carrega credencial nem documento em claro depois do pipeline. | [RN01](../../01-requisitos/regras-de-negocio.md#rn01), [RN03](../../01-requisitos/regras-de-negocio.md#rn03), [RN06](../../01-requisitos/regras-de-negocio.md#rn06), [RN73](../../01-requisitos/regras-de-negocio.md#rn73) |
+| **Chamada** | Tem papel e origem (`trafego` ou `coleta`). Sem status quando o desfecho é `connection-failure` ou `cancelled-before-send`; com 408 no `timeout`. Nunca carrega credencial nem documento em claro depois do pipeline. | [RN01](../../01-requisitos/regras-de-negocio.md#rn01), [RN03](../../01-requisitos/regras-de-negocio.md#rn03), [RN06](../../01-requisitos/regras-de-negocio.md#rn06), [RN73](../../01-requisitos/regras-de-negocio.md#rn73) |
 | **Endpoint** | Identificado pelo template oficial e pela versão. Desconhecido quando a URL não casa com o catálogo. | [RN04](../../01-requisitos/regras-de-negocio.md#rn04), [RN90](../../01-requisitos/regras-de-negocio.md#rn90) |
 | **Cliente** | Só existe como pseudônimo, com a versão da chave. | [RN71](../../01-requisitos/regras-de-negocio.md#rn71), [RN72](../../01-requisitos/regras-de-negocio.md#rn72) |
 | **Fluxo** | Um por recurso × fluxo coletado. Estado `ativo`, `bloqueado` ou `em quarentena`. A data coberta só avança com a coleta completa e aceita pelos dois ingestores. No máximo um lease válido. | [RN16](../../01-requisitos/regras-de-negocio.md#rn16), [RN20](../../01-requisitos/regras-de-negocio.md#rn20), [RN23](../../01-requisitos/regras-de-negocio.md#rn23) |

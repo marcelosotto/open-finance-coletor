@@ -13,7 +13,7 @@ O Validador MQD e o Validador PCM precisam ver o mesmo pseudônimo para o mesmo 
 - **Chave:**
   - uma **chave única da plataforma**, com valor aleatório gerado pelo time de segurança;
   - guardada no cofre de segredos da instituição;
-  - com versão e rotação. Todo evento traz `pseudonymKeyVersion` ([RN72](../01-requisitos/regras-de-negocio.md#rn72)).
+  - com versão e rotação. Todo evento traz `hmacKeyVersion`, ao lado do `documentHash` ([RN72](../01-requisitos/regras-de-negocio.md#rn72)).
 - **Quem calcula:** só a biblioteca de captura lê a chave. Ela calcula o pseudônimo uma única vez, na captura e na coleta ativa ([RN71](../01-requisitos/regras-de-negocio.md#rn71)). Os Validadores recebem o pseudônimo pronto e nunca leem a chave.
 - **Dono da chave:** o Coletor.
 - **Ambiente local:** uma chave falsa e fixa, que nunca é usada fora dele.

@@ -100,12 +100,13 @@ Funcionalidade: Capturar o tráfego Open Finance nas duas pontas
   Esquema do Cenário: Chamada sem resposta também é capturada
     Dado que a chamada da Instituição A ao Banco Lento termina em "<falha>"
     Quando o registro chega ao Coletor
-    Então o evento "chamada.capturada" deve ter o desfecho "<desfecho>" e o "statusCode" <status>
+    Então o evento "chamada.capturada" deve ter o "outcome" "<outcome>" e o "statusCode" <status>
 
     Exemplos:
-      | falha                     | desfecho | status |
-      | 15 s sem resposta         | timeout  | 408    |
-      | conexão recusada          | rede     | vazio  |
+      | falha                          | outcome               | status |
+      | 15 s sem resposta              | timeout               | 408    |
+      | conexão recusada               | connection-failure    | vazio  |
+      | cancelada antes de ser enviada | cancelled-before-send | vazio  |
 
   # RN05a
   Cenário: Cada página leva o seu próprio x-fapi-interaction-id

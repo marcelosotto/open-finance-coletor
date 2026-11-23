@@ -1,6 +1,6 @@
 # Contrato de envio
 
-> **Rascunho, versão 0.3.0.** Este documento substitui o contrato de saída 0.1.0. A versão 0.1.0 previa uma API de ingestão única. A versão 0.2.0 prevê um ingestor por módulo ([ADR-001](../05-adr/ADR-001-um-ingestor-por-modulo.md)). A versão 0.3.0 segue a definição de `processTimespan` da release 2026D e troca `firstByteAt` e `lastByteAt` por `timeToFirstByte`.
+> **Rascunho, versão 0.4.0.** Este documento substitui o contrato de saída 0.1.0. A versão 0.1.0 previa uma API de ingestão única. A versão 0.2.0 prevê um ingestor por módulo ([ADR-001](../05-adr/ADR-001-um-ingestor-por-modulo.md)). A versão 0.3.0 segue a definição de `processTimespan` da release 2026D e troca `firstByteAt` e `lastByteAt` por `timeToFirstByte`. A versão 0.4.0 usa os mesmos nomes e valores do contrato de entrada do Validador PCM ([D17](#divergencias)).
 > Duas partes ainda dependem de outras áreas:
 > - o tratamento do corpo e a retenção dependem do jurídico ([Q03](../07-gerenciamento/perguntas.md#q03), [Q09](../07-gerenciamento/perguntas.md#q09));
 > - a infraestrutura dos ingestores depende do time de infra ([Q07](../07-gerenciamento/perguntas.md#q07)).
@@ -79,39 +79,38 @@ Um registro por chamada Open Finance. O papel vem em `role`, como no reporte ofi
 | Campo | Tipo | Obrigatório | Descrição | Campo oficial da PCM |
 |---|---|---|---|---|
 | `role` | `CLIENT` \| `SERVER` | Sim | `CLIENT`: a instituição pediu os dados (receptora). `SERVER`: a instituição respondeu (transmissora) | `role` |
-| `fapiInteractionId` | UUID | Sim, exceto quando não há valor em nenhuma ponta | No `CLIENT`, o valor enviado. No `SERVER`, o valor recebido ou, se não veio, o que a instituição gerou | `fapiInteractionId` |
-| `fapiInteractionIdResponse` | UUID ou vazio | Sim | O valor que voltou na resposta. Vazio quando não houve resposta | — |
-| `fapiInteractionIdGenerated` | booleano | Sim | No `SERVER`, indica que a instituição gerou o valor porque ele não veio | — |
+| `fapiInteractionId` | UUID | Sim | No `CLIENT`, o valor enviado em `x-fapi-interaction-id`. No `SERVER`, o valor usado na resposta: o recebido ou, se não veio, o que a instituição gerou | `fapiInteractionId` |
+| `receivedFapiInteractionId` | UUID ou vazio | Sim | No `CLIENT`, o valor que voltou na resposta, vazio se não houve resposta. No `SERVER`, o valor que veio na requisição, vazio se a instituição gerou o valor | — |
 | `correlationId` | texto (até 100) | Não | Liga as páginas de uma consulta da coleta ativa ([RN05a](regras-de-negocio.md#rn05a)) | `correlationId` |
-| `attempt` | inteiro ≥ 1 | Sim | 1 na primeira chamada; 2 ou mais nas repetições da coleta ativa. No tráfego, sempre 1 | — |
+| `attempt` | inteiro ≥ 1 | Sim | 1 na primeira chamada; 2 ou mais nas repetições. Na coleta ativa, o Coletor numera as repetições. No tráfego dos produtos, a biblioteca não vê as repetições do sistema e envia sempre 1 | — |
 | `clientOrgId` | UUID | Sim | Organização que fez a chamada | `clientOrgId` |
 | `clientSSId` | UUID | Sim no `CLIENT`; no `SERVER`, quando conhecido | Software statement de quem chamou | `clientSSId` |
 | `serverOrgId` | UUID | Sim | Organização chamada | `serverOrgId` |
 | `endpoint` | texto | Sim, vazio se desconhecido | Template da lista de endpoints aceitos pela PCM ([RN93](regras-de-negocio.md#rn93)) | `endpoint` |
 | `unknownEndpoint` | booleano | Sim | URL fora do catálogo ([RN04](regras-de-negocio.md#rn04)) | — |
+| `path` | texto | Sim | Caminho chamado, **sem** query string, para o Validador PCM conferir o template ou resolver o de um endpoint fora do catálogo. Os identificadores do caminho são técnicos ([RN75](regras-de-negocio.md#rn75)) | — |
 | `apiVersion`, `family`, `frequencyClass` | texto | Sim, vazios se desconhecido | Vêm do catálogo | — |
 | `httpMethod` | `GET` \| `POST` \| `PUT` \| `DELETE` \| `PATCH` | Sim | | `httpMethod` |
 | `endpointUriPrefix` | texto (até 200) | Sim no `CLIENT` | `https://{host}/{prefixo antes de /open-banking}`. Em `/token` e `/register`, a URL inteira | `endpointUriPrefix` |
-| `statusCode` | inteiro ou vazio | Sim | Status HTTP. Timeout é **408** ([RN06a](regras-de-negocio.md#rn06a)). Vazio só em erro de rede | `statusCode` |
-| `outcome` | `resposta` \| `timeout` \| `rede` \| `cancelada` | Sim | Como a chamada terminou | — |
-| `statusOrigin` | `contraparte` \| `intermediario` | Sim | Se o status veio da contraparte ou de um proxy ou gateway no caminho | — |
-| `errorCode` | texto ou vazio | Não | `errors[0].code` do corpo de um 4XX ou 5XX. A biblioteca lê o código e não envia o corpo | — |
+| `statusCode` | inteiro de 200 a 599 ou vazio | Sim | Status HTTP. Timeout é **408** ([RN06a](regras-de-negocio.md#rn06a)). Nunca `0`: sem nenhum status, fica vazio e `outcome` diz por quê | `statusCode` |
+| `outcome` | `response` \| `timeout` \| `connection-failure` \| `cancelled-before-send` | Sim | Como a chamada terminou. `cancelled-before-send`: a chamada não saiu da instituição. Uma chamada cancelada depois de enviada sai como `connection-failure`, ou como `timeout` se passou de 15 s ([RN06a](regras-de-negocio.md#rn06a)) | — |
+| `statusOrigin` | `counterparty` \| `intermediary` | Sim | Se o status veio da contraparte ou de um intermediário no caminho (proxy, gateway, WAF) | — |
 | `timestamp` | data-hora UTC com ms | Sim | `CLIENT`: logo antes do primeiro byte enviado. `SERVER`: chegada da chamada ([RN06](regras-de-negocio.md#rn06)) | `timestamp` |
 | `processTimespan` | inteiro (ms), maior que zero | Sim | Pela definição oficial vigente na data da chamada ([F19](../00-visao-geral/referencias.md#f19)). Desde a release 2026D: no `CLIENT`, do `timestamp` até o **último byte** da resposta recebido, antes de qualquer processamento; no `SERVER`, da chegada até o último byte da resposta enviado. Em timeout, o tempo esperado ([RN06](regras-de-negocio.md#rn06)) | `processTimespan` |
 | `timeToFirstByte` | inteiro (ms) ou vazio | Sim | Campo próprio, igual ao do Validador PCM: do `timestamp` até o primeiro byte da resposta, recebido no `CLIENT` e enviado no `SERVER`. Guarda a medida da definição anterior (2026B). Vazio quando não houve resposta | — |
 | `responseBytes` | inteiro | Sim | Tamanho do corpo da resposta | — |
-| `additionalInfo` | objeto | Sim (`{}` se vazio) | Atributos oficiais conhecidos na captura, sempre com o nome oficial: `consentId`, `personType`, `grantType`, `clientIp`, `dropReason` e outros da spec | `additionalInfo` |
-| `customerPseudonym` | 64 hex ou vazio | Não | HMAC-SHA256 do documento ([RN71](regras-de-negocio.md#rn71)) | — |
-| `pseudonymKeyVersion` | texto | Sim se houver pseudônimo | Versão da chave ([RN72](regras-de-negocio.md#rn72)) | — |
+| `additionalInfo` | objeto | Sim (`{}` se vazio) | Atributos oficiais conhecidos na captura, sempre com o nome oficial: `consentId`, `personType`, `grantType`, `clientIp`, `dropReason`, `errorCodes` e outros da spec. `errorCodes` é o `errors[0].code` do corpo de um 4XX ou 5XX: a biblioteca lê o código e não envia o corpo | `additionalInfo` |
+| `documentHash` | 64 hex ou vazio | Não | Pseudônimo do cliente: HMAC-SHA256 do documento, com a chave única da plataforma ([RN71](regras-de-negocio.md#rn71)) | — |
+| `hmacKeyVersion` | texto | Sim se houver `documentHash` | Versão da chave usada ([RN72](regras-de-negocio.md#rn72)) | — |
 
-**Nunca vão no evento:** o corpo, a query string, a URL real com identificadores, o documento em claro e qualquer credencial ([RN73](regras-de-negocio.md#rn73)).
+**Nunca vão no evento:** o corpo, a query string, a URL com host e query string, o documento em claro e qualquer credencial ([RN73](regras-de-negocio.md#rn73)).
 
 ## <a id="resposta-capturada"></a>`resposta.capturada` (Validador MQD)
 Um evento por resposta que passa no filtro do MQD, nos dois papéis, com o corpo ([RN60](regras-de-negocio.md#rn60), [RN74](regras-de-negocio.md#rn74)).
 
 | Campo | Tipo | Obrigatório | Descrição |
 |---|---|---|---|
-| `role`, `fapiInteractionId`, `fapiInteractionIdResponse`, `correlationId`, `clientOrgId`, `serverOrgId`, `endpoint`, `apiVersion`, `family`, `frequencyClass`, `httpMethod`, `statusCode`, `timestamp`, `customerPseudonym`, `pseudonymKeyVersion` | como em `chamada.capturada` | Sim (o pseudônimo, quando houver) | Ligam a resposta à medição da mesma chamada |
+| `role`, `fapiInteractionId`, `receivedFapiInteractionId`, `correlationId`, `clientOrgId`, `serverOrgId`, `endpoint`, `apiVersion`, `family`, `frequencyClass`, `httpMethod`, `statusCode`, `timestamp`, `documentHash`, `hmacKeyVersion` | como em `chamada.capturada` | Sim (o `documentHash`, quando houver) | Ligam a resposta à medição da mesma chamada |
 | `query` | texto | Sim (vazio se não houver) | Query string da requisição, para as regras de janela de datas |
 | `consentId`, `resourceId` | texto | Não | Identificadores técnicos ([RN75](regras-de-negocio.md#rn75)) |
 | `page` | inteiro ≥ 1 | Sim | Posição na paginação. Fora da coleta ativa, é 1 |
@@ -176,7 +175,7 @@ Fontes:
 - o ADR-003 do Validador MQD e o ADR-002 do Validador PCM;
 - as decisões do usuário de 22/11/2026.
 
-O Validador MQD já aplicou as decisões (commit `354df2b`). Ver [conferência com o Validador MQD](#conferencia-mqd). O Validador PCM ainda precisa acompanhá-las. Os campos de tempo já batem com o contrato de entrada dele: `timestamp`, `processTimespan` pela release 2026D e `timeToFirstByte` (ponto 2 da lista dele).
+O Validador MQD já aplicou as decisões (commit `354df2b`). Ver [conferência com o Validador MQD](#conferencia-mqd). O Validador PCM ainda precisa acompanhá-las. Os campos de `chamada.capturada` já batem com o contrato de entrada dele: os de tempo (ponto 2 da lista dele) e os nomes e valores (ponto 1, [D17](#divergencias)).
 
 | # | Ponto | Decisão | Situação |
 |---|---|---|---|
@@ -196,6 +195,7 @@ O Validador MQD já aplicou as decisões (commit `354df2b`). Ver [conferência c
 | D14 | Retenção e reenvio | O produtor não guarda nada depois do aceite, e o reenvio é feito pela releitura do log. Prazos propostos: log por 30 dias, eventos e resultados por 90 dias, divergências e indicadores por 13 meses. | ✅ Reenvio resolvido. ⏳ **Prazos pendentes do jurídico** ([Q09](../07-gerenciamento/perguntas.md#q09)) |
 | D15 | Encaminhar ao MQD oficial | Ninguém encaminha. O Validador MQD só valida e avisa, e o envio oficial continua no sistema atual. | ✅ Resolvido |
 | D16 | MQD só em `GET` | A biblioteca filtra: só vai ao Validador MQD o `GET` 2XX com corpo, por filtro configurável. O Validador PCM recebe todas as chamadas. | ✅ Resolvido |
+| D17 | Nomes e valores iguais aos do Validador PCM | Pela decisão de nomes iguais nos três módulos: `errorCodes` (nome oficial, dentro de `additionalInfo`) no lugar de `errorCode`; `documentHash` e `hmacKeyVersion` no lugar de `customerPseudonym` e `pseudonymKeyVersion`; `receivedFapiInteractionId` no lugar de `fapiInteractionIdResponse` e `fapiInteractionIdGenerated`; `outcome` com `response`, `timeout`, `connection-failure` e `cancelled-before-send`; `statusOrigin` com `counterparty` e `intermediary`. Entra `path`, sem query string. `attempt` já existia. No tráfego dos produtos, `attempt` é sempre 1, porque a biblioteca não vê as repetições do sistema | ✅ Resolvido. O contrato do Validador PCM lista `errorCodes`, `consentId`, `grantType` e `personType` como linhas próprias, marcadas como `additionalInfo`; aqui eles vão dentro de `additionalInfo`, como no reporte oficial |
 
 ### <a id="conferencia-mqd"></a>Conferência com o contrato de entrada do Validador MQD
 Fonte: o `contrato-de-entrada.md` do Validador MQD, no commit `354df2b`, lido em 22/11/2026. A lista de diferenças dele foi feita contra o contrato 0.1.0.
