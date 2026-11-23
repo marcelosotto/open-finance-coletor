@@ -1,6 +1,6 @@
 # Contrato de envio
 
-> **Rascunho, versão 0.2.0.** Este documento substitui o contrato de saída 0.1.0. A versão 0.1.0 previa uma API de ingestão única. A versão 0.2.0 prevê um ingestor por módulo ([ADR-001](../05-adr/ADR-001-um-ingestor-por-modulo.md)).
+> **Rascunho, versão 0.3.0.** Este documento substitui o contrato de saída 0.1.0. A versão 0.1.0 previa uma API de ingestão única. A versão 0.2.0 prevê um ingestor por módulo ([ADR-001](../05-adr/ADR-001-um-ingestor-por-modulo.md)). A versão 0.3.0 segue a definição de `processTimespan` da release 2026D e troca `firstByteAt` e `lastByteAt` por `timeToFirstByte`.
 > Duas partes ainda dependem de outras áreas:
 > - o tratamento do corpo e a retenção dependem do jurídico ([Q03](../07-gerenciamento/perguntas.md#q03), [Q09](../07-gerenciamento/perguntas.md#q09));
 > - a infraestrutura dos ingestores depende do time de infra ([Q07](../07-gerenciamento/perguntas.md#q07)).
@@ -97,9 +97,8 @@ Um registro por chamada Open Finance. O papel vem em `role`, como no reporte ofi
 | `statusOrigin` | `contraparte` \| `intermediario` | Sim | Se o status veio da contraparte ou de um proxy ou gateway no caminho | — |
 | `errorCode` | texto ou vazio | Não | `errors[0].code` do corpo de um 4XX ou 5XX. A biblioteca lê o código e não envia o corpo | — |
 | `timestamp` | data-hora UTC com ms | Sim | `CLIENT`: logo antes do primeiro byte enviado. `SERVER`: chegada da chamada ([RN06](regras-de-negocio.md#rn06)) | `timestamp` |
-| `firstByteAt` | data-hora UTC com ms ou vazio | Sim | `CLIENT`: primeiro byte da resposta recebido | — |
-| `lastByteAt` | data-hora UTC com ms ou vazio | Sim | `CLIENT`: último byte recebido. `SERVER`: fim do envio da resposta | — |
-| `processTimespan` | inteiro (ms) | Sim | Calculado como a PCM define: no `CLIENT`, até o primeiro byte; no `SERVER`, até o fim do envio; em timeout, o tempo esperado | `processTimespan` |
+| `processTimespan` | inteiro (ms), maior que zero | Sim | Pela definição oficial vigente na data da chamada ([F19](../00-visao-geral/referencias.md#f19)). Desde a release 2026D: no `CLIENT`, do `timestamp` até o **último byte** da resposta recebido, antes de qualquer processamento; no `SERVER`, da chegada até o último byte da resposta enviado. Em timeout, o tempo esperado ([RN06](regras-de-negocio.md#rn06)) | `processTimespan` |
+| `timeToFirstByte` | inteiro (ms) ou vazio | Sim | Campo próprio, igual ao do Validador PCM: do `timestamp` até o primeiro byte da resposta, recebido no `CLIENT` e enviado no `SERVER`. Guarda a medida da definição anterior (2026B). Vazio quando não houve resposta | — |
 | `responseBytes` | inteiro | Sim | Tamanho do corpo da resposta | — |
 | `additionalInfo` | objeto | Sim (`{}` se vazio) | Atributos oficiais conhecidos na captura, sempre com o nome oficial: `consentId`, `personType`, `grantType`, `clientIp`, `dropReason` e outros da spec | `additionalInfo` |
 | `customerPseudonym` | 64 hex ou vazio | Não | HMAC-SHA256 do documento ([RN71](regras-de-negocio.md#rn71)) | — |
@@ -177,7 +176,7 @@ Fontes:
 - o ADR-003 do Validador MQD e o ADR-002 do Validador PCM;
 - as decisões do usuário de 22/11/2026.
 
-O Validador MQD já aplicou as decisões (commit `354df2b`). Ver [conferência com o Validador MQD](#conferencia-mqd). O Validador PCM ainda precisa acompanhá-las.
+O Validador MQD já aplicou as decisões (commit `354df2b`). Ver [conferência com o Validador MQD](#conferencia-mqd). O Validador PCM ainda precisa acompanhá-las. Os campos de tempo já batem com o contrato de entrada dele: `timestamp`, `processTimespan` pela release 2026D e `timeToFirstByte` (ponto 2 da lista dele).
 
 | # | Ponto | Decisão | Situação |
 |---|---|---|---|
@@ -186,7 +185,7 @@ O Validador MQD já aplicou as decisões (commit `354df2b`). Ver [conferência c
 | D3 | Língua e nomes dos campos | Nomes oficiais da PCM nos três módulos. O que não tem nome oficial fica em inglês. | ✅ Resolvido |
 | D4 | Papel | `role` = `CLIENT` \| `SERVER` | ✅ Resolvido |
 | D5 | Chave de idempotência | `eventId` UUID nos três módulos | ✅ Resolvido |
-| D6 | Instantes | `timestamp`, `firstByteAt`, `lastByteAt` e `processTimespan` já calculado. No `CLIENT`, `processTimespan` vai até o primeiro byte | ✅ Resolvido |
+| D6 | Instantes | `timestamp`, `processTimespan` já calculado e `timeToFirstByte`, com os mesmos nomes do contrato de entrada do Validador PCM. `processTimespan` segue a release 2026D: até o último byte nos dois papéis ([F19](../00-visao-geral/referencias.md#f19)). A medida até o primeiro byte vai em `timeToFirstByte` | ✅ Resolvido |
 | D7 | Timeout | `statusCode` 408, com `outcome` = `timeout` | ✅ Resolvido |
 | D8 | Quem produz a medição `SERVER` | A biblioteca, como middleware nas APIs que respondem. É o mesmo jeito de medir nas duas pontas. O sistema de reporte não é a fonte. | ✅ Resolvido ([ADR-003](../05-adr/ADR-003-captura-por-biblioteca.md)) |
 | D9 | Respostas do ingestor | 202 com recusas por posição; 400, 413, 429 e 503 | ✅ Resolvido |

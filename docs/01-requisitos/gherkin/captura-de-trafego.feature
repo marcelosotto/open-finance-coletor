@@ -30,7 +30,7 @@ Funcionalidade: Capturar o tráfego Open Finance nas duas pontas
     Dado que a biblioteca está instalada como middleware na API de contas da Instituição A
     Quando o Banco Alfa chama "/accounts/v2/accounts"
     Então deve sair "chamada.capturada" com "role" "SERVER"
-    E "processTimespan" deve ir da chegada da chamada ao fim do envio da resposta
+    E "processTimespan" deve ir da chegada da chamada ao último byte da resposta enviado
 
   # RN03
   Cenário: O registro traz os dados da chamada
@@ -74,18 +74,27 @@ Funcionalidade: Capturar o tráfego Open Finance nas duas pontas
     E a métrica de descarte com o motivo "fila_cheia" deve somar 1
 
   # RN06
-  Esquema do Cenário: Os instantes seguem a definição da PCM oficial
+  Esquema do Cenário: Os instantes seguem a definição da PCM oficial da release 2026D
     Dado que a chamada com "role" "<role>" começou às 10:00:00.000
-    E o primeiro byte da resposta chegou às 10:00:00.200
-    E o último byte da resposta foi às 10:00:00.900
+    E o primeiro byte da resposta passou às 10:00:00.200
+    E o último byte da resposta passou às 10:00:00.900
     Quando sai o evento "chamada.capturada"
     Então "timestamp" deve ser 10:00:00.000
-    E "processTimespan" deve ser <processTimespan>
+    E "processTimespan" deve ser 900
+    E "timeToFirstByte" deve ser 200
 
     Exemplos:
-      | role   | processTimespan |
-      | CLIENT | 200             |
-      | SERVER | 900             |
+      | role   |
+      | CLIENT |
+      | SERVER |
+
+  # RN06
+  Cenário: Timeout não tem primeiro byte
+    Dado que a chamada da Instituição A ao Banco Lento não recebeu resposta em 15 segundos
+    Quando sai o evento "chamada.capturada"
+    Então "statusCode" deve ser 408
+    E "processTimespan" deve ser o tempo esperado
+    E "timeToFirstByte" deve ficar vazio
 
   # RN06a
   Esquema do Cenário: Chamada sem resposta também é capturada
