@@ -1,9 +1,7 @@
 # Contrato de envio
 
 > **Rascunho, versão 0.4.0.** Este documento substitui o contrato de saída 0.1.0. A versão 0.1.0 previa uma API de ingestão única. A versão 0.2.0 prevê um ingestor por módulo ([ADR-001](../05-adr/ADR-001-um-ingestor-por-modulo.md)). A versão 0.3.0 segue a definição de `processTimespan` da release 2026D e troca `firstByteAt` e `lastByteAt` por `timeToFirstByte`. A versão 0.4.0 usa os mesmos nomes e valores do contrato de entrada do Validador PCM ([D17](#divergencias)).
-> Duas partes ainda dependem de outras áreas:
-> - o tratamento do corpo e a retenção dependem do jurídico ([Q03](../07-gerenciamento/perguntas.md#q03), [Q09](../07-gerenciamento/perguntas.md#q09));
-> - a infraestrutura dos ingestores depende do time de infra ([Q07](../07-gerenciamento/perguntas.md#q07)).
+> O tratamento do corpo e a retenção ainda dependem do jurídico ([Q03](../07-gerenciamento/perguntas.md#q03), [Q09](../07-gerenciamento/perguntas.md#q09)). A infraestrutura atrás dos ingestores foi decidida em 23/11/2026: Kafka da plataforma com releitura de 30 dias ([Q07](../07-gerenciamento/perguntas.md#q07)).
 
 Relacionados: [regras de negócio](regras-de-negocio.md) · [referências](../00-visao-geral/referencias.md) · [modelo de dados](../04-dados/modelo-de-dados.md) · [confronto com a POC](confronto-com-a-poc.md)
 
@@ -179,7 +177,7 @@ O Validador MQD já aplicou as decisões (commit `354df2b`). Ver [conferência c
 
 | # | Ponto | Decisão | Situação |
 |---|---|---|---|
-| D1 | Transporte e dono da ingestão | Um ingestor por módulo. A biblioteca envia a cada um em HTTP com JSON gzip, em lotes. gRPC só se o teste de carga pedir. | ✅ Resolvido ([ADR-001](../05-adr/ADR-001-um-ingestor-por-modulo.md)). A infraestrutura atrás de cada ingestor depende do time de infra ([Q07](../07-gerenciamento/perguntas.md#q07)) |
+| D1 | Transporte e dono da ingestão | Um ingestor por módulo. A biblioteca envia a cada um em HTTP com JSON gzip, em lotes. gRPC só se o teste de carga pedir. | ✅ Resolvido ([ADR-001](../05-adr/ADR-001-um-ingestor-por-modulo.md)). Atrás de cada ingestor, o Kafka da plataforma, com tópico, ACL e retenção por módulo ([Q07](../07-gerenciamento/perguntas.md#q07)) |
 | D2 | Nome dos eventos | Um registro por chamada, `chamada.capturada`, com `role`, como no reporte oficial. Não há eventos separados por papel. | ✅ Resolvido |
 | D3 | Língua e nomes dos campos | Nomes oficiais da PCM nos três módulos. O que não tem nome oficial fica em inglês. | ✅ Resolvido |
 | D4 | Papel | `role` = `CLIENT` \| `SERVER` | ✅ Resolvido |

@@ -20,7 +20,7 @@ O usuário decidiu que existe uma base de transações. O time de engenharia de 
 - O documento em claro nunca é gravado.
 - O acesso é restrito ao time de engenharia de Open Finance. A base não faz parte do [contrato de envio](../01-requisitos/contrato-de-envio.md), e nenhum outro módulo nem produto a lê.
 - A gravação na base não segura a coleta. Uma falha nela é contada e alertada, e a data coberta avança pelo aceite dos ingestores ([RN16](../01-requisitos/regras-de-negocio.md#rn16)).
-- **Armazenamento proposto:** ClickHouse, particionado por mês, com TTL igual à retenção. Depende do time de infra ([Q07](../07-gerenciamento/perguntas.md#q07)).
+- **Armazenamento:** ClickHouse gerenciado no modelo BYOC, dentro da conta de nuvem da instituição, particionado por mês e com TTL igual à retenção ([Q07](../07-gerenciamento/perguntas.md#q07), [ADR-002](ADR-002-stack-e-execucao-local.md)). Localmente, um contêiner ClickHouse. O jurídico ainda precisa revisar o acesso de operação do fornecedor do ClickHouse ([Q12](../07-gerenciamento/perguntas.md#q12)).
 - **Retenção:** pendente do jurídico ([Q09](../07-gerenciamento/perguntas.md#q09)).
 
 ## Alternativas consideradas

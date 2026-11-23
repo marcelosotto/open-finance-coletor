@@ -7,7 +7,7 @@ Todas ficam como **Proposto** até a aprovação. O staff de engenharia aprova a
 | ID | Título | Status |
 |---|---|---|
 | [001](ADR-001-um-ingestor-por-modulo.md) | Envio a um ingestor por módulo | Proposto |
-| [002](ADR-002-stack-e-execucao-local.md) | .NET 10, MongoDB, Redis e execução 100% local | Proposto, depende do time de infra |
+| [002](ADR-002-stack-e-execucao-local.md) | .NET 10, MongoDB, Redis e execução 100% local | Proposto. Stack decidida em 23/11/2026; produção e serviços de apoio dependem do time de infra |
 | [003](ADR-003-captura-por-biblioteca.md) | Captura por biblioteca nos dois lados da chamada | Proposto |
 | [004](ADR-004-base-de-transacoes-para-engenharia.md) | Base de transações só para análise da engenharia | Proposto, depende do jurídico |
 | [005](ADR-005-buffer-de-envio.md) | Buffer de envio em memória nos sistemas e durável na coleta ativa | Proposto |

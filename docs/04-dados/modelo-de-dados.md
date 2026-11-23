@@ -2,7 +2,7 @@
 
 Relacionados: [modelo de domínio](../03-design/classes/modelo-de-dominio.md) · [contrato de envio](../01-requisitos/contrato-de-envio.md) · [ADR-002](../05-adr/ADR-002-stack-e-execucao-local.md) · [ADR-004](../05-adr/ADR-004-base-de-transacoes-para-engenharia.md) · [ADR-005](../05-adr/ADR-005-buffer-de-envio.md) · [ADR-007](../05-adr/ADR-007-tpm-e-cota.md)
 
-MongoDB, Redis e ClickHouse são proposta, pendentes do time de infra ([Q07](../07-gerenciamento/perguntas.md#q07)). As coleções, as chaves e a tabela abaixo também são proposta.
+MongoDB, Redis e ClickHouse foram decididos em 23/11/2026 ([Q07](../07-gerenciamento/perguntas.md#q07), [ADR-002](../05-adr/ADR-002-stack-e-execucao-local.md)). O ClickHouse é gerenciado no modelo BYOC, dentro da conta de nuvem da instituição. As coleções, as chaves e a tabela abaixo continuam proposta.
 
 Tudo aqui pertence à coleta ativa e à API de operação. A biblioteca de captura, nos sistemas da instituição, não grava nada: o buffer dela fica em memória.
 
@@ -149,7 +149,7 @@ O cliente entra na chave só como pseudônimo. Redis perdido zera os contadores:
 ## ClickHouse
 | Tabela | Conteúdo | Observações |
 |---|---|---|
-| `transacoes` | Um registro por item de `data[]` das páginas da coleta ativa ([RN47](../01-requisitos/regras-de-negocio.md#rn47)) | `MergeTree` particionada por mês, ordenada por `transmissora`, `familia`, `resourceId`, `recordId`. TTL igual à retenção, pendente do jurídico ([Q09](../07-gerenciamento/perguntas.md#q09)). Acesso só do time de engenharia de Open Finance. A deduplicação fica na leitura ([RN15](../01-requisitos/regras-de-negocio.md#rn15)) |
+| `transacoes` | Um registro por item de `data[]` das páginas da coleta ativa ([RN47](../01-requisitos/regras-de-negocio.md#rn47)) | `MergeTree` particionada por mês, ordenada por `transmissora`, `familia`, `resourceId`, `recordId`. TTL igual à retenção, pendente do jurídico ([Q09](../07-gerenciamento/perguntas.md#q09)). Roda no ClickHouse BYOC; o acesso de operação do fornecedor também depende do jurídico ([Q12](../07-gerenciamento/perguntas.md#q12)). Acesso só do time de engenharia de Open Finance. A deduplicação fica na leitura ([RN15](../01-requisitos/regras-de-negocio.md#rn15)) |
 
 ## O que não é gravado
 - **Documento do cliente em claro:** vira pseudônimo na biblioteca e é descartado ([RN71](../01-requisitos/regras-de-negocio.md#rn71)).

@@ -2,7 +2,7 @@
 
 Níveis: [C1 — Contexto](C1-contexto.md) · [C2 — Contêineres](C2-conteineres.md) · [C3 — Componentes](C3-componentes.md)
 
-Mostra as classes e interfaces principais dos componentes críticos. É uma **proposta** para as specs. Os nomes podem mudar no `/speckit-plan`, mas as responsabilidades e as fronteiras não mudam sem atualizar este documento. Stack pendente do time de infra ([Q07](../../07-gerenciamento/perguntas.md#q07), [ADR-002](../../05-adr/ADR-002-stack-e-execucao-local.md)).
+Mostra as classes e interfaces principais dos componentes críticos. É uma **proposta** para as specs. Os nomes podem mudar no `/speckit-plan`, mas as responsabilidades e as fronteiras não mudam sem atualizar este documento. Stack decidida em 23/11/2026 ([Q07](../../07-gerenciamento/perguntas.md#q07), [ADR-002](../../05-adr/ADR-002-stack-e-execucao-local.md)): .NET 10, MongoDB, Redis e ClickHouse BYOC. As classes de `Infra` não dependem de onde o Coletor roda em produção ([Q14](../../07-gerenciamento/perguntas.md#q14)).
 
 ## Projetos e namespaces
 

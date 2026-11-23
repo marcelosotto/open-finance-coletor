@@ -2,7 +2,7 @@
 
 Níveis: [C1 — Contexto](C1-contexto.md) · [C3 — Componentes](C3-componentes.md) · [C4 — Código](C4-codigo.md)
 
-A stack é proposta e depende do time de infra ([Q07](../../07-gerenciamento/perguntas.md#q07), [ADR-002](../../05-adr/ADR-002-stack-e-execucao-local.md)). O ambiente inteiro roda local com `docker compose`.
+A stack foi decidida em 23/11/2026 ([Q07](../../07-gerenciamento/perguntas.md#q07), [ADR-002](../../05-adr/ADR-002-stack-e-execucao-local.md)). Onde ela roda em produção e os serviços de apoio, como o cofre de segredos, ainda dependem do time de infra ([Q14](../../07-gerenciamento/perguntas.md#q14), [Q15](../../07-gerenciamento/perguntas.md#q15)). O ambiente inteiro roda local com `docker compose`.
 
 ```mermaid
 flowchart TB
@@ -16,6 +16,7 @@ flowchart TB
   bo["<b>Back-office comum</b><br/><small>Menu Coletor</small>"]
   imqd["<b>Ingestor do Validador MQD</b>"]
   ipcm["<b>Ingestor do Validador PCM</b>"]
+  kafka[("<b>Kafka da plataforma</b><br/><small>Tópicos, ACL e retenção por módulo</small>")]
 
   subgraph col["Coletor Open Finance"]
     lib["<b>Biblioteca de captura</b><br/><small>NuGet .NET · dentro de cada sistema<br/>Mede, pseudonimiza, filtra, envia em segundo plano</small>"]
@@ -23,7 +24,7 @@ flowchart TB
     adm["<b>API de operação</b><br/><small>.NET 10 · saúde, reativação, configuração,<br/>consumo de cota dos produtos</small>"]
     mongo[("<b>MongoDB</b><br/><small>Fluxos, consentimentos, buffer durável,<br/>configuração, auditoria, sinal de vida</small>")]
     redis[("<b>Redis</b><br/><small>Fichas de TPM e cota mensal</small>")]
-    ch[("<b>ClickHouse</b><br/><small>Base de transações da engenharia</small>")]
+    ch[("<b>ClickHouse</b><br/><small>BYOC · base de transações da engenharia</small>")]
   end
   specs["<b>open-finance-specs</b>"]
   vault["<b>Cofre de segredos</b>"]
@@ -33,6 +34,8 @@ flowchart TB
   lib -->|"HTTP, JSON gzip, lotes"| imqd
   lib -->|"HTTP, JSON gzip, lotes"| ipcm
   lib -->|"Contagem de 2XX por minuto"| adm
+  imqd -.->|"Log com releitura de 30 dias"| kafka
+  ipcm -.->|"Log com releitura de 30 dias"| kafka
   gc -->|"Eventos de consentimento"| wk
   wk -->|"Conferência periódica"| gc
   wk -->|"Pede token"| tk
@@ -56,6 +59,7 @@ flowchart TB
 | API de operação | Faz a reativação com auditoria e mostra a saúde, pelo menu Coletor no back-office comum ([UC08](../../01-requisitos/casos-de-uso/README.md#uc08), [UC10](../../01-requisitos/casos-de-uso/README.md#uc10)). Recebe também a contagem de cota dos produtos ([ADR-007](../../05-adr/ADR-007-tpm-e-cota.md)) |
 | MongoDB | Guarda o estado com atualização condicional (claim e lease) e o buffer durável da coleta ([ADR-002](../../05-adr/ADR-002-stack-e-execucao-local.md)) |
 | Redis | Guarda os contadores por minuto e por mês, compartilhados entre as instâncias ([ADR-007](../../05-adr/ADR-007-tpm-e-cota.md)) |
-| ClickHouse | Guarda a base de transações, só para análise da engenharia ([ADR-004](../../05-adr/ADR-004-base-de-transacoes-para-engenharia.md)) |
+| ClickHouse | Guarda a base de transações, só para análise da engenharia. Gerenciado no modelo BYOC, dentro da conta de nuvem da instituição ([ADR-004](../../05-adr/ADR-004-base-de-transacoes-para-engenharia.md), [ADR-002](../../05-adr/ADR-002-stack-e-execucao-local.md)) |
+| Kafka da plataforma (fora do Coletor) | Fica atrás do ingestor de cada Validador. O Coletor não publica nele: a biblioteca só fala HTTP com os ingestores ([ADR-001](../../05-adr/ADR-001-um-ingestor-por-modulo.md)) |
 
 Na primeira versão, o worker e a API de operação podem ser um único processo, com módulos separados e escalados juntos. A biblioteca é um pacote à parte, porque roda dentro de outros sistemas, e não depende de MongoDB, Redis nem ClickHouse.

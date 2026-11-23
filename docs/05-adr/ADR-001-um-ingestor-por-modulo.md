@@ -35,5 +35,5 @@ A versão anterior desta ADR propunha uma API de ingestão única, que distribui
 - A biblioteca conhece dois destinos e tem uma fila para cada um. Um ingestor lento não segura o outro.
 - Os metadados de uma resposta `GET` 2XX são enviados duas vezes, uma a cada ingestor. O corpo vai uma vez só.
 - Um terceiro destino exige mudar a configuração da biblioteca e lançar uma versão nova dela.
-- A infraestrutura atrás dos ingestores é dos Validadores. A proposta é Kafka como log com releitura e ClickHouse, e ainda depende do time de infra ([Q07](../07-gerenciamento/perguntas.md#q07)).
+- A infraestrutura atrás dos ingestores é dos Validadores. Pela decisão de 23/11/2026 ([Q07](../07-gerenciamento/perguntas.md#q07)), é o Kafka da plataforma, num cluster compartilhado com tópicos, ACL e retenção por módulo e releitura de 30 dias, e o ClickHouse gerenciado no modelo BYOC ([ADR-002](ADR-002-stack-e-execucao-local.md)).
 - O Validador MQD já revisou o ADR de ingestão dele (ADR-003) para um ingestor próprio, com `POST /ingestao/v1/{eventType}`. O Validador PCM ainda precisa rever o dele (ADR-002), e isso fica com o repositório dele.

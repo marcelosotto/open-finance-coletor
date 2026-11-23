@@ -10,7 +10,7 @@ O objetivo é encontrar não conformidades antes do regulador.
 ## Situação
 Fase de documentação: não há código. Tudo está em **rascunho**. As [perguntas](docs/07-gerenciamento/perguntas.md) foram respondidas, com três exceções:
 - o tratamento do corpo, a retenção e a base de transações dependem do jurídico;
-- a infraestrutura depende do time de infra;
+- onde o Coletor roda em produção e os serviços de apoio dependem do time de infra ([Q14](docs/07-gerenciamento/perguntas.md#q14), [Q15](docs/07-gerenciamento/perguntas.md#q15));
 - o volume ainda precisa ser levantado.
 
 ## Documentação
