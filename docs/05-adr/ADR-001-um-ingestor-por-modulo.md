@@ -36,4 +36,4 @@ A versão anterior desta ADR propunha uma API de ingestão única, que distribui
 - Os metadados de uma resposta `GET` 2XX são enviados duas vezes, uma a cada ingestor. O corpo vai uma vez só.
 - Um terceiro destino exige mudar a configuração da biblioteca e lançar uma versão nova dela.
 - A infraestrutura atrás dos ingestores é dos Validadores. A proposta é Kafka como log com releitura e ClickHouse, e ainda depende do time de infra ([Q07](../07-gerenciamento/perguntas.md#q07)).
-- Os ADRs de ingestão do Validador MQD (ADR-003) e do Validador PCM (ADR-002) precisam ser revistos para um ingestor por módulo. Isso fica com os repositórios deles.
+- O Validador MQD já revisou o ADR de ingestão dele (ADR-003) para um ingestor próprio, com `POST /ingestao/v1/{eventType}`. O Validador PCM ainda precisa rever o dele (ADR-002), e isso fica com o repositório dele.

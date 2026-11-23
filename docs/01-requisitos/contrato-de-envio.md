@@ -46,12 +46,13 @@ Os Validadores só validam e avisam.
 - **Respostas esperadas:**
   - **202:** o lote está gravado no log do ingestor. O corpo da resposta lista, por posição, os eventos recusados e o motivo de cada um (aceite parcial).
   - **400:** o lote inteiro é inválido.
+  - **401:** a credencial está ausente ou é inválida. A biblioteca não repete o envio e gera alerta.
   - **413:** o lote passou do limite.
   - **429** ou **503**, com `Retry-After`: o ingestor está sobrecarregado ou o log está fora do ar.
 - **Destinos independentes:** a biblioteca tem uma fila por destino. Um ingestor lento ou fora do ar não segura o outro.
 - **Retry:** em 429, 503, 5xx ou falha de rede, a biblioteca reenvia o lote com backoff e variação ([RN63](regras-de-negocio.md#rn63)). Um evento recusado por validação é descartado, com alerta, e não é reenviado.
 - **Backpressure:** ver [RN64](regras-de-negocio.md#rn64). A chamada observada nunca espera o envio ([PR04](../00-visao-geral/premissas.md#pr04)).
-- **Corpo grande:** uma página de 1.000 transações tem perto de 480 KB e cabe num lote. Um corpo maior que o lote vai sozinho. Acima de um teto absoluto configurável, o corpo não é enviado, e o evento sai com `bodySkipReason` ([RN74](regras-de-negocio.md#rn74)). A versão 1 não usa armazenamento de objetos.
+- **Corpo grande:** uma página de 1.000 transações tem perto de 480 KB e cabe num lote. Um corpo maior que o lote vai sozinho. Acima de um teto absoluto configurável, o corpo não é enviado, e o evento sai com `bodySkipReason` ([RN74](regras-de-negocio.md#rn74)). A biblioteca sempre envia `body` e nunca `bodyRef`. Se o corpo passar do limite de mensagem do log, o claim check (`bodyRef`) é feito dentro do ingestor, e não na biblioteca.
 
 ### Onde o evento espera o envio
 | Onde a biblioteca roda | Buffer | Garantia |
@@ -176,7 +177,7 @@ Fontes:
 - o ADR-003 do Validador MQD e o ADR-002 do Validador PCM;
 - as decisões do usuário de 22/11/2026.
 
-Os repositórios do Validador MQD e do Validador PCM ainda precisam acompanhar as decisões abaixo.
+O Validador MQD já aplicou as decisões (commit `354df2b`). Ver [conferência com o Validador MQD](#conferencia-mqd). O Validador PCM ainda precisa acompanhá-las.
 
 | # | Ponto | Decisão | Situação |
 |---|---|---|---|
@@ -190,9 +191,22 @@ Os repositórios do Validador MQD e do Validador PCM ainda precisam acompanhar a
 | D8 | Quem produz a medição `SERVER` | A biblioteca, como middleware nas APIs que respondem. É o mesmo jeito de medir nas duas pontas. O sistema de reporte não é a fonte. | ✅ Resolvido ([ADR-003](../05-adr/ADR-003-captura-por-biblioteca.md)) |
 | D9 | Respostas do ingestor | 202 com recusas por posição; 400, 413, 429 e 503 | ✅ Resolvido |
 | D10 | Lote | Até 5.000 eventos ou 5 MB, gzip | ✅ Resolvido |
-| D11 | Corpo grande | Sem armazenamento de objetos na versão 1. Acima do teto, o evento sai sem corpo e com `bodySkipReason` | ✅ Resolvido |
+| D11 | Corpo grande | A biblioteca envia sempre `body`. O claim check com `bodyRef`, se for preciso, fica dentro do ingestor do Validador MQD. Acima do teto absoluto, o evento sai sem corpo e com `bodySkipReason` | ✅ Resolvido |
 | D12 | Corpo sem máscara no log | Proposta: o corpo bruto fica 7 dias no log do Validador MQD, com acesso restrito. As respostas inválidas ficam com máscara por 7 dias. | ⏳ **Pendente do jurídico** ([Q03](../07-gerenciamento/perguntas.md#q03)) |
 | D13 | Chave do HMAC | Chave única da plataforma, aleatória, guardada no cofre de segredos e versionada. A versão vai em cada registro. Só a biblioteca lê a chave. Dono: o Coletor. No ambiente local, a chave é falsa. | ✅ Resolvido ([ADR-006](../05-adr/ADR-006-pseudonimo-hmac.md)) |
 | D14 | Retenção e reenvio | O produtor não guarda nada depois do aceite, e o reenvio é feito pela releitura do log. Prazos propostos: log por 30 dias, eventos e resultados por 90 dias, divergências e indicadores por 13 meses. | ✅ Reenvio resolvido. ⏳ **Prazos pendentes do jurídico** ([Q09](../07-gerenciamento/perguntas.md#q09)) |
 | D15 | Encaminhar ao MQD oficial | Ninguém encaminha. O Validador MQD só valida e avisa, e o envio oficial continua no sistema atual. | ✅ Resolvido |
 | D16 | MQD só em `GET` | A biblioteca filtra: só vai ao Validador MQD o `GET` 2XX com corpo, por filtro configurável. O Validador PCM recebe todas as chamadas. | ✅ Resolvido |
+
+### <a id="conferencia-mqd"></a>Conferência com o contrato de entrada do Validador MQD
+Fonte: o `contrato-de-entrada.md` do Validador MQD, no commit `354df2b`, lido em 22/11/2026. A lista de diferenças dele foi feita contra o contrato 0.1.0.
+
+| Ponto da lista do Validador MQD | Contrato de envio 0.2.0 | Situação |
+|---|---|---|
+| Destino: API de ingestão única | Ingestor próprio do Validador MQD, `POST /ingestao/v1/{eventType}` | ✅ Alinhado |
+| Quem produz: o Coletor, com o gateway no lado `SERVER` | A biblioteca de captura, com handler no `CLIENT` e middleware no `SERVER` | ✅ Alinhado |
+| Filtro: o Coletor envia todo 2XX, e o MQD filtra | A biblioteca envia só `GET` 2XX com corpo, por filtro configurável | ✅ Alinhado |
+| Corpo sem máscara no log | Proposta de 7 dias com acesso restrito | ⏳ Pendente do jurídico (D12) |
+| Nomes, `role` e `eventId` UUID | Nomes oficiais e UUID v5 | ✅ Alinhado |
+| Resposta 401 do ingestor | Incluída na lista de respostas | ✅ Alinhado |
+| `body` ou `bodyRef` | A biblioteca envia sempre `body`, e o `bodyRef` nasce dentro do ingestor | ✅ Compatível |
