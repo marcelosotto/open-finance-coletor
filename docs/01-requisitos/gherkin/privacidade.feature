@@ -7,9 +7,14 @@ Funcionalidade: Proteger o dado pessoal desde a captura
   Para tratar só o necessário para a finalidade
 
   # RN70
-  Cenário: O dado é retido só pelo prazo definido
-    Dado que o prazo de retenção definido passou
-    Então o dado guardado pelo Coletor deve ter sido apagado
+  Cenário: O produtor não guarda o evento depois do aceite
+    Dado que o ingestor aceitou um evento da coleta ativa
+    Então o evento não deve estar mais no buffer durável
+
+  # RN47, RN70
+  Cenário: A base de transações respeita a retenção
+    Dado que o prazo de retenção da base de transações passou para um mês
+    Então a partição daquele mês deve ter sido apagada
 
   # RN71
   Esquema do Cenário: O documento vira um pseudônimo igual nas duas pontas
@@ -33,12 +38,18 @@ Funcionalidade: Proteger o dado pessoal desde a captura
   Cenário: A troca da chave não reescreve o passado
     Dado que a chave do pseudônimo passou da versão 1 para a 2
     Então os eventos novos devem trazer a versão 2
-    E os eventos já entregues devem continuar com a versão 1
+    E os eventos já enviados devem continuar com a versão 1
+
+  # RN71
+  Cenário: No ambiente local a chave é falsa
+    Dado que o Coletor roda com docker compose
+    Então a biblioteca deve usar a chave falsa e fixa do ambiente local
+    E nunca a chave do cofre de produção
 
   # RN73
   Esquema do Cenário: Credenciais nunca saem do processo
     Dado uma chamada com "<cabecalho>"
-    Quando o adaptador monta o registro de captura
+    Quando a biblioteca monta os eventos
     Então o registro não deve ter "<cabecalho>"
 
     Exemplos:
@@ -47,6 +58,19 @@ Funcionalidade: Proteger o dado pessoal desde a captura
       | Cookie        |
       | client_secret |
       | client_assertion |
+
+  # RN74
+  Esquema do Cenário: O corpo vai só ao Validador MQD, pelo filtro
+    Dado uma chamada <chamada>
+    Então o Validador PCM deve receber "chamada.capturada" sem corpo
+    E o Validador MQD deve receber <mqd>
+
+    Exemplos:
+      | chamada                               | mqd                              |
+      | GET 200 com corpo, endpoint conhecido | "resposta.capturada" com o corpo |
+      | POST 201 com corpo                    | nada                             |
+      | GET 404                               | nada                             |
+      | GET 200 em URL fora do catálogo       | nada                             |
 
   # RN74
   Cenário: Corpo grande demais não é enviado
@@ -62,5 +86,5 @@ Funcionalidade: Proteger o dado pessoal desde a captura
   # RNF08
   Cenário: Nenhuma saída tem documento em claro
     Dado um conjunto de chamadas com CPFs e CNPJs conhecidos
-    Quando o teste percorre todos os eventos, logs e tabelas do Coletor
+    Quando o teste percorre todos os eventos, logs, o buffer durável e a base de transações
     Então nenhum desses documentos deve aparecer em claro

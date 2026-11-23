@@ -22,10 +22,10 @@ Funcionalidade: Acompanhar a saúde da coleta e da entrega
     Então ela deve estar parada logo em seguida
 
   # RN81
-  Cenário: A saúde mostra cada transmissora e a caixa de saída
-    Quando Otávio abre o painel
+  Cenário: A saúde mostra cada transmissora e o buffer
+    Quando Otávio abre o menu Coletor no back-office comum
     Então deve ver, por transmissora, vencidos, o mais antigo, coletas da última hora, 429, 423, 529, taxa de erro, quarentena e bloqueados
-    E deve ver o tamanho da caixa de saída, a idade do evento mais antigo e os descartes por motivo
+    E deve ver o tamanho do buffer durável, a idade do evento mais antigo e os descartes por motivo e por sistema
 
   # RN82
   Esquema do Cenário: O semáforo segue os limites

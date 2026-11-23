@@ -2,7 +2,7 @@
 # Casos de uso: UC01, UC02, UC11 — ../casos-de-uso/README.md
 # Regras (RNxx): ../regras-de-negocio.md
 Funcionalidade: Capturar o tráfego Open Finance nas duas pontas
-  Como time do PCM e do MQD
+  Como time do Validador PCM e do Validador MQD
   Quero que toda chamada Open Finance da instituição seja registrada
   Para encontrar não conformidades antes do regulador
 
@@ -19,10 +19,18 @@ Funcionalidade: Capturar o tráfego Open Finance nas duas pontas
       | o Banco Alfa    | a Instituição A | /credit-cards-accounts/v2/accounts | SERVER | Banco Alfa    | Instituição A |
 
   # RN02
-  Cenário: O adaptador envia os registros para a API de captura
-    Dado que o adaptador está instalado no sistema chamador
-    Quando a Instituição A faz 10 chamadas ao Banco Estável
-    Então a API de captura deve receber 10 registros de captura
+  Cenário: A biblioteca envia direto aos ingestores
+    Dado que a biblioteca está instalada no app da Instituição A
+    Quando a Instituição A faz 10 chamadas GET com resposta 200 ao Banco Estável
+    Então o ingestor do Validador PCM deve receber 10 eventos "chamada.capturada"
+    E o ingestor do Validador MQD deve receber 10 eventos "resposta.capturada"
+
+  # RN02
+  Cenário: O lado SERVER mede pelo middleware
+    Dado que a biblioteca está instalada como middleware na API de contas da Instituição A
+    Quando o Banco Alfa chama "/accounts/v2/accounts"
+    Então deve sair "chamada.capturada" com "role" "SERVER"
+    E "processTimespan" deve ir da chegada da chamada ao fim do envio da resposta
 
   # RN03
   Cenário: O registro traz os dados da chamada
@@ -44,23 +52,29 @@ Funcionalidade: Capturar o tráfego Open Finance nas duas pontas
   Cenário: URL fora do catálogo também é entregue
     Dado que a Instituição A chama "/open-banking/accounts/v99/accounts"
     Quando o Coletor identifica o endpoint
-    Então o evento "chamada.capturada" deve sair com o endpoint vazio e "desconhecido" verdadeiro
+    Então o evento "chamada.capturada" deve sair com o endpoint vazio e "unknownEndpoint" verdadeiro
 
   # RN05
   Cenário: A captura não bloqueia a chamada
-    Dado que a API de captura está fora do ar
+    Dado que os dois ingestores estão fora do ar
     Quando a Instituição A chama o Banco Estável
-    Então a chamada deve terminar no mesmo tempo que terminaria sem o adaptador
+    Então a chamada deve terminar no mesmo tempo que terminaria sem a biblioteca
+
+  # RN05
+  Cenário: Um ingestor fora do ar não segura o outro
+    Dado que o ingestor do Validador MQD está fora do ar
+    Quando a Instituição A faz chamadas ao Banco Estável
+    Então o ingestor do Validador PCM deve continuar recebendo os eventos
 
   # RN05
   Cenário: Buffer cheio descarta e conta
-    Dado que o buffer do adaptador está cheio
+    Dado que a fila da biblioteca para o Validador PCM está cheia
     Quando chega um novo registro de captura
     Então o registro mais novo deve ser descartado
-    E a métrica de descarte com o motivo "buffer_cheio" deve somar 1
+    E a métrica de descarte com o motivo "fila_cheia" deve somar 1
 
   # RN06
-  Esquema do Cenário: Os instantes seguem a definição do PCM
+  Esquema do Cenário: Os instantes seguem a definição da PCM oficial
     Dado que a chamada com "role" "<role>" começou às 10:00:00.000
     E o primeiro byte da resposta chegou às 10:00:00.200
     E o último byte da resposta foi às 10:00:00.900
@@ -91,8 +105,8 @@ Funcionalidade: Capturar o tráfego Open Finance nas duas pontas
     E as 3 devem ter o mesmo "correlationId"
 
   # RN93
-  Cenário: O catálogo só usa endpoints aceitos pelo PCM
-    Quando o catálogo é comparado com a lista de endpoints aceitos pelo PCM
+  Cenário: O catálogo só usa endpoints aceitos pela PCM oficial
+    Quando o catálogo é comparado com a lista de endpoints aceitos pela PCM oficial
     Então todo template do catálogo deve estar na lista
 
   # RN07

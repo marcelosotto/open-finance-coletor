@@ -4,7 +4,7 @@
 Funcionalidade: Paginar como manda a regra oficial
   Como instituição receptora
   Quero buscar todas as páginas sem gastar cota a mais
-  Para entregar a consulta completa ao MQD
+  Para enviar a consulta completa ao Validador MQD
 
   # RN40
   Cenário: O Coletor pede o máximo oficial
@@ -72,7 +72,8 @@ Funcionalidade: Paginar como manda a regra oficial
   Cenário: Cada página sai assim que chega
     Dado uma paginação de 10 páginas da Indústria Aurora no Banco Lento
     Quando a página 1 chega
-    Então o evento "resposta.capturada" da página 1 deve ir para a caixa de saída antes de a página 2 ser pedida
+    Então o evento "resposta.capturada" da página 1 deve ir para o buffer antes de a página 2 ser pedida
+    E os registros da página 1 devem ir para a base de transações
 
   # RN46
   Cenário: Paginação completa emite o resumo

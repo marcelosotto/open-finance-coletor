@@ -13,18 +13,21 @@ Mantém o Coletor e responde por capacidade e incidentes. Quer saber, em um minu
 Acompanha a saúde da coleta. Reativa recursos em quarentena depois de entender a causa, sempre com o motivo registrado.
 
 ### Lúcia — analista de conformidade e privacidade
-Aprova o que sai do Coletor. Quer a garantia de que nenhum documento de cliente sai em claro e de que a retenção é cumprida.
+Representa conformidade e jurídico. Aprova o que sai da biblioteca, a base de transações e a retenção. Quer a garantia de que nenhum documento de cliente sai em claro.
 
 ### Igor — desenvolvedor de um sistema que chama ou expõe APIs Open Finance
-Integra o adaptador de captura no seu serviço ou gateway. Quer que a captura não mude a latência da chamada.
+Instala a biblioteca de captura no seu serviço, como handler ou como middleware. Quer que a captura não mude a latência da chamada.
 
-## Quem consome a saída
+## Quem recebe o envio
 
-### Time do MQD
-Recebe o corpo das respostas e o resumo das paginações para validar contra as regras do MQD oficial.
+### Time do Validador MQD
+Recebe, no seu ingestor, o corpo das respostas `GET` 2XX e o resumo das paginações, para validar contra as regras do MQD oficial.
 
-### Time do PCM
-Recebe uma linha por chamada, nas duas pontas, para preparar e conferir as métricas do PCM oficial.
+### Time do Validador PCM
+Recebe, no seu ingestor, uma medição por chamada, nas duas pontas e sem corpo, para conferir as métricas e comparar com o que o fornecedor de Open Finance reporta à PCM oficial.
+
+### Rafael — engenheiro do time de Open Finance
+Analisa a base de transações da coleta ativa, com acesso restrito.
 
 ## Instituições usadas nos cenários
 A instituição dona da plataforma é a **Instituição A**. Nos testes, as transmissoras são os bancos de perfil do Simulator, todos fictícios.

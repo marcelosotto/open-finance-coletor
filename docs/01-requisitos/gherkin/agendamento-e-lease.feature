@@ -76,7 +76,7 @@ Funcionalidade: Agendar e coletar ativamente os fluxos dos consentimentos
   # RN16
   Cenário: A data coberta só avança com todas as páginas aceitas
     Dado uma coleta de 3 páginas
-    E a página 3 ainda não foi aceita pela saída
+    E a página 3 ainda não foi aceita pelos dois ingestores
     Então a data coberta não deve avançar
 
   # RN16
@@ -93,13 +93,19 @@ Funcionalidade: Agendar e coletar ativamente os fluxos dos consentimentos
 
   # RN18
   Cenário: Consentimento revogado sai da fila sem esperar o 401
-    Quando o gestor de consentimentos informa que o consentimento de Mariana foi revogado
-    Então os fluxos dele devem ficar bloqueados na próxima atualização
+    Quando o sistema de consentimentos publica o evento de revogação do consentimento de Mariana
+    Então os fluxos dele devem ficar bloqueados
+
+  # RN18
+  Cenário: A conferência periódica pega um evento perdido
+    Dado que o evento de revogação do consentimento de Mariana se perdeu
+    Quando roda a conferência periódica com o sistema de consentimentos
+    Então os fluxos dele devem ficar bloqueados
 
   # RN19
   Cenário: O Coletor não guarda refresh token
     Quando o Coletor precisa chamar o Banco Estável
-    Então deve pedir o token de acesso ao gestor de consentimentos
+    Então deve pedir o token de acesso na hora ao sistema de tokens
     E nenhum refresh token deve ser gravado
 
   # RN20

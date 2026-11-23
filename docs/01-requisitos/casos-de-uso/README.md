@@ -5,14 +5,16 @@ Relacionados: [regras de negócio](../regras-de-negocio.md) · [requisitos](../r
 ## Atores
 | Ator | Descrição |
 |---|---|
-| **Sistema chamador** | Sistema da instituição que chama outra participante como receptora, com o adaptador de captura (Igor). |
-| **Gateway da instituição** | Por onde a instituição responde como transmissora, com o exportador de captura. |
+| **Sistema chamador** | Sistema da instituição que chama outra participante como receptora, com a biblioteca de captura como handler (Igor). |
+| **API que responde** | API da instituição que responde a outra participante como transmissora, com a biblioteca de captura como middleware (Igor). |
 | **Transmissora** | Instituição chamada pela coleta ativa. Em teste, uma instituição do Simulator. |
-| **Gestor de consentimentos** | Sistema da instituição que guarda os consentimentos e emite os tokens ([Q06](../../07-gerenciamento/perguntas.md#q06)). |
+| **Sistema de consentimentos** | Avisa por evento a criação e a revogação dos consentimentos. |
+| **Sistema de tokens** | Guarda os tokens e entrega o token de acesso na hora da coleta. |
 | **Operador** | Acompanha a saúde e reativa fluxos (Otávio). |
 | **Engenheiro** | Mantém o catálogo, a configuração e as chaves (Helena). |
-| **Ingestão** | A API de ingestão que recebe os eventos ([ADR-001](../../05-adr/ADR-001-entrega-por-api-de-ingestao.md)). |
-| **Consumidor** | MQD ou PCM, que leem o contrato de saída. |
+| **Ingestor** | A entrada do Validador MQD ou do Validador PCM, que recebe os lotes da biblioteca ([ADR-001](../../05-adr/ADR-001-um-ingestor-por-modulo.md)). |
+| **Validador** | Validador MQD ou Validador PCM, que leem o contrato de envio. |
+| **Analista de engenharia** | Time de engenharia de Open Finance, que consulta a base de transações (Rafael). |
 | **Relógio** | Processos por tempo: vencimentos, leases, sinal de vida e fotos. |
 
 ## Diagrama
@@ -20,13 +22,14 @@ Relacionados: [regras de negócio](../regras-de-negocio.md) · [requisitos](../r
 ```mermaid
 flowchart LR
   SC([Sistema chamador])
-  GW([Gateway])
-  GC([Gestor de consentimentos])
+  GW([API que responde])
+  GC([Sistema de consentimentos])
   OP([Operador])
   EN([Engenheiro])
   RL([Relógio])
-  IN([Ingestão])
-  CO([Consumidor])
+  IN([Ingestor])
+  CO([Validador])
+  AE([Analista de engenharia])
 
   subgraph Captura["Captura de tráfego"]
     UC01[UC01 Capturar como receptora]
@@ -39,8 +42,9 @@ flowchart LR
     UC06[UC06 Paginar]
     UC07[UC07 Tratar falhas]
   end
-  subgraph Entrega["Entrega"]
-    UC09[UC09 Entregar eventos]
+  subgraph Entrega["Envio"]
+    UC09[UC09 Enviar eventos]
+    UC15[UC15 Consultar a base de transações]
     UC14[UC14 Versionar o contrato]
   end
   subgraph Operacao["Operação"]
@@ -61,6 +65,7 @@ flowchart LR
   EN --> UC11 & UC12 & UC13 & UC14
   UC09 --> IN
   CO --> UC14
+  AE --> UC15
 ```
 
 ## Status dos casos de uso
@@ -80,34 +85,34 @@ Todos começam como **Rascunho**.
 - **Status:** Rascunho
 - **Ator:** Sistema chamador
 - **Objetivo:** registrar uma chamada que a instituição fez a outra participante, sem afetar a chamada.
-- **Pré-condição:** o adaptador está instalado no sistema chamador ([Q02](../../07-gerenciamento/perguntas.md#q02)).
-- **Fluxo principal:** 1. O sistema chama a transmissora. 2. O adaptador mede a chamada, retira credenciais ([RN73](../regras-de-negocio.md#rn73)) e põe o registro no buffer. 3. O adaptador envia lotes de registros para a API de captura. 4. O Coletor identifica o endpoint no catálogo ([RN04](../regras-de-negocio.md#rn04)), pseudonimiza o cliente ([RN71](../regras-de-negocio.md#rn71)) e grava os eventos na caixa de saída ([RN62](../regras-de-negocio.md#rn62)).
-- **Fluxo alternativo — URL fora do catálogo:** o evento sai com `desconhecido = true` ([RN04](../regras-de-negocio.md#rn04)).
+- **Pré-condição:** a biblioteca de captura está instalada no sistema chamador como handler do `HttpClient` ([ADR-003](../../05-adr/ADR-003-captura-por-biblioteca.md)).
+- **Fluxo principal:** 1. O sistema chama a transmissora. 2. A biblioteca copia os dados da chamada e enfileira, sem esperar. 3. Em segundo plano, retira credenciais ([RN73](../regras-de-negocio.md#rn73)), identifica o endpoint no catálogo ([RN04](../regras-de-negocio.md#rn04)), pseudonimiza o cliente ([RN71](../regras-de-negocio.md#rn71)) e monta os eventos. 4. Põe `chamada.capturada` na fila do Validador PCM e, se a chamada passar no filtro do MQD, `resposta.capturada` na fila do Validador MQD ([RN62](../regras-de-negocio.md#rn62), [RN74](../regras-de-negocio.md#rn74)). 5. Envia os lotes a cada ingestor. 6. Soma a resposta 2XX na contagem de cota dos produtos ([RN35](../regras-de-negocio.md#rn35)).
+- **Fluxo alternativo — URL fora do catálogo:** o evento sai com `unknownEndpoint = true` ([RN04](../regras-de-negocio.md#rn04)).
 - **Fluxo alternativo — sem resposta:** o registro sai com o desfecho `timeout` ou `rede` ([RN06](../regras-de-negocio.md#rn06)).
-- **Exceções:** buffer cheio → o registro é descartado e contado ([RN05](../regras-de-negocio.md#rn05)).
-- **Pós-condição:** `chamada.capturada` e, se 2XX de endpoint conhecido, `resposta.capturada` estão na caixa de saída.
+- **Exceções:** fila cheia → o registro é descartado e contado ([RN05](../regras-de-negocio.md#rn05)); um ingestor fora do ar não segura o outro.
+- **Pós-condição:** `chamada.capturada` foi aceita pelo ingestor do Validador PCM e, se a chamada passou no filtro, `resposta.capturada` foi aceita pelo do Validador MQD.
 - **Regras:** [RN01](../regras-de-negocio.md#rn01) a [RN09](../regras-de-negocio.md#rn09), [RN71](../regras-de-negocio.md#rn71) a [RN75](../regras-de-negocio.md#rn75).
-- **Exemplo:** o app da Instituição A busca o saldo de Mariana no Banco Estável. Em menos de um minuto, a chamada está na ingestão com o pseudônimo de Mariana e o corpo da resposta.
+- **Exemplo:** o app da Instituição A busca o saldo de Mariana no Banco Estável. Em menos de um minuto, a medição está no ingestor do Validador PCM, sem corpo, e a resposta, com o corpo e o pseudônimo de Mariana, está no do Validador MQD.
 
 ### <a id="uc02"></a>UC02 — Capturar uma chamada como transmissora
 - **Status:** Rascunho
-- **Ator:** Gateway da instituição
+- **Ator:** API que responde
 - **Objetivo:** registrar uma chamada que outra participante fez à instituição.
-- **Fluxo principal:** 1. O Banco Alfa chama a Instituição A. 2. O gateway responde e o exportador envia o registro, com `role` = `SERVER`, para a API de captura. 3. O Coletor segue como em UC01.
-- **Exceções:** o exportador do gateway fora do ar → a perda é contada no gateway e alertada.
+- **Pré-condição:** a biblioteca de captura está instalada na API como middleware ASP.NET Core.
+- **Fluxo principal:** 1. O Banco Alfa chama a Instituição A. 2. O middleware marca a chegada e, ao fim do envio da resposta, copia os dados com `role` = `SERVER`. 3. A biblioteca segue como em UC01, a partir do passo 3. Ela não soma cota, porque a cota é da receptora.
+- **Exceções:** fila cheia → descarta e conta, sem afetar a resposta.
 - **Regras:** [RN01](../regras-de-negocio.md#rn01) a [RN09](../regras-de-negocio.md#rn09).
-- **Observação:** o desenho do exportador depende de [Q02](../../07-gerenciamento/perguntas.md#q02).
 
 ## Coleta ativa
 
 ### <a id="uc03"></a>UC03 — Sincronizar consentimentos e recursos
 - **Status:** Rascunho
-- **Ator:** Gestor de consentimentos
+- **Ator:** Sistema de consentimentos
 - **Objetivo:** manter a lista do que deve ser coletado.
-- **Fluxo principal:** 1. O gestor informa um consentimento `AUTHORISED`, com permissões e recursos. 2. O Coletor cria um fluxo por recurso e família coletada ([RN12](../regras-de-negocio.md#rn12)), já vencido. 3. Um consentimento revogado ou vencido bloqueia os fluxos dele ([RN18](../regras-de-negocio.md#rn18)).
+- **Fluxo principal:** 1. O sistema de consentimentos publica um evento de consentimento `AUTHORISED`, com permissões e recursos. 2. O Coletor cria um fluxo por recurso e família coletada ([RN12](../regras-de-negocio.md#rn12)), já vencido. 3. Um consentimento revogado ou vencido bloqueia os fluxos dele ([RN18](../regras-de-negocio.md#rn18)).
 - **Fluxo alternativo — recurso indisponível:** o fluxo nasce, mas fica fora da fila até o recurso ficar `AVAILABLE` ([RN11](../regras-de-negocio.md#rn11)).
+- **Fluxo alternativo — evento perdido:** a conferência periódica compara a lista com o sistema de consentimentos e corrige a diferença ([RN18](../regras-de-negocio.md#rn18)).
 - **Regras:** [RN11](../regras-de-negocio.md#rn11), [RN12](../regras-de-negocio.md#rn12), [RN18](../regras-de-negocio.md#rn18), [RN19](../regras-de-negocio.md#rn19).
-- **Observação:** a forma da integração depende de [Q06](../../07-gerenciamento/perguntas.md#q06).
 
 ### <a id="uc04"></a>UC04 — Agendar e fazer claim
 - **Status:** Rascunho
@@ -122,8 +127,8 @@ Todos começam como **Rascunho**.
 - **Status:** Rascunho
 - **Ator:** Relógio (pelo worker)
 - **Objetivo:** buscar o trecho que falta de um fluxo, dentro dos limites oficiais.
-- **Fluxo principal:** 1. Calcula a janela pela data coberta ([RN13](../regras-de-negocio.md#rn13)). 2. Pede o token do consentimento ([RN19](../regras-de-negocio.md#rn19)). 3. Reserva a cota ([RN34](../regras-de-negocio.md#rn34)). 4. Pede a ficha de TPM ([RN30](../regras-de-negocio.md#rn30)). 5. Chama a transmissora com o par de datas e `page-size=1000`. 6. Pagina ([UC06](#uc06)). 7. Ao fim, com todas as páginas aceitas pela saída, avança a data coberta e agenda o próximo vencimento ([RN16](../regras-de-negocio.md#rn16), [RN17](../regras-de-negocio.md#rn17)).
-- **Fluxo alternativo — sem cota:** não chama e agenda para o mês seguinte ([RN37](../regras-de-negocio.md#rn37)).
+- **Fluxo principal:** 1. Calcula a janela pela data coberta ([RN13](../regras-de-negocio.md#rn13)). 2. Pede o token do consentimento ao sistema de tokens ([RN19](../regras-de-negocio.md#rn19)). 3. Reserva a cota, dentro dos tetos de 20% e 70% ([RN34](../regras-de-negocio.md#rn34)). 4. Pede a ficha de TPM ([RN30](../regras-de-negocio.md#rn30)). 5. Chama a transmissora com o par de datas e `page-size=1000`. 6. Pagina ([UC06](#uc06)) e grava os registros na base de transações ([RN47](../regras-de-negocio.md#rn47)). 7. Ao fim, com todas as páginas aceitas pelos dois ingestores, avança a data coberta e agenda o próximo vencimento ([RN16](../regras-de-negocio.md#rn16), [RN17](../regras-de-negocio.md#rn17)).
+- **Fluxo alternativo — sem cota:** a coleta chegou a 20% ou a instituição chegou a 70% → não chama e agenda para o mês seguinte ([RN34](../regras-de-negocio.md#rn34), [RN37](../regras-de-negocio.md#rn37)).
 - **Fluxo alternativo — foto:** pagamentos de empréstimo, sem datas nem paginação ([RN14](../regras-de-negocio.md#rn14)).
 - **Exceções:** ver [UC07](#uc07).
 - **Regras:** [RN10](../regras-de-negocio.md#rn10) a [RN19](../regras-de-negocio.md#rn19), [RN30](../regras-de-negocio.md#rn30) a [RN39](../regras-de-negocio.md#rn39).
@@ -133,7 +138,7 @@ Todos começam como **Rascunho**.
 - **Status:** Rascunho
 - **Ator:** Relógio (pelo worker)
 - **Objetivo:** buscar todas as páginas de uma consulta, sem gastar cota a mais.
-- **Fluxo principal:** 1. Entrega a página à saída ([RN45](../regras-de-negocio.md#rn45)). 2. Se houver `links.next`, pede ficha de TPM e o chama como veio ([RN41](../regras-de-negocio.md#rn41)). 3. Sem `next`, emite `paginacao.concluida` ([RN46](../regras-de-negocio.md#rn46)).
+- **Fluxo principal:** 1. Envia a página pela biblioteca ([RN45](../regras-de-negocio.md#rn45)). 2. Se houver `links.next`, pede ficha de TPM e o chama como veio ([RN41](../regras-de-negocio.md#rn41)). 3. Sem `next`, emite `paginacao.concluida` ([RN46](../regras-de-negocio.md#rn46)).
 - **Fluxo alternativo — página com falha:** repete a mesma URL até 3 vezes ([RN44](../regras-de-negocio.md#rn44)).
 - **Fluxo alternativo — 429:** espera o `Retry-After` e repete ([RN36](../regras-de-negocio.md#rn36)).
 - **Exceções:** chave recusada com 422 → encerra com `paginacao_recusada` ([RN43](../regras-de-negocio.md#rn43)); passou do teto de duração → encerra ([RN42](../regras-de-negocio.md#rn42)).
@@ -149,22 +154,31 @@ Todos começam como **Rascunho**.
 
 ## Entrega
 
-### <a id="uc09"></a>UC09 — Entregar eventos
+### <a id="uc09"></a>UC09 — Enviar eventos
 - **Status:** Rascunho
-- **Ator:** Ingestão
-- **Objetivo:** levar os eventos da caixa de saída à ingestão, pelo menos uma vez.
-- **Fluxo principal:** 1. Monta um lote por tamanho ou tempo. 2. Envia para a API de ingestão. 3. Com o aceite, retira os eventos aceitos da caixa.
+- **Ator:** Ingestor
+- **Objetivo:** levar os eventos do buffer a cada ingestor, pelo menos uma vez.
+- **Fluxo principal:** 1. Para cada destino, monta um lote por tamanho ou tempo. 2. Envia ao ingestor daquele destino. 3. Com o aceite, retira os eventos aceitos do buffer.
 - **Fluxo alternativo — aceite parcial:** os recusados por validação vão para o descarte, com o motivo ([RN63](../regras-de-negocio.md#rn63)).
-- **Fluxo alternativo — ingestão cheia:** reduz o ritmo e, se a caixa passar do limite, reduz a coleta ativa ([RN64](../regras-de-negocio.md#rn64)).
-- **Exceções:** ingestão fora do ar → backoff; os eventos continuam na caixa.
+- **Fluxo alternativo — ingestor cheio:** reduz o ritmo para aquele destino e, se o buffer durável passar do limite, reduz a coleta ativa ([RN64](../regras-de-negocio.md#rn64)).
+- **Exceções:** ingestor fora do ar → backoff; os eventos continuam no buffer, e o outro destino segue.
 - **Regras:** [RN60](../regras-de-negocio.md#rn60) a [RN66](../regras-de-negocio.md#rn66).
 
-### <a id="uc14"></a>UC14 — Versionar o contrato de saída
+### <a id="uc14"></a>UC14 — Versionar o contrato de envio
 - **Status:** Rascunho
-- **Ator:** Engenheiro, com os consumidores
-- **Objetivo:** mudar o contrato sem quebrar o MQD nem o PCM.
-- **Fluxo principal:** 1. A mudança entra no [contrato de saída](../contrato-de-saida.md), com a versão nova. 2. Campo novo e opcional é MINOR e sai direto. 3. Mudança que quebra é MAJOR: o Coletor emite as duas versões durante a transição combinada.
+- **Ator:** Engenheiro, com os times dos Validadores
+- **Objetivo:** mudar o contrato sem quebrar o Validador MQD nem o Validador PCM.
+- **Fluxo principal:** 1. A mudança entra no [contrato de envio](../contrato-de-envio.md), com a versão nova. 2. Campo novo e opcional é MINOR e sai direto. 3. Mudança que quebra é MAJOR: os ingestores aceitam as duas versões durante a transição combinada, enquanto os sistemas atualizam a biblioteca.
 - **Regras:** [PR05](../../00-visao-geral/premissas.md#pr05).
+
+### <a id="uc15"></a>UC15 — Consultar a base de transações
+- **Status:** Rascunho
+- **Ator:** Analista de engenharia
+- **Objetivo:** analisar as transações, faturas e pagamentos coletados, sem ver o documento do cliente.
+- **Fluxo principal:** 1. Rafael consulta a base com o acesso do time de engenharia de Open Finance. 2. Filtra por transmissora, família, período ou pseudônimo.
+- **Exceções:** usuário fora do time → acesso negado.
+- **Regras:** [RN47](../regras-de-negocio.md#rn47), [RN70](../regras-de-negocio.md#rn70), [ADR-004](../../05-adr/ADR-004-base-de-transacoes-para-engenharia.md).
+- **Observação:** a retenção depende do jurídico ([Q12](../../07-gerenciamento/perguntas.md#q12)).
 
 ## Operação
 
@@ -182,7 +196,7 @@ Todos começam como **Rascunho**.
 - **Status:** Rascunho
 - **Ator:** Operador
 - **Objetivo:** saber se a coleta e a entrega estão em dia.
-- **Fluxo principal:** abre o painel e vê o semáforo com o motivo, a tabela por transmissora, as instâncias, a caixa de saída e os gráficos de 24 h.
+- **Fluxo principal:** abre o menu Coletor no back-office comum e vê o semáforo com o motivo, a tabela por transmissora, as instâncias, o buffer da coleta, os descartes da biblioteca e os gráficos de 24 h.
 - **Regras:** [RN80](../regras-de-negocio.md#rn80) a [RN83](../regras-de-negocio.md#rn83).
 
 ### <a id="uc11"></a>UC11 — Atualizar o catálogo
@@ -204,6 +218,6 @@ Todos começam como **Rascunho**.
 - **Status:** Rascunho
 - **Ator:** Engenheiro
 - **Objetivo:** girar a chave do HMAC sem perder a ligação dos dados.
-- **Fluxo principal:** 1. Cadastra a chave nova no cofre, com versão nova. 2. O Coletor passa a usar a versão nova nos próximos eventos ([RN72](../regras-de-negocio.md#rn72)). 3. Os consumidores ficam sabendo pelo campo de versão.
-- **Observação:** ligar pseudônimos de versões diferentes é tarefa do consumidor, se ele precisar.
+- **Fluxo principal:** 1. O time de segurança gera a chave nova e a guarda no cofre, com versão nova. 2. A biblioteca passa a usar a versão nova nos próximos eventos ([RN72](../regras-de-negocio.md#rn72)). 3. Os Validadores ficam sabendo pelo campo de versão.
+- **Observação:** ligar pseudônimos de versões diferentes é tarefa do Validador, se ele precisar. No ambiente local, a chave é falsa e fixa.
 - **Regras:** [RN71](../regras-de-negocio.md#rn71), [RN72](../regras-de-negocio.md#rn72).

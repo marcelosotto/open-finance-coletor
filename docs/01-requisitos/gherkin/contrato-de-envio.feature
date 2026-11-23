@@ -1,21 +1,22 @@
 # language: pt
 # Casos de uso: UC09, UC14 — ../casos-de-uso/README.md
-# Regras (RNxx): ../regras-de-negocio.md · Contrato: ../contrato-de-saida.md
-Funcionalidade: Cumprir o contrato de saída
-  Como time do MQD e do PCM
+# Regras (RNxx): ../regras-de-negocio.md · Contrato: ../contrato-de-envio.md
+Funcionalidade: Cumprir o contrato de envio
+  Como time do Validador MQD e do Validador PCM
   Quero eventos com formato, campos e versão previsíveis
-  Para consumir o Coletor sem conhecer o armazenamento dele
+  Para receber no meu ingestor sem conhecer o Coletor por dentro
 
   # RN60
   Cenário: Todo evento tem o envelope comum
-    Quando o Coletor emite qualquer evento
+    Quando a biblioteca emite qualquer evento
     Então ele deve ter "eventId", "eventType", "schemaVersion", "source", "environment", "producer" e "producedAt"
 
   # RN60
-  Cenário: chamada.capturada traz o que o PCM precisa
+  Cenário: chamada.capturada traz o que o Validador PCM precisa, sem corpo
     Dado que a Instituição A chamou o Banco Estável em "/accounts/v2/accounts" e recebeu 200 em 320 ms
     Quando sai o evento "chamada.capturada"
     Então ele deve ter "role" "CLIENT", "clientOrgId", "serverOrgId", "httpMethod", "endpoint", "statusCode" 200, o desfecho "resposta", "timestamp", "processTimespan" e "fapiInteractionId"
+    E ele não deve ter corpo nem query string
 
   # RN60, RN74
   Cenário: resposta.capturada traz o corpo inteiro
@@ -27,7 +28,7 @@ Funcionalidade: Cumprir o contrato de saída
   # RN46
   Cenário: paginacao.concluida aponta a primeira página
     Quando sai o evento "paginacao.concluida"
-    Então ele deve ter o "traceId" da primeira página, as páginas, o total declarado, os registros recebidos e os identificadores por página
+    Então ele deve ter o "correlationId", o "firstFapiInteractionId", as páginas, o total declarado, os registros recebidos e os identificadores por página
 
   # RN61
   Cenário: O eventId é determinístico
@@ -37,7 +38,7 @@ Funcionalidade: Cumprir o contrato de saída
 
   # RN66
   Cenário: O descarte é contado
-    Quando um evento não chega à ingestão por qualquer motivo
+    Quando um evento não chega ao ingestor por qualquer motivo
     Então o descarte deve estar contado na métrica com o motivo
 
   # UC14
@@ -45,7 +46,7 @@ Funcionalidade: Cumprir o contrato de saída
     Dado que o contrato está na versão "1.2.0"
     Quando a mudança é "<mudanca>"
     Então a nova versão deve ser "<versao>"
-    E o Coletor deve emitir <emissao>
+    E os ingestores devem aceitar <emissao>
 
     Exemplos:
       | mudanca                    | versao | emissao                              |

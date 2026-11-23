@@ -1,18 +1,18 @@
 # Glossário
 
-Relacionados: [regras de negócio](regras-de-negocio.md) · [modelo de domínio](../03-design/classes/modelo-de-dominio.md) · [contrato de saída](contrato-de-saida.md)
+Relacionados: [regras de negócio](regras-de-negocio.md) · [modelo de domínio](../03-design/classes/modelo-de-dominio.md) · [contrato de envio](contrato-de-envio.md)
 
 | Termo | Definição |
 |---|---|
-| **Coletor** | Este sistema. Produz os dados de tráfego Open Finance da instituição. |
+| **Coletor** | Este sistema: a biblioteca de captura e a coleta ativa. Captura o tráfego Open Finance da instituição e o envia aos Validadores. |
 | **Instituição** | A dona da plataforma. Nos exemplos, **Instituição A**. |
 | **Transmissora** | Instituição que entrega os dados do cliente. |
 | **Receptora** | Instituição que consome os dados do cliente. |
-| **Papel** | Se a instituição foi `receptora` ou `transmissora` numa chamada. |
+| **Papel** (`role`) | Papel da instituição numa chamada, nos termos da PCM oficial: `CLIENT` (receptora) ou `SERVER` (transmissora). |
 | **Contraparte** | A outra instituição da chamada, identificada pelo `organisationId` do Diretório. |
 | **Captura de tráfego** | Registro passivo de uma chamada Open Finance que outro sistema fez ou recebeu. |
-| **Adaptador** | Peça que captura a chamada onde ela acontece (biblioteca ou exportador do gateway) e a envia para a API de captura. |
-| **Registro de captura** | O que o adaptador envia: uma chamada com seus dados brutos. |
+| **Biblioteca de captura** | Pacote .NET do Coletor. Mede a chamada onde ela acontece (handler no `CLIENT`, middleware no `SERVER`), pseudonimiza, filtra e envia aos ingestores em segundo plano. |
+| **Registro de captura** | Os dados de uma chamada que a biblioteca copia antes de montar os eventos. |
 | **Coleta ativa** | Chamadas que o próprio Coletor faz às transmissoras para buscar dados dos consentimentos. |
 | **Fluxo** | Uma linha de coleta de um recurso: transações, faturas ou pagamentos. `/transactions` e `/transactions-current` são o mesmo fluxo. |
 | **Data coberta** | Até que dia o fluxo já foi coletado com sucesso. |
@@ -22,12 +22,16 @@ Relacionados: [regras de negócio](regras-de-negocio.md) · [modelo de domínio]
 | **Bloqueado** | Fluxo retirado da fila por consentimento ou recurso sem validade. |
 | **Catálogo** | Endpoints, versões, famílias e classes, saídos das specs oficiais fixadas por commit. |
 | **Template** | O caminho do endpoint na spec, com os parâmetros entre chaves. |
-| **Evento** | A unidade do contrato de saída: `chamada.capturada`, `resposta.capturada` ou `paginacao.concluida`. |
-| **Caixa de saída** | Armazenamento durável dos eventos ainda não aceitos pela ingestão. |
-| **API de ingestão** | O endpoint único que recebe os eventos e os distribui para MQD e PCM ([ADR-001](../05-adr/ADR-001-entrega-por-api-de-ingestao.md)). |
-| **Pseudônimo** | HMAC-SHA256 do documento do cliente, com chave de cofre versionada. |
-| **MQD** | Motor de Qualidade de Dados: valida as respostas das APIs contra as regras do MQD oficial. |
-| **PCM** | Plataforma de Coleta de Métricas: o reporte oficial das métricas de cada chamada. Aqui, o módulo que o prepara. |
+| **Evento** | A unidade do contrato de envio: `chamada.capturada`, `resposta.capturada` ou `paginacao.concluida`. |
+| **Buffer de envio** | Onde o evento espera o envio, com uma fila por destino: em memória nos sistemas da instituição, durável na coleta ativa. |
+| **Ingestor** | A entrada de cada Validador. Recebe os lotes da biblioteca ([ADR-001](../05-adr/ADR-001-um-ingestor-por-modulo.md)). |
+| **Base de transações** | Registros das páginas da coleta ativa, com pseudônimo, só para análise do time de engenharia de Open Finance. |
+| **Pseudônimo** | HMAC-SHA256 do documento do cliente, com a chave única da plataforma, guardada no cofre e versionada. |
+| **MQD oficial** | Motor de Qualidade de Dados do Open Finance Brasil. |
+| **Validador MQD** | Módulo da plataforma que valida as respostas contra as regras do MQD oficial. Só valida e avisa. |
+| **PCM oficial** | Plataforma de Coleta de Métricas do Open Finance Brasil, que recebe o reporte de cada chamada. |
+| **Validador PCM** | Módulo da plataforma que confere as métricas e compara a medição da biblioteca com o que o fornecedor de Open Finance reporta. |
+| **Fornecedor de Open Finance** | Opera o proxy por onde passam as chamadas da instituição e envia os reportes à PCM oficial. |
 | **TPM** | Transações por minuto: limite de tráfego por endpoint e origem. Resposta 429. |
 | **TPS** | Transações por segundo: capacidade da transmissora. Resposta 529. |
 | **Limite operacional** | Teto mensal por endpoint, objeto, cliente e receptora. Resposta 423. |

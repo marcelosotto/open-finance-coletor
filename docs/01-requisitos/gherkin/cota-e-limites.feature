@@ -59,16 +59,25 @@ Funcionalidade: Respeitar os limites oficiais da transmissora
     Então o consumo da cota deve somar 1
 
   # RN34
-  Cenário: A primeira tentativa usa até 80% da cota
-    Dado que a cota mensal do endpoint é 30 e já foram usadas 24
-    Quando chega o próximo vencimento normal do fluxo
+  Cenário: A coleta usa no máximo 20% da cota
+    Dado que a cota mensal do endpoint é 30
+    E a coleta ativa já recebeu 6 respostas 2XX no mês para esse objeto e cliente
+    Quando chega o próximo vencimento do fluxo
+    Então o Coletor não deve chamar
+    E o fluxo deve voltar no início do mês seguinte
+
+  # RN34
+  Cenário: A coleta para quando o total chega a 70%
+    Dado que a cota mensal do endpoint é 30
+    E a coleta ativa recebeu 2 respostas 2XX e os produtos receberam 19 no mês
+    Quando chega o próximo vencimento do fluxo
     Então o Coletor não deve chamar
 
   # RN34
-  Cenário: Repetição usa a reserva
-    Dado que a cota é 30, já foram usadas 24 e a última coleta falhou
+  Cenário: Repetição conta no teto da coleta
+    Dado que a cota é 30, a coleta recebeu 5 respostas 2XX e a última coleta falhou
     Quando o Coletor repete a coleta
-    Então deve poder usar a reserva
+    Então a repetição deve caber nos 20% da coleta
 
   # RN34
   Cenário: Reserva sem 2XX é devolvida
@@ -78,9 +87,10 @@ Funcionalidade: Respeitar os limites oficiais da transmissora
 
   # RN35
   Cenário: O consumo dos produtos entra na conta
-    Dado que um produto da Instituição A recebeu 10 respostas 2XX de "/accounts/{accountId}/balances" para a conta de Mariana no mês
+    Dado que a biblioteca no app da Instituição A contou 10 respostas 2XX de "/accounts/{accountId}/balances" para a conta de Mariana no mês
+    E enviou a contagem ao Coletor
     Quando o Coletor calcula a cota disponível desse endpoint, objeto e cliente
-    Então deve descontar as 10 respostas
+    Então deve somar as 10 respostas ao consumo total
 
   # RN36
   Esquema do Cenário: 429 espera e não conta falha

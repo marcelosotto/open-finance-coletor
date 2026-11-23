@@ -4,7 +4,7 @@ Compara o coletor da POC (repositório OpenToken, commit `d3fe839`: `src/OpenFin
 
 Quando a POC diverge da documentação oficial, vale a oficial ([PR01](../00-visao-geral/premissas.md#pr01)).
 
-**Resumo:** a POC acerta a mecânica de coleta: claim com lease, cota atômica, paginação por `links.next`, escrita em duas fases e quarentena. Ela erra na chave do TPM, no timeout e no tratamento de 403 e de chave de paginação. Também perde dados por desenho, guarda dado pessoal sem máscara nem expurgo e não tem segurança. Ela só vê a ponta receptora. E não tem contrato de saída: o MQD rodava no mesmo processo, e o PCM não existia.
+**Resumo:** a POC acerta a mecânica de coleta: claim com lease, cota atômica, paginação por `links.next`, escrita em duas fases e quarentena. Ela erra na chave do TPM, no timeout e no tratamento de 403 e de chave de paginação. Também perde dados por desenho, guarda dado pessoal sem máscara nem expurgo e não tem segurança. Ela só vê a ponta receptora. E não tem contrato de envio: o MQD rodava no mesmo processo, e o PCM não existia.
 
 | Situação | O que significa |
 |---|---|
@@ -17,7 +17,7 @@ Quando a POC diverge da documentação oficial, vale a oficial ([PR01](../00-vis
 | Tema | POC | Regra | Situação | Regra |
 |---|---|---|---|---|
 | Ponta receptora | `TelemetryHandler` no `HttpClient` de quem chama | Toda chamada de saída | ⚠️ Só nos processos que usam o handler | [RN01](regras-de-negocio.md#rn01) |
-| Ponta transmissora | Nenhuma captura de chamada recebida | Toda chamada recebida | ➖ | [RN01](regras-de-negocio.md#rn01) |
+| Ponta transmissora | Nenhuma captura de chamada recebida | Toda chamada recebida, pelo middleware da biblioteca | ➖ | [RN01](regras-de-negocio.md#rn01) |
 | Endpoint pelo template | Casa a URL com o cadastro | Template da spec oficial | ✅ | [RN04](regras-de-negocio.md#rn04) |
 | URL fora do cadastro | Marcada e contada | Entregue com `desconhecido` | ✅ | [RN04](regras-de-negocio.md#rn04) |
 | Versão desligada | A chamada é **bloqueada** pelo handler (`skipped`) | A captura nunca bloqueia a chamada | ❌ A captura interfere na chamada | [PR04](../00-visao-geral/premissas.md#pr04), [RN92](regras-de-negocio.md#rn92) |
@@ -33,7 +33,7 @@ Quando a POC diverge da documentação oficial, vale a oficial ([PR01](../00-vis
 | Par de datas | Sempre | Sempre | ✅ | [RN14](regras-de-negocio.md#rn14) |
 | Duplicatas | `ReplacingMergeTree` por `transaction_id` | O Coletor não deduplica; ID provisório pode mudar | ⚠️ A chave ignora a troca do ID provisório | [RN15](regras-de-negocio.md#rn15) |
 | Paginação em memória | Todas as páginas antes de gravar | Página a página | ❌ Risco de falta de memória em recursos grandes | [RN45](regras-de-negocio.md#rn45) |
-| Escrita em duas fases | ClickHouse e depois MongoDB | Caixa de saída e depois data coberta | ✅ A ideia fica; muda o destino | [RN16](regras-de-negocio.md#rn16) |
+| Escrita em duas fases | ClickHouse e depois MongoDB | Aceite dos dois ingestores e depois data coberta | ✅ A ideia fica; muda o destino | [RN16](regras-de-negocio.md#rn16) |
 
 ## Limites
 | Tema | POC | Regra oficial | Situação | Regra |
@@ -66,14 +66,14 @@ Quando a POC diverge da documentação oficial, vale a oficial ([PR01](../00-vis
 | 403 | Bloqueia sempre | Depende do `STATUS_RESOURCE_*` | ❌ Recurso temporariamente indisponível fica bloqueado para sempre | [RN53](regras-de-negocio.md#rn53) |
 | Reativação | Usuário e motivo, consentimento conferido | Igual | ✅ | [RN55](regras-de-negocio.md#rn55) |
 
-## Entrega e consumidores
+## Envio e destinos
 | Tema | POC | Regra | Situação | Regra |
 |---|---|---|---|---|
-| Contrato de saída | Nenhum; o MQD roda no mesmo processo | Contrato versionado | ➖ | [contrato de saída](contrato-de-saida.md) |
-| PCM | Não existe | `chamada.capturada` | ➖ | [RN60](regras-de-negocio.md#rn60) |
-| Transporte | Canal em memória | API de ingestão | ❌ | [ADR-001](../05-adr/ADR-001-entrega-por-api-de-ingestao.md) |
-| Durabilidade | Perda aceita por desenho | Pelo menos uma vez | ❌ | [RN62](regras-de-negocio.md#rn62), [ADR-005](../05-adr/ADR-005-caixa-de-saida-duravel.md) |
-| Base de transações | Tabela sem consumidor, sem TTL | Sem base própria | ❌ | [ADR-004](../05-adr/ADR-004-sem-armazenamento-de-transacoes.md) |
+| Contrato de envio | Nenhum; o MQD roda no mesmo processo | Contrato versionado | ➖ | [contrato de envio](contrato-de-envio.md) |
+| Medição para o Validador PCM | Não existe | `chamada.capturada`, nas duas pontas, pela biblioteca | ➖ | [RN60](regras-de-negocio.md#rn60) |
+| Transporte | Canal em memória | A biblioteca envia ao ingestor de cada Validador | ❌ | [ADR-001](../05-adr/ADR-001-um-ingestor-por-modulo.md) |
+| Durabilidade | Perda aceita por desenho | Pelo menos uma vez | ❌ | [RN62](regras-de-negocio.md#rn62), [ADR-005](../05-adr/ADR-005-buffer-de-envio.md) |
+| Base de transações | Tabela sem consumidor, sem TTL | Base só da coleta ativa, com pseudônimo, acesso restrito à engenharia, partição e TTL | ❌ | [ADR-004](../05-adr/ADR-004-base-de-transacoes-para-engenharia.md) |
 | `amount` | `Float64` | Valor monetário como texto, como na spec | ❌ Perde precisão | [RN07](regras-de-negocio.md#rn07) |
 
 ## Segurança e privacidade
@@ -84,14 +84,14 @@ Quando a POC diverge da documentação oficial, vale a oficial ([PR01](../00-vis
 | Cabeçalhos próprios | `x-of-institution`, `x-of-consent-id`, `x-of-client-id` para um proxy de fornecedor | Endereço da transmissora pelo Diretório; contexto pelo token | ❌ | [RNF13](requisitos.md#rnf13) |
 | Pseudônimo | SHA-256 com sal fixo, e HMAC por cima no handler | HMAC único, com chave versionada | ❌ O mesmo cliente tem dois pseudônimos | [RN71](regras-de-negocio.md#rn71), [ADR-006](../05-adr/ADR-006-pseudonimo-hmac.md) |
 | Segredos | Sal e chaves no appsettings | Cofre | ❌ | [RN71](regras-de-negocio.md#rn71) |
-| Corpo com dado pessoal | Registro cru, sem máscara nem TTL | Conforme Q03, com retenção | ❌ | [RN74](regras-de-negocio.md#rn74) |
+| Corpo com dado pessoal | Registro cru, sem máscara nem TTL | Só ao Validador MQD, pelo filtro; tratamento no log pendente do jurídico (Q03) | ❌ | [RN74](regras-de-negocio.md#rn74) |
 | Identificador de conta interna | Gravado em claro no estado | Fora do estado | ❌ | [RN71](regras-de-negocio.md#rn71) |
 
 ## Saúde
 | Tema | POC | Regra | Situação | Regra |
 |---|---|---|---|---|
 | Sinal de vida | 30 s, parada em 2 min | Igual | ✅ | [RN80](regras-de-negocio.md#rn80) |
-| Semáforo | Atraso e erro | Mais a caixa de saída e os descartes | ⚠️ | [RN82](regras-de-negocio.md#rn82) |
+| Semáforo | Atraso e erro | Mais o buffer e os descartes | ⚠️ | [RN82](regras-de-negocio.md#rn82) |
 | Foto por minuto | Com trava, 30 dias | Igual | ✅ | [RN83](regras-de-negocio.md#rn83) |
 
 ## Testes e carga
@@ -100,12 +100,12 @@ Quando a POC diverge da documentação oficial, vale a oficial ([PR01](../00-vis
 | Testes do coletor | ~91 casos: claim, cota, paginação, lote, backoff, saúde e reativação | Manter como base | ✅ |
 | Testes pulados sem infraestrutura | Pulados em silêncio | Testcontainers obrigatório no CI | ⚠️ |
 | Sem teste | Laço do worker, renovação de lease, jobs de fundo, seed, extrator de registros e segurança | Cobrir | ➖ |
-| k6 | Não exercita o coletor | Carga da API de captura e da coleta contra o Simulator | ➖ |
+| k6 | Não exercita o coletor | Carga da biblioteca e da coleta contra o Simulator | ➖ |
 
 ## O que aproveitar da POC
 - Claim com lease condicional, renovado, e o laço por transmissora
 - Cota atômica com reserva e devolução, e a cota por tipo de chamada
-- Escrita em duas fases: o estado só avança depois da saída confirmada
+- Escrita em duas fases: o estado só avança depois do aceite confirmado
 - Paginação por `links.next`, com repetição na mesma URL e teto de duração
 - Política de desfecho, backoff com variação e quarentena
 - Sinal de vida, foto por minuto com trava e semáforo com o motivo
