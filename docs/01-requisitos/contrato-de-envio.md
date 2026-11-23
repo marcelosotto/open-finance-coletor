@@ -1,0 +1,198 @@
+# Contrato de envio
+
+> **Rascunho, versão 0.2.0.** Este documento substitui o contrato de saída 0.1.0. A versão 0.1.0 previa uma API de ingestão única. A versão 0.2.0 prevê um ingestor por módulo ([ADR-001](../05-adr/ADR-001-um-ingestor-por-modulo.md)).
+> Duas partes ainda dependem de outras áreas:
+> - o tratamento do corpo e a retenção dependem do jurídico ([Q03](../07-gerenciamento/perguntas.md#q03), [Q09](../07-gerenciamento/perguntas.md#q09));
+> - a infraestrutura dos ingestores depende do time de infra ([Q07](../07-gerenciamento/perguntas.md#q07)).
+
+Relacionados: [regras de negócio](regras-de-negocio.md) · [referências](../00-visao-geral/referencias.md) · [modelo de dados](../04-dados/modelo-de-dados.md) · [confronto com a POC](confronto-com-a-poc.md)
+
+**Quem produz:** a **biblioteca de captura** do Coletor ([ADR-003](../05-adr/ADR-003-captura-por-biblioteca.md)). Ela roda em três lugares:
+- nos sistemas da instituição que chamam outras participantes (`CLIENT`);
+- nas APIs da instituição que respondem a outras participantes (`SERVER`);
+- na coleta ativa do próprio Coletor (`CLIENT`, origem `coleta`).
+
+**Quem recebe:** o **ingestor do Validador MQD** e o **ingestor do Validador PCM**. Cada módulo tem o seu ingestor, a sua fila, o seu validador e o seu armazenamento. Um campo só existe para o destino se estiver neste documento ([PR05](../00-visao-geral/premissas.md#pr05)).
+
+**Nomes dos campos.** Os campos que existem no reporte oficial da PCM ([F14](../00-visao-geral/referencias.md#f14)) usam o nome e o sentido oficiais: `fapiInteractionId`, `endpoint`, `statusCode`, `httpMethod`, `timestamp`, `processTimespan`, `clientOrgId`, `serverOrgId`, `clientSSId`, `endpointUriPrefix`, `role`, `correlationId` e `additionalInfo` ([PR01](../00-visao-geral/premissas.md#pr01)). Os demais campos ficam em inglês e em camelCase. Os três módulos usam esses mesmos nomes.
+
+## Destinos
+| Destino | O que recebe | Eventos | Filtro na biblioteca |
+|---|---|---|---|
+| **Ingestor do Validador PCM** | Uma medição por chamada, nos dois papéis, com qualquer desfecho: 2XX, 4XX, 5XX e timeout. Inclui Token, DCR, Consentimentos e Recursos. Leva **só metadados**: o Validador PCM nunca recebe o corpo. | `chamada.capturada` | Nenhum. Toda chamada vai ([RN08](regras-de-negocio.md#rn08)). |
+| **Ingestor do Validador MQD** | Os metadados mais o corpo de cada resposta `GET` 2XX com corpo, de endpoint conhecido, nos dois papéis. Recebe também o resumo de cada paginação da coleta ativa. O MQD oficial é obrigatório como transmissora e opcional como receptora, e valida só respostas de `GET` ([F17](../00-visao-geral/referencias.md#f17)). | `resposta.capturada`, `paginacao.concluida` | Configurável. Padrão: `GET`, status 2XX, corpo não vazio e endpoint do catálogo ([RN74](regras-de-negocio.md#rn74)). O filtro reduz o dado pessoal enviado, como pede a LGPD. |
+
+O Coletor não encaminha nada ao MQD oficial nem à PCM oficial:
+- o envio ao MQD oficial continua no sistema atual;
+- quem reporta à PCM oficial é o fornecedor de Open Finance.
+
+Os Validadores só validam e avisam.
+
+## Envio
+### Alternativas avaliadas
+| # | Alternativa | A favor | Contra |
+|---|---|---|---|
+| A | Publicar direto num broker compartilhado | Releitura nativa | Expõe o broker, a topologia e as credenciais a cada sistema que usa a biblioteca |
+| B | **Um ingestor por módulo; a biblioteca envia a cada um** | Cada Validador é dono da própria entrada, da capacidade e da retenção. O Validador PCM nunca recebe o corpo. Nenhum serviço compartilhado fica sem dono. | A biblioteca conhece dois destinos, e o metadado de uma resposta `GET` 2XX é enviado duas vezes |
+| C | API de ingestão única, que distribui (contrato 0.1.0) | Um envio só | Um serviço a mais, sem dono claro. O corpo passa por um lugar que o Validador PCM não precisa. |
+| D | Tabela analítica compartilhada (como na POC) | Simples | Acopla ao esquema físico, sem evento e sem backpressure |
+
+**Decisão: B** ([ADR-001](../05-adr/ADR-001-um-ingestor-por-modulo.md)).
+
+### Como a biblioteca chama cada ingestor
+- `POST {urlDoIngestor}/ingestao/v1/{eventType}`, com um array JSON comprimido com gzip, de até **5.000 eventos ou 5 MB**. O limite de 5.000 é o mesmo do lote oficial da PCM. A URL e a credencial de cada ingestor vêm da configuração da biblioteca.
+- **Transporte:** HTTP com JSON gzip, em lotes. gRPC entra só se o teste de carga mostrar que é preciso ([Q04](../07-gerenciamento/perguntas.md#q04)).
+- **Autenticação:** token de serviço ou mTLS interno, como o ingestor exigir.
+- **Respostas esperadas:**
+  - **202:** o lote está gravado no log do ingestor. O corpo da resposta lista, por posição, os eventos recusados e o motivo de cada um (aceite parcial).
+  - **400:** o lote inteiro é inválido.
+  - **413:** o lote passou do limite.
+  - **429** ou **503**, com `Retry-After`: o ingestor está sobrecarregado ou o log está fora do ar.
+- **Destinos independentes:** a biblioteca tem uma fila por destino. Um ingestor lento ou fora do ar não segura o outro.
+- **Retry:** em 429, 503, 5xx ou falha de rede, a biblioteca reenvia o lote com backoff e variação ([RN63](regras-de-negocio.md#rn63)). Um evento recusado por validação é descartado, com alerta, e não é reenviado.
+- **Backpressure:** ver [RN64](regras-de-negocio.md#rn64). A chamada observada nunca espera o envio ([PR04](../00-visao-geral/premissas.md#pr04)).
+- **Corpo grande:** uma página de 1.000 transações tem perto de 480 KB e cabe num lote. Um corpo maior que o lote vai sozinho. Acima de um teto absoluto configurável, o corpo não é enviado, e o evento sai com `bodySkipReason` ([RN74](regras-de-negocio.md#rn74)). A versão 1 não usa armazenamento de objetos.
+
+### Onde o evento espera o envio
+| Onde a biblioteca roda | Buffer | Garantia |
+|---|---|---|
+| Sistemas que chamam e APIs que respondem | Em memória, com limite, uma fila por destino | Se a fila encher, o evento é descartado e contado. Se o processo cair, o que estava no buffer se perde, e essa perda não tem contagem exata ([R14](../07-gerenciamento/riscos.md)). |
+| Coleta ativa | Durável, no MongoDB do Coletor | Uma queda não perde o evento. A data coberta só avança quando o evento é aceito pelos dois ingestores ([RN16](regras-de-negocio.md#rn16)). |
+
+Ver [ADR-005](../05-adr/ADR-005-buffer-de-envio.md).
+
+## Envelope comum
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `eventId` | UUID v5 | Sim | Determinístico: o mesmo fato gera sempre o mesmo valor ([RN61](regras-de-negocio.md#rn61)). Ver [chave de idempotência](#chave-de-idempotência) |
+| `eventType` | `chamada.capturada` \| `resposta.capturada` \| `paginacao.concluida` | Sim | |
+| `schemaVersion` | SemVer | Sim | Versão deste contrato |
+| `source` | `trafego` \| `coleta` \| `carga` | Sim | Tráfego de outro sistema, coleta ativa ou teste de carga |
+| `environment` | texto | Sim | Marca do ambiente ([RN09](regras-de-negocio.md#rn09)) |
+| `producer` | texto | Sim | Sistema que usa a biblioteca, versão da biblioteca e instância |
+| `producedAt` | data-hora UTC com ms | Sim | Quando a biblioteca gerou o evento |
+
+## <a id="chamada-capturada"></a>`chamada.capturada` (Validador PCM)
+Um registro por chamada Open Finance. O papel vem em `role`, como no reporte oficial.
+
+| Campo | Tipo | Obrigatório | Descrição | Campo oficial da PCM |
+|---|---|---|---|---|
+| `role` | `CLIENT` \| `SERVER` | Sim | `CLIENT`: a instituição pediu os dados (receptora). `SERVER`: a instituição respondeu (transmissora) | `role` |
+| `fapiInteractionId` | UUID | Sim, exceto quando não há valor em nenhuma ponta | No `CLIENT`, o valor enviado. No `SERVER`, o valor recebido ou, se não veio, o que a instituição gerou | `fapiInteractionId` |
+| `fapiInteractionIdResponse` | UUID ou vazio | Sim | O valor que voltou na resposta. Vazio quando não houve resposta | — |
+| `fapiInteractionIdGenerated` | booleano | Sim | No `SERVER`, indica que a instituição gerou o valor porque ele não veio | — |
+| `correlationId` | texto (até 100) | Não | Liga as páginas de uma consulta da coleta ativa ([RN05a](regras-de-negocio.md#rn05a)) | `correlationId` |
+| `attempt` | inteiro ≥ 1 | Sim | 1 na primeira chamada; 2 ou mais nas repetições da coleta ativa. No tráfego, sempre 1 | — |
+| `clientOrgId` | UUID | Sim | Organização que fez a chamada | `clientOrgId` |
+| `clientSSId` | UUID | Sim no `CLIENT`; no `SERVER`, quando conhecido | Software statement de quem chamou | `clientSSId` |
+| `serverOrgId` | UUID | Sim | Organização chamada | `serverOrgId` |
+| `endpoint` | texto | Sim, vazio se desconhecido | Template da lista de endpoints aceitos pela PCM ([RN93](regras-de-negocio.md#rn93)) | `endpoint` |
+| `unknownEndpoint` | booleano | Sim | URL fora do catálogo ([RN04](regras-de-negocio.md#rn04)) | — |
+| `apiVersion`, `family`, `frequencyClass` | texto | Sim, vazios se desconhecido | Vêm do catálogo | — |
+| `httpMethod` | `GET` \| `POST` \| `PUT` \| `DELETE` \| `PATCH` | Sim | | `httpMethod` |
+| `endpointUriPrefix` | texto (até 200) | Sim no `CLIENT` | `https://{host}/{prefixo antes de /open-banking}`. Em `/token` e `/register`, a URL inteira | `endpointUriPrefix` |
+| `statusCode` | inteiro ou vazio | Sim | Status HTTP. Timeout é **408** ([RN06a](regras-de-negocio.md#rn06a)). Vazio só em erro de rede | `statusCode` |
+| `outcome` | `resposta` \| `timeout` \| `rede` \| `cancelada` | Sim | Como a chamada terminou | — |
+| `statusOrigin` | `contraparte` \| `intermediario` | Sim | Se o status veio da contraparte ou de um proxy ou gateway no caminho | — |
+| `errorCode` | texto ou vazio | Não | `errors[0].code` do corpo de um 4XX ou 5XX. A biblioteca lê o código e não envia o corpo | — |
+| `timestamp` | data-hora UTC com ms | Sim | `CLIENT`: logo antes do primeiro byte enviado. `SERVER`: chegada da chamada ([RN06](regras-de-negocio.md#rn06)) | `timestamp` |
+| `firstByteAt` | data-hora UTC com ms ou vazio | Sim | `CLIENT`: primeiro byte da resposta recebido | — |
+| `lastByteAt` | data-hora UTC com ms ou vazio | Sim | `CLIENT`: último byte recebido. `SERVER`: fim do envio da resposta | — |
+| `processTimespan` | inteiro (ms) | Sim | Calculado como a PCM define: no `CLIENT`, até o primeiro byte; no `SERVER`, até o fim do envio; em timeout, o tempo esperado | `processTimespan` |
+| `responseBytes` | inteiro | Sim | Tamanho do corpo da resposta | — |
+| `additionalInfo` | objeto | Sim (`{}` se vazio) | Atributos oficiais conhecidos na captura, sempre com o nome oficial: `consentId`, `personType`, `grantType`, `clientIp`, `dropReason` e outros da spec | `additionalInfo` |
+| `customerPseudonym` | 64 hex ou vazio | Não | HMAC-SHA256 do documento ([RN71](regras-de-negocio.md#rn71)) | — |
+| `pseudonymKeyVersion` | texto | Sim se houver pseudônimo | Versão da chave ([RN72](regras-de-negocio.md#rn72)) | — |
+
+**Nunca vão no evento:** o corpo, a query string, a URL real com identificadores, o documento em claro e qualquer credencial ([RN73](regras-de-negocio.md#rn73)).
+
+## <a id="resposta-capturada"></a>`resposta.capturada` (Validador MQD)
+Um evento por resposta que passa no filtro do MQD, nos dois papéis, com o corpo ([RN60](regras-de-negocio.md#rn60), [RN74](regras-de-negocio.md#rn74)).
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `role`, `fapiInteractionId`, `fapiInteractionIdResponse`, `correlationId`, `clientOrgId`, `serverOrgId`, `endpoint`, `apiVersion`, `family`, `frequencyClass`, `httpMethod`, `statusCode`, `timestamp`, `customerPseudonym`, `pseudonymKeyVersion` | como em `chamada.capturada` | Sim (o pseudônimo, quando houver) | Ligam a resposta à medição da mesma chamada |
+| `query` | texto | Sim (vazio se não houver) | Query string da requisição, para as regras de janela de datas |
+| `consentId`, `resourceId` | texto | Não | Identificadores técnicos ([RN75](regras-de-negocio.md#rn75)) |
+| `page` | inteiro ≥ 1 | Sim | Posição na paginação. Fora da coleta ativa, é 1 |
+| `body` | JSON | Sim, salvo com `bodySkipReason` | O corpo inteiro, sem truncar e sem amostrar. Ele chega bruto ao ingestor. O tratamento no log do ingestor está no fim do documento, em [Retenção](#retenção) |
+| `bodyBytes` | inteiro | Sim | Tamanho do corpo |
+| `bodySkipReason` | `corpo_grande_demais` ou vazio | Não | Acima do teto absoluto, o corpo não é enviado ([RN74](regras-de-negocio.md#rn74)) |
+
+## <a id="paginacao-concluida"></a>`paginacao.concluida` (Validador MQD)
+Um evento por consulta paginada da coleta ativa que chegou ao fim, sem `links.next` ([RN46](regras-de-negocio.md#rn46)).
+- Paginação encerrada antes do fim não gera o evento.
+- O evento sai depois da `resposta.capturada` da última página ([RN65](regras-de-negocio.md#rn65)).
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `correlationId` | texto | Sim | O mesmo das páginas |
+| `role` | `CLIENT` | Sim | Só a coleta ativa pagina por conta própria |
+| `serverOrgId`, `endpoint`, `apiVersion`, `family` | como acima | Sim | |
+| `firstFapiInteractionId` | UUID | Sim | `fapiInteractionId` da primeira página, onde o Validador MQD grava os erros entre páginas |
+| `pages[]` | lista | Sim | Para cada página: `page`, `fapiInteractionId`, `records`, `totalRecordsDeclared` e `totalPagesDeclared` (vazios quando o contrato do endpoint não os declara) e `recordIds[]` (`transactionId`, `billId` ou `paymentId`) |
+
+## <a id="chave-de-idempotência"></a>Chave de idempotência
+- A biblioteca dá a cada chamada um `captureId` (UUID v4). O mesmo valor vai em todo reenvio.
+- `eventId` = UUID v5 de `eventType` + `captureId`. Para `paginacao.concluida`, UUID v5 de `eventType` + `correlationId`.
+- O mesmo fato tem o mesmo `eventId` em qualquer reenvio. Os dois ingestores deduplicam por ele.
+- Uma resposta `GET` 2XX gera um evento para cada ingestor. Os dois eventos têm `eventId` diferentes, porque o `eventType` é diferente, e o mesmo `fapiInteractionId`, que liga os dois.
+
+## Garantias
+- **Pelo menos uma vez** a partir do buffer. O destino deduplica pelo `eventId`.
+- **Durabilidade** só na coleta ativa. Nos sistemas da instituição, o buffer fica em memória para não pesar na chamada ([PR04](../00-visao-geral/premissas.md#pr04)).
+- **Sem ordem global.** A ordem só vale dentro de uma paginação ([RN65](regras-de-negocio.md#rn65)). O Validador PCM ordena pelo `timestamp`.
+- **Atraso:** 99% dos eventos chegam ao ingestor em até 60 s ([RNF03](requisitos.md#rnf03)). O Validador PCM compara a medição com o que o fornecedor de Open Finance reporta, e o prazo do reporte oficial é 08:00 de D+1. Um evento que chega depois disso perde valor ([RN64a](regras-de-negocio.md#rn64a)).
+- **Perda contada:** todo descarte vira métrica e alerta ([RN66](regras-de-negocio.md#rn66)).
+- **Reenvio:** o produtor não reenvia sob demanda. Depois do aceite, o evento sai do buffer. Reprocessar é reler o log do ingestor dentro da retenção dele.
+
+## Retenção
+> **Proposta aprovada, pendente do jurídico** ([Q03](../07-gerenciamento/perguntas.md#q03), [Q09](../07-gerenciamento/perguntas.md#q09)).
+
+- **No produtor:** nada depois do aceite do ingestor.
+- **No log de cada ingestor:**
+  - 30 dias de metadados;
+  - no Validador MQD, o corpo bruto fica 7 dias, com acesso restrito.
+- **Nos Validadores:**
+  - eventos por 90 dias e resultados por 90 dias;
+  - divergências e indicadores por 13 meses;
+  - respostas inválidas guardadas com máscara, preservando o formato, por 7 dias.
+- **A conferir pelo jurídico:** a regra oficial manda guardar por 5 anos os registros dos mecanismos de acompanhamento e controle ([RN70](regras-de-negocio.md#rn70), [F16](../00-visao-geral/referencias.md#f16)). Os prazos acima precisam ser conciliados com essa regra.
+
+## Versionamento
+- SemVer em `schemaVersion`. Campo novo e opcional é MINOR. Remover um campo ou mudar o sentido dele é MAJOR.
+- Uma versão MAJOR convive com a anterior durante a transição combinada, e cada ingestor aceita as duas ([UC14](casos-de-uso/README.md#uc14)).
+- A biblioteca é versionada junto com o contrato. Um sistema que não atualizou a biblioteca continua a enviar a versão anterior até o fim da transição.
+- O JSON Schema de cada evento é publicado junto com este documento. O CI da biblioteca valida todo evento contra ele.
+
+## O que não está neste contrato
+- O lote enviado à PCM oficial e a resposta dela: quem envia é o fornecedor de Open Finance.
+- O envio ao MQD oficial: ele continua no sistema atual.
+- A base de transações da coleta ativa: ela é interna ao Coletor e serve só para análise do time de engenharia de Open Finance ([ADR-004](../05-adr/ADR-004-base-de-transacoes-para-engenharia.md)).
+
+## <a id="divergencias"></a>Divergências com os contratos de entrada
+Fontes:
+- o `contrato-de-entrada.md` do Validador MQD e o do Validador PCM, lidos em 22/11/2026;
+- o ADR-003 do Validador MQD e o ADR-002 do Validador PCM;
+- as decisões do usuário de 22/11/2026.
+
+Os repositórios do Validador MQD e do Validador PCM ainda precisam acompanhar as decisões abaixo.
+
+| # | Ponto | Decisão | Situação |
+|---|---|---|---|
+| D1 | Transporte e dono da ingestão | Um ingestor por módulo. A biblioteca envia a cada um em HTTP com JSON gzip, em lotes. gRPC só se o teste de carga pedir. | ✅ Resolvido ([ADR-001](../05-adr/ADR-001-um-ingestor-por-modulo.md)). A infraestrutura atrás de cada ingestor depende do time de infra ([Q07](../07-gerenciamento/perguntas.md#q07)) |
+| D2 | Nome dos eventos | Um registro por chamada, `chamada.capturada`, com `role`, como no reporte oficial. Não há eventos separados por papel. | ✅ Resolvido |
+| D3 | Língua e nomes dos campos | Nomes oficiais da PCM nos três módulos. O que não tem nome oficial fica em inglês. | ✅ Resolvido |
+| D4 | Papel | `role` = `CLIENT` \| `SERVER` | ✅ Resolvido |
+| D5 | Chave de idempotência | `eventId` UUID nos três módulos | ✅ Resolvido |
+| D6 | Instantes | `timestamp`, `firstByteAt`, `lastByteAt` e `processTimespan` já calculado. No `CLIENT`, `processTimespan` vai até o primeiro byte | ✅ Resolvido |
+| D7 | Timeout | `statusCode` 408, com `outcome` = `timeout` | ✅ Resolvido |
+| D8 | Quem produz a medição `SERVER` | A biblioteca, como middleware nas APIs que respondem. É o mesmo jeito de medir nas duas pontas. O sistema de reporte não é a fonte. | ✅ Resolvido ([ADR-003](../05-adr/ADR-003-captura-por-biblioteca.md)) |
+| D9 | Respostas do ingestor | 202 com recusas por posição; 400, 413, 429 e 503 | ✅ Resolvido |
+| D10 | Lote | Até 5.000 eventos ou 5 MB, gzip | ✅ Resolvido |
+| D11 | Corpo grande | Sem armazenamento de objetos na versão 1. Acima do teto, o evento sai sem corpo e com `bodySkipReason` | ✅ Resolvido |
+| D12 | Corpo sem máscara no log | Proposta: o corpo bruto fica 7 dias no log do Validador MQD, com acesso restrito. As respostas inválidas ficam com máscara por 7 dias. | ⏳ **Pendente do jurídico** ([Q03](../07-gerenciamento/perguntas.md#q03)) |
+| D13 | Chave do HMAC | Chave única da plataforma, aleatória, guardada no cofre de segredos e versionada. A versão vai em cada registro. Só a biblioteca lê a chave. Dono: o Coletor. No ambiente local, a chave é falsa. | ✅ Resolvido ([ADR-006](../05-adr/ADR-006-pseudonimo-hmac.md)) |
+| D14 | Retenção e reenvio | O produtor não guarda nada depois do aceite, e o reenvio é feito pela releitura do log. Prazos propostos: log por 30 dias, eventos e resultados por 90 dias, divergências e indicadores por 13 meses. | ✅ Reenvio resolvido. ⏳ **Prazos pendentes do jurídico** ([Q09](../07-gerenciamento/perguntas.md#q09)) |
+| D15 | Encaminhar ao MQD oficial | Ninguém encaminha. O Validador MQD só valida e avisa, e o envio oficial continua no sistema atual. | ✅ Resolvido |
+| D16 | MQD só em `GET` | A biblioteca filtra: só vai ao Validador MQD o `GET` 2XX com corpo, por filtro configurável. O Validador PCM recebe todas as chamadas. | ✅ Resolvido |

@@ -1,19 +1,29 @@
-# ADR-006: Pseudônimo do cliente por HMAC com chave versionada
+# ADR-006: Pseudônimo do cliente por HMAC com uma chave única da plataforma
 
-**Status:** Proposto
+**Status:** Proposto. A decisão é do usuário, de 22/11/2026, e a ADR aguarda a aprovação do staff de engenharia e de conformidade.
 **Data:** 2026-11-22
 
 ## Contexto
-Na POC, o coletor calculava um SHA-256 com um sal fixo no arquivo de configuração, e o pipeline de telemetria aplicava um HMAC por cima. Por isso o mesmo cliente tinha pseudônimos diferentes na coleta e no tráfego, e a busca por cliente falhava. Além disso, SHA-256 com sal conhecido permite descobrir o CPF por força bruta.
+Na POC, o coletor calculava um SHA-256 com um sal fixo no arquivo de configuração, e o pipeline de telemetria aplicava um HMAC por cima. Por isso, o mesmo cliente tinha pseudônimos diferentes na coleta e no tráfego, e a busca por cliente falhava. Além disso, um SHA-256 com sal conhecido permite descobrir o CPF por força bruta.
 
-## Decisão (proposta)
-- Pseudônimo = **HMAC-SHA256** do documento normalizado (CPF com 11 dígitos, CNPJ com 14 caracteres, inclusive o alfanumérico), com uma chave guardada no cofre.
-- **Uma só função**, aplicada uma só vez, no Coletor, para a captura e para a coleta ativa ([RN71](../01-requisitos/regras-de-negocio.md#rn71)).
-- A chave tem versão, e todo evento traz `pseudonymKeyVersion` ([RN72](../01-requisitos/regras-de-negocio.md#rn72)).
+O Validador MQD e o Validador PCM precisam ver o mesmo pseudônimo para o mesmo cliente.
+
+## Decisão
+- **Função:** o pseudônimo é o **HMAC-SHA256** do documento normalizado: CPF com 11 dígitos, ou CNPJ com 14 caracteres, inclusive o alfanumérico.
+- **Chave:**
+  - uma **chave única da plataforma**, com valor aleatório gerado pelo time de segurança;
+  - guardada no cofre de segredos da instituição;
+  - com versão e rotação. Todo evento traz `pseudonymKeyVersion` ([RN72](../01-requisitos/regras-de-negocio.md#rn72)).
+- **Quem calcula:** só a biblioteca de captura lê a chave. Ela calcula o pseudônimo uma única vez, na captura e na coleta ativa ([RN71](../01-requisitos/regras-de-negocio.md#rn71)). Os Validadores recebem o pseudônimo pronto e nunca leem a chave.
+- **Dono da chave:** o Coletor.
+- **Ambiente local:** uma chave falsa e fixa, que nunca é usada fora dele.
 
 ## Alternativas consideradas
 - **SHA-256 com sal:** vulnerável à força bruta, porque o espaço de CPFs é pequeno.
-- **Tokenização reversível:** exigiria um cofre de tokens e daria ao Coletor um poder de reidentificação de que ele não precisa.
+- **Uma chave por módulo:** o mesmo cliente teria pseudônimos diferentes em cada Validador.
+- **Tokenização reversível:** exigiria um cofre de tokens e daria um poder de reidentificação de que ninguém precisa.
 
 ## Consequências
-Trocar a chave quebra a ligação com os pseudônimos antigos. Se um consumidor precisar dessa ligação, recebe uma tabela de transição com controle de acesso. O adaptador envia o documento em claro para a API de captura por canal autenticado e cifrado, e só o Coletor o vê.
+- O documento em claro não sai do processo onde a chamada acontece. Ele vira pseudônimo no segundo plano da biblioteca.
+- Todo sistema com a biblioteca precisa de acesso de leitura à chave no cofre. Esse acesso é o ponto mais sensível da plataforma e precisa de auditoria.
+- Trocar a chave quebra a ligação com os pseudônimos antigos. Se um Validador precisar dessa ligação, recebe uma tabela de transição com controle de acesso.

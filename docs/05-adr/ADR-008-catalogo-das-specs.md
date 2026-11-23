@@ -12,4 +12,6 @@ O Coletor precisa reconhecer o template, a versão, a família e a classe de cad
 - O commit é trocado por PR, com o CI mostrando as operações novas, alteradas e removidas.
 
 ## Consequências
+O catálogo é embutido na biblioteca de captura, que identifica o endpoint no próprio processo ([ADR-003](ADR-003-captura-por-biblioteca.md)). Trocar o commit das specs gera uma versão nova da biblioteca, e cada sistema a adota no seu ritmo.
+
 Não há tela para editar a classe de um endpoint: a correção entra pelo arquivo versionado. Ligar ou desligar uma versão para a coleta ativa continua sendo configuração ([RN92](../01-requisitos/regras-de-negocio.md#rn92)).

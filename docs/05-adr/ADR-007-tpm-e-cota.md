@@ -1,18 +1,29 @@
-# ADR-007: TPM por transmissora × endpoint e cota reservada antes da chamada
+# ADR-007: TPM por transmissora × endpoint e cota com prioridade dos produtos
 
-**Status:** Proposto
+**Status:** Proposto. A prioridade dos produtos é decisão do usuário ([Q11](../07-gerenciamento/perguntas.md#q11)). O meio de contar o consumo dos produtos é proposta deste documento.
 **Data:** 2026-11-22
 
 ## Contexto
-O limite de tráfego oficial é por endpoint e por origem ([RN30](../01-requisitos/regras-de-negocio.md#rn30)). A POC controlava o ritmo por transmissora × **classe**, o que junta endpoints diferentes no mesmo balde. A cota mensal é por endpoint, objeto, cliente e receptora, e a receptora é a instituição inteira, não só o Coletor ([RN35](../01-requisitos/regras-de-negocio.md#rn35)).
+O limite de tráfego oficial vale por endpoint e por origem ([RN30](../01-requisitos/regras-de-negocio.md#rn30)). A POC controlava o ritmo por transmissora × **classe**, o que juntava endpoints diferentes no mesmo balde.
 
-## Decisão (proposta)
-- **Token bucket** no Redis por **transmissora × endpoint**: TPM da tabela oficial × uma fração configurável (padrão 0,9), com rajada de 1 s. Uma ficha antes de cada requisição.
-- **Cota** reservada antes da primeira página, por transmissora × endpoint × objeto × cliente × mês. A primeira tentativa usa até 80%, e as repetições podem usar os 20% de reserva ([RN34](../01-requisitos/regras-de-negocio.md#rn34)). Reserva que não termina em 2XX é devolvida.
-- O consumo capturado de outros sistemas da instituição entra no mesmo contador ([RN35](../01-requisitos/regras-de-negocio.md#rn35)).
+A cota mensal vale por endpoint, objeto, cliente e receptora. A receptora é a instituição inteira, não só o Coletor ([RN35](../01-requisitos/regras-de-negocio.md#rn35)). O usuário decidiu que os produtos vêm primeiro.
+
+## Decisão
+- **TPM:** token bucket no Redis por **transmissora × endpoint**. O ritmo é o TPM da tabela oficial × uma fração configurável (padrão 0,9), com rajada de 1 s. A coleta pede uma ficha antes de cada requisição.
+- **Cota:** reservada antes da primeira página, por transmissora × endpoint × objeto × cliente × mês ([RN34](../01-requisitos/regras-de-negocio.md#rn34)). Valem dois tetos, ambos configuráveis:
+  - a coleta ativa usa no máximo **20%** da cota mensal, contando as repetições;
+  - a coleta para quando o consumo total da instituição, dela e dos produtos, chega a **70%** da cota.
+- Uma reserva que não termina em 2XX é devolvida.
+- **Consumo dos produtos (proposta):** a biblioteca, no papel `CLIENT`, soma por minuto as respostas 2XX de endpoints com limite operacional. Ela envia essa contagem ao Coletor, por transmissora × endpoint × objeto × pseudônimo, num endpoint da API de operação. O envio é em segundo plano, e uma contagem perdida não para nada.
 
 ## Por que não é desvio da regra oficial
-A regra oficial é um teto, e usar menos que o teto não a contraria. A fração e a reserva são decisões de produto ([PR03](../00-visao-geral/premissas.md#pr03)).
+A regra oficial é um teto, e usar menos que ele não a contraria. A fração do TPM e os dois tetos da cota são decisões de produto ([PR03](../00-visao-geral/premissas.md#pr03)).
+
+## Alternativas consideradas
+- **Cota dividida por configuração, sem contar os produtos:** é mais simples, mas o teto de 70% exige saber o consumo total.
+- **Ler o consumo no Validador PCM:** ele não tem o objeto da cota e acoplaria o Coletor a outro módulo.
+- **Sem prioridade:** a coleta poderia levar o produto a receber 423 diante do cliente ([R03](../07-gerenciamento/riscos.md)).
 
 ## Consequências
-Há mais chaves no Redis do que na POC, uma por endpoint. A prioridade entre o Coletor e os produtos quando a cota acaba segue aberta ([Q11](../07-gerenciamento/perguntas.md#q11)).
+- Há mais chaves no Redis que na POC, uma por endpoint.
+- A contagem dos produtos é um terceiro destino da biblioteca, pequeno e agregado. Se ela se perder, o Coletor subestima o consumo dos produtos, e o teto de 20% limita o efeito.
