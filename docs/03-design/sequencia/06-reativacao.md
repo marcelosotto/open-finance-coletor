@@ -3,7 +3,7 @@
 ```mermaid
 sequenceDiagram
   actor O as Operador
-  participant P as Back-office (menu Coletor)
+  participant P as BFF do back-office (menu Coletor)
   participant A as API de operação
   participant G as Sistema de tokens
   participant T as Transmissora

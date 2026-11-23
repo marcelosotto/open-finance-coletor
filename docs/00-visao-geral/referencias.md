@@ -46,3 +46,4 @@ Não foram encontradas nas fontes públicas: um prazo específico para guardar l
 ## Material interno
 - POC: repositório OpenToken, commit `d3fe839` ([confronto](../01-requisitos/confronto-com-a-poc.md))
 - Simulator: repositório `open-finance-simulator`, que é o padrão da documentação e a fonte de dados dos testes
+- Back-office: repositório `open-finance-backoffice`, commit `a18e389`, com a lista dos pedidos aos módulos (T-01 a T-11 e C-01 a C-10) e o contrato do BFF ([API de operação](../01-requisitos/api-de-operacao.md))

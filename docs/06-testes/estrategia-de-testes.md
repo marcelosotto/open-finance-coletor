@@ -15,6 +15,8 @@
 | Base de transações | Testcontainers (ClickHouse) | Registros com pseudônimo, partição por mês, TTL e falha que não segura a coleta |
 | Contrato | Validação de cada evento contra o JSON Schema do [contrato de envio](../01-requisitos/contrato-de-envio.md) | Nenhum evento sai fora do contrato; mudança MAJOR sem a versão nova quebra o build |
 | Contrato com os Validadores | Testes de contrato dirigidos pelo Validador, com exemplos do Validador MQD e do Validador PCM | O que cada ingestor espera continua sendo produzido |
+| Pseudônimo | Vetores fixos no CI do pacote `OpenFinance.Coletor.Pseudonimo`, com a chave falsa do ambiente local. A biblioteca e o BFF rodam os mesmos vetores | CPF, CNPJ alfanumérico e conta dão o mesmo HMAC em todo lugar; conta e documento nunca colidem ([ADR-009](../05-adr/ADR-009-componente-de-pseudonimo.md)) |
+| API de operação | Testes de contrato contra o [OpenAPI 3.1](../../openapi/coletor-operacao.yaml) e Testcontainers (MongoDB) | Cabeçalhos, `ETag` e `If-Match` com 412 e 428, `problem+json`, cursor, consulta em até 1 s no p95 e nenhum pseudônimo em log ([RNF14](../01-requisitos/requisitos.md#rnf14)) |
 | Catálogo | Teste que compara o catálogo com a [tabela oficial](../00-visao-geral/referencias.md#f02) | Classe, TPM, cota, SLA e timeout iguais aos oficiais |
 | Aceitação | Reqnroll com os `.feature` de [gherkin](../01-requisitos/gherkin/) | As regras em linguagem de negócio |
 | Ponta a ponta | `docker compose` com o Simulator, o Coletor e os ingestores dos Validadores (ou falsos, enquanto eles não existem), com a chave HMAC falsa | Coleta completa de um consentimento, com 429, 423, 529, timeout e 401 provocados por regras de cenário do Simulator |

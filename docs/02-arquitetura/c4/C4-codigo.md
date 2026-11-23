@@ -11,15 +11,17 @@ flowchart TB
   dom["<b>OpenFinance.Coletor.Dominio</b><br/><small>Entidades, regras e políticas puras<br/>Sem I/O · 100% de cobertura</small>"]
   cat["<b>OpenFinance.Coletor.Catalogo</b><br/><small>Specs fixadas e tabela oficial</small>"]
   con["<b>OpenFinance.Coletor.Contrato</b><br/><small>Tipos do contrato de envio, versionados<br/>Publicado para os Validadores</small>"]
-  cap["<b>OpenFinance.Coletor.Captura</b><br/><small>A biblioteca: handler, middleware,<br/>pseudônimo, filtro e enviador · NuGet</small>"]
+  cap["<b>OpenFinance.Coletor.Captura</b><br/><small>A biblioteca: handler, middleware,<br/>filtro e enviador · NuGet</small>"]
+  pse["<b>OpenFinance.Coletor.Pseudonimo</b><br/><small>Normalização, HMAC, chave e versões válidas<br/>NuGet · usado também pelo BFF</small>"]
   col["<b>OpenFinance.Coletor.Coleta</b><br/><small>Worker, planejador, paginador, base de transações</small>"]
   inf["<b>OpenFinance.Coletor.Infra</b><br/><small>MongoDB, Redis, ClickHouse, HTTP mTLS</small>"]
-  ops["<b>OpenFinance.Coletor.Operacao</b><br/><small>API de operação, saúde, reativação, consumo de cota</small>"]
+  ops["<b>OpenFinance.Coletor.Operacao</b><br/><small>API de operação (OpenAPI 3.1): consultas, saúde,<br/>reativação, configuração, transmissoras, alertas</small>"]
   host["<b>OpenFinance.Coletor.Host</b><br/><small>Composição e Minimal API</small>"]
 
   host --> col & ops & inf
   col --> cap & dom & cat
-  cap --> con & cat
+  cap --> con & cat & pse
+  col --> pse
   ops --> dom
   inf --> dom
 ```
@@ -29,6 +31,8 @@ flowchart TB
 | `Dominio` | Não depende de nenhum outro. Recebe relógio e sorteio injetados. |
 | `Contrato` | Só tipos e serializadores. É o único pacote que os Validadores podem referenciar ([PR05](../../00-visao-geral/premissas.md#pr05)). |
 | `Captura` | É a biblioteca que roda dentro dos sistemas da instituição. Depende só de `Contrato` e `Catalogo`. Não pode puxar MongoDB, Redis, ClickHouse nem o domínio da coleta. O buffer durável entra por uma interface que a coleta ativa implementa ([ADR-005](../../05-adr/ADR-005-buffer-de-envio.md)). |
+| `Pseudonimo` | Único código que lê a chave do HMAC. Não depende de nenhum outro projeto do Coletor, para o BFF poder usá-lo sozinho ([ADR-009](../../05-adr/ADR-009-componente-de-pseudonimo.md)). |
+| `Operacao` | Implementa a [API de operação](../../01-requisitos/api-de-operacao.md). Os filtros de cabeçalho, `ETag` e `problem+json` ficam aqui, fora do domínio. |
 | `Infra` | Implementa as portas declaradas no domínio e o buffer durável. |
 
 ## Captura

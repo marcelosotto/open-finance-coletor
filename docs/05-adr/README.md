@@ -2,7 +2,7 @@
 
 Modelo: [template](template.md).
 
-Todas ficam como **Proposto** até a aprovação. O staff de engenharia aprova as decisões técnicas. Conformidade e jurídico aprovam o que é regulatório ou trata dado pessoal.
+Todas ficam como **Proposto** até a aprovação. O staff de engenharia aprova as decisões técnicas. Conformidade e jurídico aprovam o que é regulatório ou trata dado pessoal. O time de segurança aprova quem lê a chave do HMAC.
 
 | ID | Título | Status |
 |---|---|---|
@@ -14,3 +14,4 @@ Todas ficam como **Proposto** até a aprovação. O staff de engenharia aprova a
 | [006](ADR-006-pseudonimo-hmac.md) | Pseudônimo do cliente por HMAC com uma chave única da plataforma | Proposto |
 | [007](ADR-007-tpm-e-cota.md) | TPM por transmissora × endpoint e cota com prioridade dos produtos | Proposto |
 | [008](ADR-008-catalogo-das-specs.md) | Catálogo de endpoints a partir das specs oficiais fixadas por commit | Proposto |
+| [009](ADR-009-componente-de-pseudonimo.md) | Componente de pseudônimo em pacote próprio, usado também pelo BFF | Proposto, depende do time de segurança |

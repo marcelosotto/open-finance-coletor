@@ -1,6 +1,6 @@
 # ADR-006: Pseudônimo do cliente por HMAC com uma chave única da plataforma
 
-**Status:** Proposto. A decisão é do usuário, de 22/11/2026, e a ADR aguarda a aprovação do staff de engenharia e de conformidade.
+**Status:** Proposto. A decisão é do usuário, de 22/11/2026, e a ADR aguarda a aprovação do staff de engenharia e de conformidade. O [ADR-009](ADR-009-componente-de-pseudonimo.md) propõe que o BFF do back-office também leia a chave, pelo componente de pseudônimo; essa revisão depende do time de segurança.
 **Data:** 2026-11-22
 
 ## Contexto
@@ -9,12 +9,12 @@ Na POC, o coletor calculava um SHA-256 com um sal fixo no arquivo de configuraç
 O Validador MQD e o Validador PCM precisam ver o mesmo pseudônimo para o mesmo cliente.
 
 ## Decisão
-- **Função:** o pseudônimo é o **HMAC-SHA256** do documento normalizado: CPF com 11 dígitos, ou CNPJ com 14 caracteres, inclusive o alfanumérico.
+- **Função:** o pseudônimo é o **HMAC-SHA256** do documento normalizado: CPF com 11 dígitos, ou CNPJ com 14 caracteres, inclusive o alfanumérico. A conta usa a mesma chave, com a normalização da [RN76](../01-requisitos/regras-de-negocio.md#rn76).
 - **Chave:**
   - uma **chave única da plataforma**, com valor aleatório gerado pelo time de segurança;
   - guardada no cofre de segredos da instituição;
   - com versão e rotação. Todo evento traz `hmacKeyVersion`, ao lado do `documentHash` ([RN72](../01-requisitos/regras-de-negocio.md#rn72)).
-- **Quem calcula:** só a biblioteca de captura lê a chave. Ela calcula o pseudônimo uma única vez, na captura e na coleta ativa ([RN71](../01-requisitos/regras-de-negocio.md#rn71)). Os Validadores recebem o pseudônimo pronto e nunca leem a chave.
+- **Quem calcula:** só a biblioteca de captura lê a chave (revisão proposta no [ADR-009](ADR-009-componente-de-pseudonimo.md): só o componente de pseudônimo lê a chave, na biblioteca e no BFF). Ela calcula o pseudônimo uma única vez, na captura e na coleta ativa ([RN71](../01-requisitos/regras-de-negocio.md#rn71)). Os Validadores recebem o pseudônimo pronto e nunca leem a chave.
 - **Dono da chave:** o Coletor.
 - **Ambiente local:** uma chave falsa e fixa, que nunca é usada fora dele.
 

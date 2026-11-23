@@ -113,5 +113,8 @@ flowchart LR
 | Política de desfecho | Worker | Converte o desfecho em agendamento, bloqueio ou quarentena | [RN36](../../01-requisitos/regras-de-negocio.md#rn36) a [RN39](../../01-requisitos/regras-de-negocio.md#rn39), [RN50](../../01-requisitos/regras-de-negocio.md#rn50) a [RN54](../../01-requisitos/regras-de-negocio.md#rn54) |
 | Saúde | API de operação | Sinal de vida, fotos e semáforo | [RN80](../../01-requisitos/regras-de-negocio.md#rn80) a [RN83](../../01-requisitos/regras-de-negocio.md#rn83) |
 | Reativação e auditoria | API de operação | Reativa com motivo, confere o consentimento e registra antes e depois | [RN55](../../01-requisitos/regras-de-negocio.md#rn55), [RN84](../../01-requisitos/regras-de-negocio.md#rn84) |
+| Consulta de consentimentos | API de operação | Busca por `documentHash`, `accountHash` ou `consentId`, sem gravar o pedido em log | [RN88](../../01-requisitos/regras-de-negocio.md#rn88), [RNF14](../../01-requisitos/requisitos.md#rnf14) |
+| Configuração e transmissoras | API de operação | Seções com `ETag` e `If-Match`, histórico com os cabeçalhos do BFF, referência do certificado conferida no cofre | [RN86](../../01-requisitos/regras-de-negocio.md#rn86), [RN87](../../01-requisitos/regras-de-negocio.md#rn87) |
+| Alertas | API de operação | Abre e resolve alertas com o nível da plataforma | [RN89](../../01-requisitos/regras-de-negocio.md#rn89) |
 
 A coleta ativa chama as transmissoras pela mesma biblioteca, com a origem `coleta` ([RN10](../../01-requisitos/regras-de-negocio.md#rn10)). Assim, a medição não depende de quem chamou.

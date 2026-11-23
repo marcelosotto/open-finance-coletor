@@ -13,7 +13,7 @@ flowchart TB
   user(["<b>Operador e engenheiro</b>"])
   eng(["<b>Time de engenharia</b>"])
   tx["<b>Transmissoras</b>"]
-  bo["<b>Back-office comum</b><br/><small>Menu Coletor</small>"]
+  bo["<b>BFF do back-office</b><br/><small>Portal interno · menu Coletor</small>"]
   imqd["<b>Ingestor do Validador MQD</b>"]
   ipcm["<b>Ingestor do Validador PCM</b>"]
   kafka[("<b>Kafka da plataforma</b><br/><small>Tópicos, ACL e retenção por módulo</small>")]
@@ -49,6 +49,7 @@ flowchart TB
   eng -->|"Consulta restrita"| ch
   specs -.->|"Empacotadas na biblioteca"| lib
   vault -.->|"Chave HMAC"| lib
+  vault -.->|"Chave HMAC (pendente da segurança)"| bo
   vault -.->|"Certificados"| wk
 ```
 
@@ -56,7 +57,7 @@ flowchart TB
 |---|---|
 | Biblioteca de captura | A medição acontece onde a chamada acontece, nas duas pontas, sem ficar no caminho dela. Só a biblioteca lê a chave do HMAC ([RN02](../../01-requisitos/regras-de-negocio.md#rn02), [RN05](../../01-requisitos/regras-de-negocio.md#rn05), [ADR-003](../../05-adr/ADR-003-captura-por-biblioteca.md), [ADR-006](../../05-adr/ADR-006-pseudonimo-hmac.md)) |
 | Worker de coleta | Roda um laço contínuo por transmissora e escala sozinho ([RN20](../../01-requisitos/regras-de-negocio.md#rn20) a [RN23](../../01-requisitos/regras-de-negocio.md#rn23)). Chama as transmissoras pela mesma biblioteca, com o buffer durável ([ADR-005](../../05-adr/ADR-005-buffer-de-envio.md)) |
-| API de operação | Faz a reativação com auditoria e mostra a saúde, pelo menu Coletor no back-office comum ([UC08](../../01-requisitos/casos-de-uso/README.md#uc08), [UC10](../../01-requisitos/casos-de-uso/README.md#uc10)). Recebe também a contagem de cota dos produtos ([ADR-007](../../05-adr/ADR-007-tpm-e-cota.md)) |
+| API de operação | Faz a reativação com auditoria e mostra a saúde, pelo BFF do back-office. Atende também a consulta de consentimentos, a configuração, as transmissoras e os alertas ([API de operação](../../01-requisitos/api-de-operacao.md)) ([UC08](../../01-requisitos/casos-de-uso/README.md#uc08), [UC10](../../01-requisitos/casos-de-uso/README.md#uc10)). Recebe também a contagem de cota dos produtos ([ADR-007](../../05-adr/ADR-007-tpm-e-cota.md)) |
 | MongoDB | Guarda o estado com atualização condicional (claim e lease) e o buffer durável da coleta ([ADR-002](../../05-adr/ADR-002-stack-e-execucao-local.md)) |
 | Redis | Guarda os contadores por minuto e por mês, compartilhados entre as instâncias ([ADR-007](../../05-adr/ADR-007-tpm-e-cota.md)) |
 | ClickHouse | Guarda a base de transações, só para análise da engenharia. Gerenciado no modelo BYOC, dentro da conta de nuvem da instituição ([ADR-004](../../05-adr/ADR-004-base-de-transacoes-para-engenharia.md), [ADR-002](../../05-adr/ADR-002-stack-e-execucao-local.md)) |

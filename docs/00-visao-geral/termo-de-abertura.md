@@ -23,7 +23,7 @@ O Coletor não julga a qualidade nem calcula as métricas regulatórias. Ele med
 | **Validador MQD** | Valida as respostas contra as regras do MQD oficial, só valida e avisa | Tem o próprio ingestor. Recebe `resposta.capturada` e `paginacao.concluida` |
 | **Validador PCM** | Confere as métricas e compara a medição com o que o fornecedor de Open Finance reporta à PCM oficial | Tem o próprio ingestor. Recebe `chamada.capturada`, sem corpo |
 
-Todos aparecem no back-office comum da plataforma, cada um com o seu menu.
+Todos aparecem no back-office da plataforma, dentro do portal interno da instituição, cada um com o seu menu. As telas falam com um BFF único, que chama a API de cada módulo.
 
 ## Stakeholders
 | Papel | Descrição |
@@ -43,7 +43,7 @@ Todos aparecem no back-office comum da plataforma, cada um com o seu menu.
 - **Pseudonimização** do cliente com a chave única da plataforma, calculada só na biblioteca.
 - **Envio** em lote a cada ingestor, com idempotência, retry e backpressure ([ADR-001](../05-adr/ADR-001-um-ingestor-por-modulo.md)).
 - **Base de transações** da coleta ativa, só para análise da engenharia ([ADR-004](../05-adr/ADR-004-base-de-transacoes-para-engenharia.md)).
-- **Saúde** da coleta: fila, atraso, erros, quarentena e reativação com auditoria, no menu Coletor do back-office comum.
+- **Saúde** da coleta: fila, atraso, erros, quarentena e reativação com auditoria, no menu Coletor do back-office.
 - **Execução 100% local** com `docker compose` ([ADR-002](../05-adr/ADR-002-stack-e-execucao-local.md)).
 
 ## Fora de escopo

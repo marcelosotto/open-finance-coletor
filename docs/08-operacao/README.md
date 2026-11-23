@@ -1,6 +1,6 @@
 # Operação e saúde do Coletor
 
-A operação fica no menu **Coletor** do back-office comum da plataforma, com o mesmo login dos menus do Validador MQD e do Validador PCM.
+A operação fica no menu **Coletor** do back-office da plataforma, dentro do portal interno da instituição. As telas falam com o BFF do back-office, e o BFF chama a [API de operação](../01-requisitos/api-de-operacao.md) do Coletor.
 
 Relacionados: [regras de saúde](../01-requisitos/regras-de-negocio.md#saúde-e-operação) · [UC08](../01-requisitos/casos-de-uso/README.md#uc08) · [UC10](../01-requisitos/casos-de-uso/README.md#uc10) · [saude-do-coletor.feature](../01-requisitos/gherkin/saude-do-coletor.feature)
 
@@ -18,16 +18,18 @@ Relacionados: [regras de saúde](../01-requisitos/regras-de-negocio.md#saúde-e-
 Abas **Em quarentena** e **Bloqueados**, com filtros por transmissora e família e paginação. "Reativar" por linha ou em lote, sempre com diálogo de motivo obrigatório ([RN55](../01-requisitos/regras-de-negocio.md#rn55)).
 
 ## Alertas
-| Alerta | Quando | Severidade |
-|---|---|---|
-| Nenhuma instância ativa | Sem sinal de vida por mais de 2 minutos | Crítica |
-| Descarte | Qualquer descarte em 5 minutos ([RN66](../01-requisitos/regras-de-negocio.md#rn66)) | Crítica |
-| Atraso de envio | p99 acima de 60 s ([RNF03](../01-requisitos/requisitos.md#rnf03)) | Alta |
-| Evento parado no buffer | Mais de 1 hora ([RN64a](../01-requisitos/regras-de-negocio.md#rn64a)) | Crítica |
-| Ingestor recusando | Recusa por validação em qualquer lote ([RN63](../01-requisitos/regras-de-negocio.md#rn63)) | Alta |
-| Atraso da coleta | Vencido mais antigo acima de 60 minutos | Alta |
-| 422 de parâmetro | Qualquer ocorrência ([RN54](../01-requisitos/regras-de-negocio.md#rn54)) | Média |
-| Quarentena em massa | Mais de 1% dos fluxos de uma transmissora numa hora | Média |
+A severidade vira um dos três níveis da plataforma ([RN89](../01-requisitos/regras-de-negocio.md#rn89)). Os alertas saem em `GET /api/v1/alertas`, e os destinos de cada nível ficam na seção `destinos-de-alerta`.
+
+| Alerta | Quando | Severidade | Nível |
+|---|---|---|---|
+| Nenhuma instância ativa | Sem sinal de vida por mais de 2 minutos | Crítica | `vermelho` |
+| Descarte | Qualquer descarte em 5 minutos ([RN66](../01-requisitos/regras-de-negocio.md#rn66)) | Crítica | `vermelho` |
+| Atraso de envio | p99 acima de 60 s ([RNF03](../01-requisitos/requisitos.md#rnf03)) | Alta | `amarelo` |
+| Evento parado no buffer | Mais de 1 hora ([RN64a](../01-requisitos/regras-de-negocio.md#rn64a)) | Crítica | `vermelho` |
+| Ingestor recusando | Recusa por validação em qualquer lote ([RN63](../01-requisitos/regras-de-negocio.md#rn63)) | Alta | `amarelo` |
+| Atraso da coleta | Vencido mais antigo acima de 60 minutos | Alta | `amarelo` |
+| 422 de parâmetro | Qualquer ocorrência ([RN54](../01-requisitos/regras-de-negocio.md#rn54)) | Média | `informativo` |
+| Quarentena em massa | Mais de 1% dos fluxos de uma transmissora numa hora | Média | `informativo` |
 
 ## Configuração
 | Opção | Padrão | Regra |
@@ -45,3 +47,6 @@ Abas **Em quarentena** e **Bloqueados**, com filtros por transmissora e família
 | Backoff | 5 min, 30 min, 2 h, 6 h, 24 h, ±20% | [RN50](../01-requisitos/regras-de-negocio.md#rn50) |
 | Falhas até a quarentena | 5 | [RN51](../01-requisitos/regras-de-negocio.md#rn51) |
 | Semáforo | vermelho 60 min; amarelo 15 min ou 5% de erro | [RN82](../01-requisitos/regras-de-negocio.md#rn82) |
+| Destinos de alerta | Por nível, só referências a canais | [RN89](../01-requisitos/regras-de-negocio.md#rn89) |
+
+Cada opção pertence a uma seção de `/api/v1/configuracao/{secao}` (`cota`, `filtro-mqd`, `familias`, `semaforo`, `coleta`, `destinos-de-alerta`). Toda mudança passa por `If-Match` e fica no histórico ([RN87](../01-requisitos/regras-de-negocio.md#rn87)).

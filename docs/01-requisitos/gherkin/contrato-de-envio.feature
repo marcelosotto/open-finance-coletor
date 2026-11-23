@@ -53,3 +53,16 @@ Funcionalidade: Cumprir o contrato de envio
       | campo novo e opcional      | 1.3.0  | só a versão nova                     |
       | campo removido             | 2.0.0  | as duas versões durante a transição  |
       | sentido de um campo mudado | 2.0.0  | as duas versões durante a transição  |
+
+  # RN76
+  Cenário: accountHash é opcional e vem com a versão da chave
+    Dado uma chamada da família Contas em que a biblioteca conhece a conta
+    Quando saem "chamada.capturada" e "resposta.capturada"
+    Então os dois devem ter o mesmo "accountHash" e o mesmo "hmacKeyVersion"
+    E "schemaVersion" deve ser "0.5.0"
+
+  # Versionamento
+  Cenário: Um ingestor que não conhece o campo novo aceita o evento
+    Dado um ingestor que valida pela versão 0.4.0 do contrato
+    Quando chega um evento 0.5.0 com "accountHash"
+    Então o ingestor deve aceitar o evento e ignorar o campo

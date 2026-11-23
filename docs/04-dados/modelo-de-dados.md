@@ -20,6 +20,7 @@ erDiagram
   INSTANCIA ||--o{ EVENTO_BUFFER : "tem lease de"
   EVENTO_BUFFER ||--o| DESCARTE : "pode virar"
   CONFIGURACAO ||--o{ HISTORICO : "muda em"
+  TRANSMISSORA ||--o{ ALERTA : "pode ter"
 
   CONSENTIMENTO {
     string consentId PK
@@ -28,6 +29,8 @@ erDiagram
     string versaoDaChave
     string status
     string[] permissoes
+    string rejectedBy "rejection.rejectedBy oficial"
+    string rejectionReasonCode "rejection.reason.code oficial"
     datetime atualizadoEm
   }
   RECURSO {
@@ -35,12 +38,16 @@ erDiagram
     string consentId FK
     string tipo
     string status
+    string accountHash "só na família Contas"
+    string versaoDaChave
   }
   TRANSMISSORA {
     string organisationId PK
     string nome
     string urlBase
     long qca
+    string referenciaDoCertificado "nome do segredo no cofre"
+    bool ativa
   }
   FLUXO {
     string id PK "transmissora:familia:resourceId:fluxo"
@@ -97,6 +104,11 @@ erDiagram
     objectId id PK
     string chave FK
     string usuario
+    string perfil
+    string motivo
+    string aprovador
+    string propostaId
+    string correlationId
     json antes
     json depois
     datetime em
@@ -114,6 +126,16 @@ erDiagram
     json registro
     datetime coletadoEm
   }
+  ALERTA {
+    string alertaId PK
+    string tipo
+    string nivel "vermelho, amarelo, informativo"
+    string estado "aberto, resolvido"
+    string transmissora
+    string detalhe
+    datetime abertoEm
+    datetime resolvidoEm
+  }
   INSTANCIA {
     string instanceId PK
     string host
@@ -126,12 +148,14 @@ erDiagram
 ## MongoDB
 | Coleção | Conteúdo | Índices e observações |
 |---|---|---|
-| `consentimentos` | Cópia mínima do que o sistema de consentimentos informa por evento: status, permissões, recursos e pseudônimo ([UC03](../01-requisitos/casos-de-uso/README.md#uc03)) | Por `consentId`. Sem documento em claro. `conferidoEm` para a conferência periódica |
+| `consentimentos` | Cópia mínima do que o sistema de consentimentos informa por evento: status, permissões, `rejection` oficial (`rejectedBy` e `reason.code`), recursos e pseudônimo. Os recursos da família Contas levam o `accountHash` ([UC03](../01-requisitos/casos-de-uso/README.md#uc03), [RN76](../01-requisitos/regras-de-negocio.md#rn76)) | Por `consentId`. `{ pseudonimo: 1, versaoDaChave: 1 }` e `{ "recursos.accountHash": 1 }` para a consulta do back-office ([RNF14](../01-requisitos/requisitos.md#rnf14)). Sem documento nem conta em claro. `conferidoEm` para a conferência periódica |
 | `fluxos` | Um documento por recurso × fluxo: estado, data coberta, vencimento, falhas, lease | `{ transmissora: 1, proximoVencimento: 1 }` para o claim; `{ consentId: 1 }` para bloquear por consentimento; parcial `{ estado: 1, transmissora: 1 }` só para `bloqueado` e `em_quarentena`. Chave de shard planejada: `{ transmissora: 1, _id: "hashed" }` |
 | `buffer_de_envio` | Eventos da coleta ativa ainda não aceitos pelo ingestor, um documento por evento × destino, com lease de envio ([RN62](../01-requisitos/regras-de-negocio.md#rn62)) | `{ destino: 1, leaseAte: 1, gravadoEm: 1 }` para reservar lote; `{ chaveDaColeta: 1 }` para o worker saber se todas as páginas foram aceitas pelos dois destinos ([RN16](../01-requisitos/regras-de-negocio.md#rn16)). Gravação com `writeConcern: majority` ([RNF04](../01-requisitos/requisitos.md#rnf04)). O documento sai quando é aceito |
 | `descartes` | `eventId`, destino e motivo dos eventos da coleta recusados pelo ingestor, sem o corpo ([RN63](../01-requisitos/regras-de-negocio.md#rn63)) | TTL de 30 dias |
-| `auditoria` | Reativações e mudanças de estado feitas pela operação ([RN84](../01-requisitos/regras-de-negocio.md#rn84)) | `{ fluxoId: 1, em: -1 }` |
-| `configuracao` e `historico` | Fluxos, periodicidade, versões desligadas, limites do semáforo, com antes e depois | Lida por cache de até 30 s ([RNF12](../01-requisitos/requisitos.md#rnf12)) |
+| `auditoria` | Reativações e mudanças de estado feitas pela operação, com os cabeçalhos da [RN86](../01-requisitos/regras-de-negocio.md#rn86) ([RN84](../01-requisitos/regras-de-negocio.md#rn84)) | `{ fluxoId: 1, em: -1 }` |
+| `transmissoras` | Transmissoras da coleta ativa: `nome`, `urlBase`, `qca`, `referenciaDoCertificado` e `ativa`. A referência é só o nome do segredo no cofre | Por `organisationId`. Versão do documento para o `ETag` ([RN87](../01-requisitos/regras-de-negocio.md#rn87)) |
+| `alertas` | Alertas do Coletor, com nível da plataforma e estado ([RN89](../01-requisitos/regras-de-negocio.md#rn89)) | `{ estado: 1, nivel: 1, abertoEm: -1 }`. Os resolvidos saem com TTL de 90 dias |
+| `configuracao` e `historico` | Uma seção por documento: `cota`, `filtro-mqd`, `familias`, `semaforo`, `coleta` e `destinos-de-alerta`, mais fluxos, periodicidade e versões desligadas. O histórico guarda antes, depois e os cabeçalhos da [RN86](../01-requisitos/regras-de-negocio.md#rn86) | Versão por seção para o `ETag` ([RN87](../01-requisitos/regras-de-negocio.md#rn87)). Lida por cache de até 30 s ([RNF12](../01-requisitos/requisitos.md#rnf12)) |
 | `instancias` | Sinal de vida de cada instância ([RN80](../01-requisitos/regras-de-negocio.md#rn80)) | TTL de 24 h em `ultimoSinalEm` |
 | `fotos_de_saude` | A cada minuto, por transmissora: vencidos, mais antigo, coletados, tamanho do buffer e descartes ([RN83](../01-requisitos/regras-de-negocio.md#rn83)) | TTL de 30 dias. Trava por minuto em `travas` (TTL de 1 h), para uma só instância gravar |
 
@@ -153,6 +177,8 @@ O cliente entra na chave só como pseudônimo. Redis perdido zera os contadores:
 
 ## O que não é gravado
 - **Documento do cliente em claro:** vira pseudônimo na biblioteca e é descartado ([RN71](../01-requisitos/regras-de-negocio.md#rn71)).
+- **Conta em claro:** vira `accountHash` e é descartada. O par `accountId` → `accountHash` da biblioteca fica só em memória ([RN76](../01-requisitos/regras-de-negocio.md#rn76)).
+- **Certificado da transmissora:** fica no cofre. O Coletor guarda só a referência.
 - **Credenciais:** `Authorization`, tokens, cookies e segredos são retirados na biblioteca ([RN73](../01-requisitos/regras-de-negocio.md#rn73)). O token de acesso da coleta fica só em memória, pelo tempo de vida dele.
 - **Corpos de resposta:** o corpo sai no evento `resposta.capturada` e só fica no buffer até o aceite. A base de transações guarda os registros de `data[]`, não o corpo inteiro ([ADR-004](../05-adr/ADR-004-base-de-transacoes-para-engenharia.md)).
 - **Tráfego dos sistemas da instituição:** a biblioteca não grava nada. Fora do buffer em memória, o evento só existe nos ingestores.

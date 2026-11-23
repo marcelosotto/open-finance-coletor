@@ -8,16 +8,17 @@ O Coletor faz três coisas:
 O objetivo é encontrar não conformidades antes do regulador.
 
 ## Situação
-Fase de documentação: não há código. Tudo está em **rascunho**. As [perguntas](docs/07-gerenciamento/perguntas.md) foram respondidas, com três exceções:
+Fase de documentação: não há código. Tudo está em **rascunho**. As [perguntas](docs/07-gerenciamento/perguntas.md) foram respondidas, com quatro exceções:
 - o tratamento do corpo, a retenção e a base de transações dependem do jurídico;
 - onde o Coletor roda em produção e os serviços de apoio dependem do time de infra ([Q14](docs/07-gerenciamento/perguntas.md#q14), [Q15](docs/07-gerenciamento/perguntas.md#q15));
-- o volume ainda precisa ser levantado.
+- o volume ainda precisa ser levantado;
+- a leitura da chave do HMAC pelo BFF depende do time de segurança ([Q16](docs/07-gerenciamento/perguntas.md#q16)).
 
 ## Documentação
 | Pasta | Conteúdo |
 |---|---|
 | [00-visao-geral](docs/00-visao-geral/) | [Termo de abertura](docs/00-visao-geral/termo-de-abertura.md), [personas](docs/00-visao-geral/personas.md), [premissas](docs/00-visao-geral/premissas.md), [referências](docs/00-visao-geral/referencias.md) |
-| [01-requisitos](docs/01-requisitos/) | [Requisitos](docs/01-requisitos/requisitos.md), [regras de negócio](docs/01-requisitos/regras-de-negocio.md), [glossário](docs/01-requisitos/glossario.md), [casos de uso](docs/01-requisitos/casos-de-uso/README.md), [Gherkin](docs/01-requisitos/gherkin/), [**contrato de envio**](docs/01-requisitos/contrato-de-envio.md), [confronto com a POC](docs/01-requisitos/confronto-com-a-poc.md) |
+| [01-requisitos](docs/01-requisitos/) | [Requisitos](docs/01-requisitos/requisitos.md), [regras de negócio](docs/01-requisitos/regras-de-negocio.md), [glossário](docs/01-requisitos/glossario.md), [casos de uso](docs/01-requisitos/casos-de-uso/README.md), [Gherkin](docs/01-requisitos/gherkin/), [**contrato de envio**](docs/01-requisitos/contrato-de-envio.md), [**API de operação**](docs/01-requisitos/api-de-operacao.md), [confronto com a POC](docs/01-requisitos/confronto-com-a-poc.md) |
 | [02-arquitetura](docs/02-arquitetura/c4/) | C4: [C1](docs/02-arquitetura/c4/C1-contexto.md), [C2](docs/02-arquitetura/c4/C2-conteineres.md), [C3](docs/02-arquitetura/c4/C3-componentes.md), [C4](docs/02-arquitetura/c4/C4-codigo.md) |
 | [03-design](docs/03-design/) | [Modelo de domínio](docs/03-design/classes/modelo-de-dominio.md), [diagramas de sequência](docs/03-design/sequencia/README.md) |
 | [04-dados](docs/04-dados/modelo-de-dados.md) | MER e armazenamento |
@@ -25,9 +26,10 @@ Fase de documentação: não há código. Tudo está em **rascunho**. As [pergun
 | [06-testes](docs/06-testes/estrategia-de-testes.md) | Estratégia de testes |
 | [07-gerenciamento](docs/07-gerenciamento/README.md) | Perguntas, riscos, sequência de specs e insumo da constituição |
 | [08-operacao](docs/08-operacao/README.md) | Painel de saúde, alertas e configuração |
+| [openapi](openapi/coletor-operacao.yaml) | Contrato OpenAPI 3.1 da API de operação, chamada pelo BFF do back-office |
 
 ## Plataforma
-O Coletor é quem captura e envia. O Validador MQD e o Validador PCM têm cada um o seu ingestor e recebem os eventos direto da biblioteca. O Simulator faz o papel das transmissoras nos ambientes de teste. Tudo aparece no back-office comum da plataforma, com um menu por módulo.
+O Coletor é quem captura e envia. O Validador MQD e o Validador PCM têm cada um o seu ingestor e recebem os eventos direto da biblioteca. O Simulator faz o papel das transmissoras nos ambientes de teste. Tudo aparece no back-office da plataforma, dentro do portal interno da instituição, com um menu por módulo. As telas falam com um BFF único, que chama a [API de operação](docs/01-requisitos/api-de-operacao.md) do Coletor.
 
 ## Spec Kit
 As specs seguem a [sequência de specs](docs/07-gerenciamento/sequencia-de-specs.md), no fluxo `/speckit-specify` → `/speckit-clarify` → `/speckit-plan` → `/speckit-tasks` → `/speckit-analyze` → `/speckit-implement`.

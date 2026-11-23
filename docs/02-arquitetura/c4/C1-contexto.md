@@ -16,7 +16,7 @@ flowchart TB
   api["<b>APIs que respondem</b><br/><small>APIs da instituição como transmissora<br/>com a biblioteca (middleware SERVER)</small>"]
   gc["<b>Sistema de consentimentos</b><br/><small>Eventos de criação e revogação</small>"]
   tk["<b>Sistema de tokens</b><br/><small>Token de acesso pedido na hora</small>"]
-  op(["<b>Operador e engenheiro</b><br/><small>Menu Coletor no back-office comum</small>"])
+  op(["<b>Operador e engenheiro</b><br/><small>Menu Coletor no back-office, pelo BFF</small>"])
   eng(["<b>Time de engenharia de Open Finance</b><br/><small>Análise da base de transações</small>"])
 
   col["<b>Coletor Open Finance</b><br/><small>Biblioteca de captura + coleta ativa<br/>Captura e envia; não julga</small>"]

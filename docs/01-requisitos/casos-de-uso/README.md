@@ -15,6 +15,7 @@ Relacionados: [regras de negócio](../regras-de-negocio.md) · [requisitos](../r
 | **Ingestor** | A entrada do Validador MQD ou do Validador PCM, que recebe os lotes da biblioteca ([ADR-001](../../05-adr/ADR-001-um-ingestor-por-modulo.md)). |
 | **Validador** | Validador MQD ou Validador PCM, que leem o contrato de envio. |
 | **Analista de engenharia** | Time de engenharia de Open Finance, que consulta a base de transações (Rafael). |
+| **BFF do back-office** | Porta única das telas do back-office, no portal interno, com os perfis `atendimento`, `configuracao` e `engenharia`. Chama a [API de operação](../api-de-operacao.md). |
 | **Relógio** | Processos por tempo: vencimentos, leases, sinal de vida e fotos. |
 
 ## Diagrama
@@ -30,6 +31,7 @@ flowchart LR
   IN([Ingestor])
   CO([Validador])
   AE([Analista de engenharia])
+  BF([BFF do back-office])
 
   subgraph Captura["Captura de tráfego"]
     UC01[UC01 Capturar como receptora]
@@ -53,6 +55,8 @@ flowchart LR
     UC11[UC11 Atualizar o catálogo]
     UC12[UC12 Configurar fluxos]
     UC13[UC13 Trocar a chave do pseudônimo]
+    UC16[UC16 Consultar consentimentos do cliente]
+    UC17[UC17 Configurar pelo back-office]
   end
 
   SC --> UC01
@@ -66,6 +70,7 @@ flowchart LR
   UC09 --> IN
   CO --> UC14
   AE --> UC15
+  BF --> UC16 & UC17 & UC08 & UC10
 ```
 
 ## Status dos casos de uso
@@ -196,8 +201,9 @@ Todos começam como **Rascunho**.
 - **Status:** Rascunho
 - **Ator:** Operador
 - **Objetivo:** saber se a coleta e a entrega estão em dia.
-- **Fluxo principal:** abre o menu Coletor no back-office comum e vê o semáforo com o motivo, a tabela por transmissora, as instâncias, o buffer da coleta, os descartes da biblioteca e os gráficos de 24 h.
-- **Regras:** [RN80](../regras-de-negocio.md#rn80) a [RN83](../regras-de-negocio.md#rn83).
+- **Fluxo principal:** abre o menu Coletor no back-office e vê o semáforo com o motivo, a tabela por transmissora, as instâncias, o buffer da coleta, os descartes da biblioteca e os gráficos de 24 h.
+- **Fluxo alternativo — alertas:** a lista de alertas abertos, com o nível da plataforma ([RN89](../regras-de-negocio.md#rn89)).
+- **Regras:** [RN80](../regras-de-negocio.md#rn80) a [RN83](../regras-de-negocio.md#rn83), [RN89](../regras-de-negocio.md#rn89).
 
 ### <a id="uc11"></a>UC11 — Atualizar o catálogo
 - **Status:** Rascunho
@@ -219,5 +225,25 @@ Todos começam como **Rascunho**.
 - **Ator:** Engenheiro
 - **Objetivo:** girar a chave do HMAC sem perder a ligação dos dados.
 - **Fluxo principal:** 1. O time de segurança gera a chave nova e a guarda no cofre, com versão nova. 2. A biblioteca passa a usar a versão nova nos próximos eventos ([RN72](../regras-de-negocio.md#rn72)). 3. Os Validadores ficam sabendo pelo campo de versão.
+- **Fluxo alternativo — versão antiga:** a versão anterior passa a `so-busca` e continua aceita pelo BFF até o fim da retenção ([RN77](../regras-de-negocio.md#rn77)).
 - **Observação:** ligar pseudônimos de versões diferentes é tarefa do Validador, se ele precisar. No ambiente local, a chave é falsa e fixa.
-- **Regras:** [RN71](../regras-de-negocio.md#rn71), [RN72](../regras-de-negocio.md#rn72).
+- **Regras:** [RN71](../regras-de-negocio.md#rn71), [RN72](../regras-de-negocio.md#rn72), [RN76](../regras-de-negocio.md#rn76), [RN77](../regras-de-negocio.md#rn77).
+
+### <a id="uc16"></a>UC16 — Consultar consentimentos do cliente
+- **Status:** Rascunho
+- **Ator:** BFF do back-office, para os perfis `atendimento` e `engenharia`
+- **Objetivo:** mostrar o que o Coletor sabe dos consentimentos de um cliente: consentimentos, recursos e fluxos.
+- **Fluxo principal:** 1. O BFF calcula o `documentHash` ou o `accountHash` com cada versão válida da chave ([ADR-009](../../05-adr/ADR-009-componente-de-pseudonimo.md)). 2. Chama `POST /api/v1/consentimentos/consultas` com um critério. 3. O Coletor responde por consentimento, com o `rejection` oficial, os recursos e os fluxos.
+- **Fluxo alternativo — por `consentId`:** o mesmo pedido, só com `consentId`.
+- **Exceções:** dois critérios ou nenhum → 422; pseudônimo na URL → não existe rota que aceite.
+- **Regras:** [RN18](../regras-de-negocio.md#rn18), [RN76](../regras-de-negocio.md#rn76), [RN86](../regras-de-negocio.md#rn86), [RN88](../regras-de-negocio.md#rn88), [RNF14](../requisitos.md#rnf14).
+- **Exemplo:** o atendimento busca Mariana pelo CPF. O BFF manda o `documentHash`, e o Coletor mostra o consentimento com o Banco Estável, a conta e o fluxo de transações, coberto até ontem.
+
+### <a id="uc17"></a>UC17 — Configurar pelo back-office
+- **Status:** Rascunho
+- **Ator:** BFF do back-office, para os perfis `configuracao` e `engenharia`
+- **Objetivo:** mudar uma seção da configuração, uma transmissora ou os destinos de alerta, sem sobrescrever a mudança de outra pessoa.
+- **Fluxo principal:** 1. O BFF lê a seção e guarda o `ETag`. 2. A proposta é aprovada no back-office. 3. O BFF manda o `PUT` com `If-Match`, `X-Motivo`, `X-Aprovador` e `X-Proposta-Id`. 4. O Coletor valida, grava o histórico e aplica em até 30 s.
+- **Exceções:** versão mudou → 412; sem `If-Match` → 428; valor inválido, como o teto da coleta acima da parada pelo total → 422; referência de certificado que não existe no cofre → 422.
+- **Regras:** [RN34](../regras-de-negocio.md#rn34), [RN74a](../regras-de-negocio.md#rn74a), [RN84](../regras-de-negocio.md#rn84), [RN86](../regras-de-negocio.md#rn86), [RN87](../regras-de-negocio.md#rn87), [RN89](../regras-de-negocio.md#rn89).
+- **Exemplo:** Helena baixa o teto da coleta de 20% para 15%. Enquanto a proposta espera aprovação, outra pessoa muda a mesma seção, e o `PUT` aprovado volta 412.

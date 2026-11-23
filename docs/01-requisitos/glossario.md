@@ -27,6 +27,9 @@ Relacionados: [regras de negócio](regras-de-negocio.md) · [modelo de domínio]
 | **Ingestor** | A entrada de cada Validador. Recebe os lotes da biblioteca ([ADR-001](../05-adr/ADR-001-um-ingestor-por-modulo.md)). |
 | **Base de transações** | Registros das páginas da coleta ativa, com pseudônimo, só para análise do time de engenharia de Open Finance. |
 | **Pseudônimo** | HMAC-SHA256 do documento do cliente, com a chave única da plataforma, guardada no cofre e versionada. |
+| **Pseudônimo da conta** (`accountHash`) | HMAC-SHA256 da conta da família Contas, normalizada, com a mesma chave do pseudônimo do cliente ([RN76](regras-de-negocio.md#rn76)). |
+| **Componente de pseudônimo** | Pacote do Coletor com a normalização, o HMAC e a leitura da chave. Usado pela biblioteca e pelo BFF ([ADR-009](../05-adr/ADR-009-componente-de-pseudonimo.md)). |
+| **BFF do back-office** | A porta única das telas do back-office, no portal interno da instituição, para as APIs dos módulos. Chama a API de operação do Coletor ([API de operação](api-de-operacao.md)). |
 | **MQD oficial** | Motor de Qualidade de Dados do Open Finance Brasil. |
 | **Validador MQD** | Módulo da plataforma que valida as respostas contra as regras do MQD oficial. Só valida e avisa. |
 | **PCM oficial** | Plataforma de Coleta de Métricas do Open Finance Brasil, que recebe o reporte de cada chamada. |

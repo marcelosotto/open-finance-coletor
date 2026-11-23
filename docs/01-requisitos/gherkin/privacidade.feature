@@ -1,5 +1,5 @@
 # language: pt
-# Casos de uso: UC01, UC13 — ../casos-de-uso/README.md
+# Casos de uso: UC01, UC13, UC16 — ../casos-de-uso/README.md
 # Regras (RNxx): ../regras-de-negocio.md
 Funcionalidade: Proteger o dado pessoal desde a captura
   Como analista de conformidade e privacidade
@@ -33,6 +33,43 @@ Funcionalidade: Proteger o dado pessoal desde a captura
   Cenário: Formatação diferente dá o mesmo pseudônimo
     Dado os documentos "900.123.456-78" e "90012345678"
     Então os dois pseudônimos devem ser iguais
+
+  # RN76
+  Esquema do Cenário: A conta vira um pseudônimo com a mesma chave
+    Dado a conta de Mariana no Banco Estável com compeCode "<compe>", branchCode "<agencia>", number "<numero>" e checkDigit "<digito>"
+    Quando a biblioteca calcula o "accountHash"
+    Então ele deve ser o HMAC-SHA256 de "<texto>"
+    E o evento nunca deve trazer a conta em claro
+
+    Exemplos:
+      | compe | agencia | numero     | digito | texto                        |
+      | 001   | 6272    | 0094088392 | 4      | conta\|001\|6272\|94088392\|4 |
+      | 001   | 6272    | 94088392   | 4      | conta\|001\|6272\|94088392\|4 |
+      | 341   |         | 12345678   | x      | conta\|341\|\|12345678\|X     |
+
+  # RN76
+  Cenário: Conta e documento nunca dão o mesmo pseudônimo
+    Dado o documento "90012345678" e uma conta com os mesmos dígitos
+    Então o "documentHash" e o "accountHash" devem ser diferentes
+
+  # RN76
+  Cenário: Sem conhecer a conta, o campo fica vazio
+    Dado que a biblioteca no papel "CLIENT" acabou de subir
+    Quando o produto chama "/accounts/v2/accounts/{accountId}/balances" sem ter listado as contas
+    Então o evento "chamada.capturada" deve sair com "accountHash" vazio
+
+  # RN76
+  Cenário: A lista de contas ensina a biblioteca
+    Dado que o produto recebeu 200 em "/accounts/v2/accounts" com a conta "acc-1" de Mariana
+    Quando o produto chama "/accounts/v2/accounts/acc-1/transactions"
+    Então o evento deve trazer o "accountHash" da conta "acc-1"
+
+  # RN77
+  Cenário: A versão antiga continua valendo na busca
+    Dado que a chave passou da versão 1 para a 2, e a versão 1 ficou "so-busca"
+    Quando o componente de pseudônimo lista as versões válidas
+    Então a lista deve ter a versão 2 "ativa" e a versão 1 "so-busca"
+    E a biblioteca deve calcular os eventos novos só com a versão 2
 
   # RN72
   Cenário: A troca da chave não reescreve o passado

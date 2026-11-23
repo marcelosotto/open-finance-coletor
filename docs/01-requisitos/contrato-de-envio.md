@@ -1,6 +1,6 @@
 # Contrato de envio
 
-> **Rascunho, versão 0.4.0.** Este documento substitui o contrato de saída 0.1.0. A versão 0.1.0 previa uma API de ingestão única. A versão 0.2.0 prevê um ingestor por módulo ([ADR-001](../05-adr/ADR-001-um-ingestor-por-modulo.md)). A versão 0.3.0 segue a definição de `processTimespan` da release 2026D e troca `firstByteAt` e `lastByteAt` por `timeToFirstByte`. A versão 0.4.0 usa os mesmos nomes e valores do contrato de entrada do Validador PCM ([D17](#divergencias)).
+> **Rascunho, versão 0.5.0.** Este documento substitui o contrato de saída 0.1.0. A versão 0.1.0 previa uma API de ingestão única. A versão 0.2.0 prevê um ingestor por módulo ([ADR-001](../05-adr/ADR-001-um-ingestor-por-modulo.md)). A versão 0.3.0 segue a definição de `processTimespan` da release 2026D e troca `firstByteAt` e `lastByteAt` por `timeToFirstByte`. A versão 0.4.0 usa os mesmos nomes e valores do contrato de entrada do Validador PCM ([D17](#divergencias)). A versão 0.5.0 acrescenta o campo opcional `accountHash` ([D18](#divergencias)).
 > O tratamento do corpo e a retenção ainda dependem do jurídico ([Q03](../07-gerenciamento/perguntas.md#q03), [Q09](../07-gerenciamento/perguntas.md#q09)). A infraestrutura atrás dos ingestores foi decidida em 23/11/2026: Kafka da plataforma com releitura de 30 dias ([Q07](../07-gerenciamento/perguntas.md#q07)).
 
 Relacionados: [regras de negócio](regras-de-negocio.md) · [referências](../00-visao-geral/referencias.md) · [modelo de dados](../04-dados/modelo-de-dados.md) · [confronto com a POC](confronto-com-a-poc.md)
@@ -99,7 +99,8 @@ Um registro por chamada Open Finance. O papel vem em `role`, como no reporte ofi
 | `responseBytes` | inteiro | Sim | Tamanho do corpo da resposta | — |
 | `additionalInfo` | objeto | Sim (`{}` se vazio) | Atributos oficiais conhecidos na captura, sempre com o nome oficial: `consentId`, `personType`, `grantType`, `clientIp`, `dropReason`, `errorCodes` e outros da spec. `errorCodes` é o `errors[0].code` do corpo de um 4XX ou 5XX: a biblioteca lê o código e não envia o corpo | `additionalInfo` |
 | `documentHash` | 64 hex ou vazio | Não | Pseudônimo do cliente: HMAC-SHA256 do documento, com a chave única da plataforma ([RN71](regras-de-negocio.md#rn71)) | — |
-| `hmacKeyVersion` | texto | Sim se houver `documentHash` | Versão da chave usada ([RN72](regras-de-negocio.md#rn72)) | — |
+| `accountHash` | 64 hex ou vazio | Não | Pseudônimo da conta, só da família Contas: HMAC-SHA256 da conta normalizada, com a mesma chave do `documentHash`. Vazio quando a biblioteca não conhece a conta. Ver [pseudônimo da conta](#pseudonimo-da-conta) ([RN76](regras-de-negocio.md#rn76)) | — |
+| `hmacKeyVersion` | texto | Sim se houver `documentHash` ou `accountHash` | Versão da chave usada nos dois ([RN72](regras-de-negocio.md#rn72)) | — |
 
 **Nunca vão no evento:** o corpo, a query string, a URL com host e query string, o documento em claro e qualquer credencial ([RN73](regras-de-negocio.md#rn73)).
 
@@ -108,7 +109,7 @@ Um evento por resposta que passa no filtro do MQD, nos dois papéis, com o corpo
 
 | Campo | Tipo | Obrigatório | Descrição |
 |---|---|---|---|
-| `role`, `fapiInteractionId`, `receivedFapiInteractionId`, `correlationId`, `clientOrgId`, `serverOrgId`, `endpoint`, `apiVersion`, `family`, `frequencyClass`, `httpMethod`, `statusCode`, `timestamp`, `documentHash`, `hmacKeyVersion` | como em `chamada.capturada` | Sim (o `documentHash`, quando houver) | Ligam a resposta à medição da mesma chamada |
+| `role`, `fapiInteractionId`, `receivedFapiInteractionId`, `correlationId`, `clientOrgId`, `serverOrgId`, `endpoint`, `apiVersion`, `family`, `frequencyClass`, `httpMethod`, `statusCode`, `timestamp`, `documentHash`, `accountHash`, `hmacKeyVersion` | como em `chamada.capturada` | Sim (os pseudônimos, quando houver) | Ligam a resposta à medição da mesma chamada |
 | `query` | texto | Sim (vazio se não houver) | Query string da requisição, para as regras de janela de datas |
 | `consentId`, `resourceId` | texto | Não | Identificadores técnicos ([RN75](regras-de-negocio.md#rn75)) |
 | `page` | inteiro ≥ 1 | Sim | Posição na paginação. Fora da coleta ativa, é 1 |
@@ -128,6 +129,26 @@ Um evento por consulta paginada da coleta ativa que chegou ao fim, sem `links.ne
 | `serverOrgId`, `endpoint`, `apiVersion`, `family` | como acima | Sim | |
 | `firstFapiInteractionId` | UUID | Sim | `fapiInteractionId` da primeira página, onde o Validador MQD grava os erros entre páginas |
 | `pages[]` | lista | Sim | Para cada página: `page`, `fapiInteractionId`, `records`, `totalRecordsDeclared` e `totalPagesDeclared` (vazios quando o contrato do endpoint não os declara) e `recordIds[]` (`transactionId`, `billId` ou `paymentId`) |
+
+## <a id="pseudonimo-da-conta"></a>Pseudônimo da conta (`accountHash`)
+Serve para a busca do cliente pela conta no back-office. É opcional: sem ele, o evento continua válido.
+
+**Normalização** ([RN76](regras-de-negocio.md#rn76)), sobre os campos da conta na API de Contas oficial ([F12](../00-visao-geral/referencias.md#f12)):
+- `compeCode`: 3 dígitos, com zero à esquerda;
+- `branchCode`: 4 dígitos, com zero à esquerda. Vazio só na conta pré-paga, em que a spec dispensa o campo;
+- `number`: só os dígitos, sem zeros à esquerda;
+- `checkDigit`: 1 caractere, em maiúscula, sem espaço.
+
+O texto que entra no HMAC é `conta|{compeCode}|{branchCode}|{number}|{checkDigit}`. O prefixo `conta|` impede que uma conta e um documento deem o mesmo valor. A chave e a `hmacKeyVersion` são as mesmas do `documentHash`.
+
+**Exemplo:** `compeCode` `001`, `branchCode` `6272`, `number` `0094088392`, `checkDigit` `4` viram `conta|001|6272|94088392|4`.
+
+**Como a biblioteca conhece a conta:**
+- **`SERVER`:** a API que responde informa a conta no contexto da captura, como já faz com o documento. A biblioteca calcula o HMAC em segundo plano e descarta a conta.
+- **`CLIENT`, no tráfego dos produtos:** a biblioteca lê as respostas 2XX de `GET /accounts/v2/accounts` e `GET /accounts/v2/accounts/{accountId}`, que ela já copia, e guarda em memória o par `accountId` → `accountHash`, com TTL de 24 h e teto de entradas. As chamadas seguintes com aquele `accountId` no caminho levam o `accountHash`. Sem o par (processo novo ou conta nunca listada), o campo fica vazio.
+- **`CLIENT`, na coleta ativa:** o worker guarda o `accountHash` no recurso do consentimento. Sem ele, o worker faz uma única chamada `GET /accounts/v2/accounts/{accountId}` ao criar o fluxo, dentro da cota da coleta ([RN34](regras-de-negocio.md#rn34)).
+
+Cartão, investimentos e operações de crédito não têm `accountHash`: a spec não traz esses campos para eles.
 
 ## <a id="chave-de-idempotência"></a>Chave de idempotência
 - A biblioteca dá a cada chamada um `captureId` (UUID v4). O mesmo valor vai em todo reenvio.
@@ -158,6 +179,7 @@ Um evento por consulta paginada da coleta ativa que chegou ao fim, sem `links.ne
 
 ## Versionamento
 - SemVer em `schemaVersion`. Campo novo e opcional é MINOR. Remover um campo ou mudar o sentido dele é MAJOR.
+- Todo ingestor aceita um evento com campo opcional que ele não conhece e ignora o campo. É isso que permite a mudança MINOR sem combinar a data.
 - Uma versão MAJOR convive com a anterior durante a transição combinada, e cada ingestor aceita as duas ([UC14](casos-de-uso/README.md#uc14)).
 - A biblioteca é versionada junto com o contrato. Um sistema que não atualizou a biblioteca continua a enviar a versão anterior até o fim da transição.
 - O JSON Schema de cada evento é publicado junto com este documento. O CI da biblioteca valida todo evento contra ele.
@@ -194,6 +216,7 @@ O Validador MQD já aplicou as decisões (commit `354df2b`). Ver [conferência c
 | D15 | Encaminhar ao MQD oficial | Ninguém encaminha. O Validador MQD só valida e avisa, e o envio oficial continua no sistema atual. | ✅ Resolvido |
 | D16 | MQD só em `GET` | A biblioteca filtra: só vai ao Validador MQD o `GET` 2XX com corpo, por filtro configurável. O Validador PCM recebe todas as chamadas. | ✅ Resolvido |
 | D17 | Nomes e valores iguais aos do Validador PCM | Pela decisão de nomes iguais nos três módulos: `errorCodes` (nome oficial, dentro de `additionalInfo`) no lugar de `errorCode`; `documentHash` e `hmacKeyVersion` no lugar de `customerPseudonym` e `pseudonymKeyVersion`; `receivedFapiInteractionId` no lugar de `fapiInteractionIdResponse` e `fapiInteractionIdGenerated`; `outcome` com `response`, `timeout`, `connection-failure` e `cancelled-before-send`; `statusOrigin` com `counterparty` e `intermediary`. Entra `path`, sem query string. `attempt` já existia. No tráfego dos produtos, `attempt` é sempre 1, porque a biblioteca não vê as repetições do sistema | ✅ Resolvido. `errorCodes`, `consentId`, `grantType` e `personType` vão dentro de `additionalInfo`, como no reporte oficial, e o contrato de entrada do Validador PCM já os trata assim (commit `e07ee7a`) |
+| D18 | Pseudônimo da conta | Pedido C-01 do back-office: `accountHash` opcional em `chamada.capturada` e `resposta.capturada`, com a mesma chave e a mesma `hmacKeyVersion` do `documentHash`. Mudança MINOR (0.5.0): o ingestor que ainda não conhece o campo aceita o evento e o ignora ([versionamento](#versionamento)). O Validador MQD e o Validador PCM precisam decidir se gravam o campo | ✅ Resolvido no Coletor. ⏳ Aviso aos dois Validadores |
 
 ### <a id="conferencia-mqd"></a>Conferência com o contrato de entrada do Validador MQD
 Fonte: o `contrato-de-entrada.md` do Validador MQD, no commit `354df2b`, lido em 22/11/2026. A lista de diferenças dele foi feita contra o contrato 0.1.0.

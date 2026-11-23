@@ -1,0 +1,668 @@
+openapi: 3.1.0
+info:
+  title: API de operação do Coletor
+  version: 0.1.0
+  summary: Consulta e configuração do Coletor, chamada pelo BFF do back-office e pelas ferramentas do próprio Coletor.
+  description: |
+    Rascunho. As regras comuns, as decisões sobre cada pedido do back-office e os
+    perfis estão em docs/01-requisitos/api-de-operacao.md.
+
+    - Autenticação de serviço: mTLS interno ou token de serviço. No ambiente local, um token de teste fixo.
+    - Erros em application/problem+json (RFC 9457).
+    - Paginação por cursor: `limite` (até 500) e `cursor`; resposta `{ itens, proximoCursor }`.
+    - Tempo em UTC, ISO 8601 com milissegundos. Período `de` incluso e `ate` excluso.
+    - `documentHash` e `accountHash` só no corpo de um POST, nunca na URL.
+servers:
+  - url: http://localhost:8090
+    description: Ambiente local (docker compose)
+security:
+  - tokenDeServico: []
+tags:
+  - name: Consultas
+  - name: Saude
+  - name: Fluxos
+  - name: Configuracao
+  - name: Transmissoras
+  - name: Alertas
+  - name: Biblioteca
+paths:
+  /saude/vivo:
+    get:
+      tags: [Saude]
+      operationId: vivo
+      summary: O processo está de pé (T-10)
+      security: []
+      responses:
+        '200': { description: Vivo }
+  /saude/pronto:
+    get:
+      tags: [Saude]
+      operationId: pronto
+      summary: O processo alcança MongoDB e Redis (T-10)
+      security: []
+      responses:
+        '200': { description: Pronto }
+        '503': { $ref: '#/components/responses/Problema' }
+
+  /api/v1/consentimentos/consultas:
+    post:
+      tags: [Consultas]
+      operationId: consultarConsentimentos
+      summary: Consentimentos, recursos e fluxos de um cliente (C-04)
+      description: Um critério por vez. O corpo deste pedido não vai para log.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/Usuario'
+        - $ref: '#/components/parameters/Perfil'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConsultaDeConsentimentos' }
+      responses:
+        '200':
+          description: Consentimentos encontrados
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens, proximoCursor]
+                properties:
+                  itens: { type: array, items: { $ref: '#/components/schemas/Consentimento' } }
+                  proximoCursor: { type: [string, 'null'] }
+        '422': { $ref: '#/components/responses/Problema' }
+
+  /api/v1/saude:
+    get:
+      tags: [Saude]
+      operationId: obterSaude
+      summary: Painel de saúde (C-05)
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Saúde
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Saude' }
+  /api/v1/saude/series:
+    get:
+      tags: [Saude]
+      operationId: obterSeries
+      summary: Fotos por minuto para os gráficos de 24 h (C-05)
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - { name: transmissora, in: query, schema: { type: string, format: uuid } }
+        - { name: de, in: query, required: true, schema: { type: string, format: date-time } }
+        - { name: ate, in: query, required: true, schema: { type: string, format: date-time } }
+      responses:
+        '200':
+          description: Série
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  itens:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        em: { type: string, format: date-time }
+                        vencidos: { type: integer }
+                        coletasPorMinuto: { type: integer }
+                        bufferTamanho: { type: integer }
+                        bufferIdadeMaisAntigoSegundos: { type: integer }
+        '422': { $ref: '#/components/responses/Problema' }
+
+  /api/v1/fluxos:
+    get:
+      tags: [Fluxos]
+      operationId: listarFluxos
+      summary: Fluxos em quarentena ou bloqueados (C-06)
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - { name: estado, in: query, required: true, schema: { type: string, enum: [em_quarentena, bloqueado] } }
+        - { name: transmissora, in: query, schema: { type: string, format: uuid } }
+        - { name: familia, in: query, schema: { type: string } }
+        - $ref: '#/components/parameters/Limite'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Fluxos
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  itens: { type: array, items: { $ref: '#/components/schemas/Fluxo' } }
+                  proximoCursor: { type: [string, 'null'] }
+  /api/v1/fluxos/reativacoes:
+    post:
+      tags: [Fluxos]
+      operationId: reativarFluxos
+      summary: Reativa fluxos em quarentena ou bloqueados (C-06, RN55)
+      description: Não usa If-Match. Só reativa o fluxo que ainda está em quarentena ou bloqueado.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/Usuario'
+        - $ref: '#/components/parameters/Perfil'
+        - $ref: '#/components/parameters/Motivo'
+        - $ref: '#/components/parameters/Aprovador'
+        - $ref: '#/components/parameters/PropostaId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fluxoIds, motivo]
+              properties:
+                fluxoIds: { type: array, minItems: 1, maxItems: 500, items: { type: string } }
+                motivo: { type: string, minLength: 10 }
+      responses:
+        '200':
+          description: Resultado por fluxo
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  resultados:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        fluxoId: { type: string }
+                        resultado: { type: string, enum: [reativado, nao_estava_parado, consentimento_sem_validade, nao_encontrado] }
+        '422': { $ref: '#/components/responses/Problema' }
+  /api/v1/auditoria:
+    get:
+      tags: [Fluxos]
+      operationId: listarAuditoria
+      summary: Auditoria de um fluxo (C-06, RN84)
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - { name: fluxoId, in: query, required: true, schema: { type: string } }
+        - $ref: '#/components/parameters/Limite'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Auditoria
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  itens: { type: array, items: { $ref: '#/components/schemas/RegistroDeAuditoria' } }
+                  proximoCursor: { type: [string, 'null'] }
+
+  /api/v1/configuracao/historico:
+    get:
+      tags: [Configuracao]
+      operationId: listarHistoricoDeConfiguracao
+      summary: Histórico das mudanças de configuração (C-07)
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - { name: secao, in: query, schema: { $ref: '#/components/schemas/Secao' } }
+        - $ref: '#/components/parameters/Limite'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Histórico
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  itens: { type: array, items: { $ref: '#/components/schemas/RegistroDeAuditoria' } }
+                  proximoCursor: { type: [string, 'null'] }
+  /api/v1/configuracao/{secao}:
+    parameters:
+      - { name: secao, in: path, required: true, schema: { $ref: '#/components/schemas/Secao' } }
+    get:
+      tags: [Configuracao]
+      operationId: obterConfiguracao
+      summary: Lê uma seção da configuração (C-07, C-09)
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Seção, com ETag
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Configuracao' }
+        '404': { $ref: '#/components/responses/Problema' }
+    put:
+      tags: [Configuracao]
+      operationId: alterarConfiguracao
+      summary: Troca uma seção da configuração (C-07, C-09)
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/Usuario'
+        - $ref: '#/components/parameters/Perfil'
+        - $ref: '#/components/parameters/Motivo'
+        - $ref: '#/components/parameters/Aprovador'
+        - $ref: '#/components/parameters/PropostaId'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Configuracao' }
+      responses:
+        '200':
+          description: Seção nova, com ETag novo
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Configuracao' }
+        '412': { $ref: '#/components/responses/Problema' }
+        '422': { $ref: '#/components/responses/Problema' }
+        '428': { $ref: '#/components/responses/Problema' }
+
+  /api/v1/transmissoras:
+    get:
+      tags: [Transmissoras]
+      operationId: listarTransmissoras
+      summary: Transmissoras da coleta ativa (C-08)
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/Limite'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Transmissoras
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  itens: { type: array, items: { $ref: '#/components/schemas/Transmissora' } }
+                  proximoCursor: { type: [string, 'null'] }
+    post:
+      tags: [Transmissoras]
+      operationId: criarTransmissora
+      summary: Cadastra uma transmissora (C-08)
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/Usuario'
+        - $ref: '#/components/parameters/Perfil'
+        - $ref: '#/components/parameters/Motivo'
+        - $ref: '#/components/parameters/Aprovador'
+        - $ref: '#/components/parameters/PropostaId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Transmissora' }
+      responses:
+        '201':
+          description: Criada, com ETag
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Transmissora' }
+        '409': { $ref: '#/components/responses/Problema' }
+        '422': { $ref: '#/components/responses/Problema' }
+        '503': { $ref: '#/components/responses/Problema' }
+  /api/v1/transmissoras/{organisationId}:
+    parameters:
+      - { name: organisationId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Transmissoras]
+      operationId: obterTransmissora
+      summary: Uma transmissora (C-08)
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Transmissora, com ETag
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Transmissora' }
+        '404': { $ref: '#/components/responses/Problema' }
+    patch:
+      tags: [Transmissoras]
+      operationId: alterarTransmissora
+      summary: Muda campos de uma transmissora; ativa = false tira da coleta (C-08)
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/Usuario'
+        - $ref: '#/components/parameters/Perfil'
+        - $ref: '#/components/parameters/Motivo'
+        - $ref: '#/components/parameters/Aprovador'
+        - $ref: '#/components/parameters/PropostaId'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema: { $ref: '#/components/schemas/Transmissora' }
+      responses:
+        '200':
+          description: Transmissora nova, com ETag novo
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Transmissora' }
+        '412': { $ref: '#/components/responses/Problema' }
+        '422': { $ref: '#/components/responses/Problema' }
+        '428': { $ref: '#/components/responses/Problema' }
+        '503': { $ref: '#/components/responses/Problema' }
+
+  /api/v1/alertas:
+    get:
+      tags: [Alertas]
+      operationId: listarAlertas
+      summary: Alertas do Coletor nos três níveis da plataforma (C-10)
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - { name: estado, in: query, schema: { type: string, enum: [aberto, resolvido] } }
+        - { name: nivel, in: query, schema: { $ref: '#/components/schemas/Nivel' } }
+        - $ref: '#/components/parameters/Limite'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Alertas
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  itens: { type: array, items: { $ref: '#/components/schemas/Alerta' } }
+                  proximoCursor: { type: [string, 'null'] }
+
+  /api/v1/biblioteca/configuracao:
+    get:
+      tags: [Biblioteca]
+      operationId: obterConfiguracaoDaBiblioteca
+      summary: Filtro do MQD em vigor, lido pela biblioteca a cada 30 s (RN74a)
+      parameters:
+        - { name: If-None-Match, in: header, schema: { type: string } }
+      responses:
+        '200':
+          description: Configuração da biblioteca, com ETag
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  filtroMqd: { $ref: '#/components/schemas/FiltroMqd' }
+        '304': { description: Sem mudança }
+  /api/v1/biblioteca/uso-dos-produtos:
+    post:
+      tags: [Biblioteca]
+      operationId: registrarUsoDosProdutos
+      summary: Contagem por minuto das respostas 2XX dos produtos (ADR-007)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [minuto, itens]
+              properties:
+                minuto: { type: string, format: date-time }
+                itens:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      serverOrgId: { type: string, format: uuid }
+                      endpoint: { type: string }
+                      objeto: { type: string }
+                      documentHash: { type: string, pattern: '^[0-9a-f]{64}$' }
+                      hmacKeyVersion: { type: string }
+                      respostas2xx: { type: integer }
+      responses:
+        '202': { description: Aceito }
+
+components:
+  securitySchemes:
+    tokenDeServico:
+      type: http
+      scheme: bearer
+      description: Token de serviço do BFF ou da biblioteca. Pode ser trocado por mTLS interno, conforme o time de infra.
+  headers:
+    ETag:
+      description: Versão do item
+      schema: { type: string }
+  parameters:
+    CorrelationId: { name: X-Correlation-Id, in: header, schema: { type: string } }
+    Usuario: { name: X-Usuario, in: header, required: true, schema: { type: string } }
+    Perfil: { name: X-Perfil, in: header, required: true, schema: { type: string, enum: [atendimento, configuracao, engenharia] } }
+    Motivo: { name: X-Motivo, in: header, required: true, schema: { type: string, minLength: 10 } }
+    Aprovador: { name: X-Aprovador, in: header, schema: { type: string } }
+    PropostaId: { name: X-Proposta-Id, in: header, schema: { type: string } }
+    IfMatch: { name: If-Match, in: header, required: true, schema: { type: string } }
+    Limite: { name: limite, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
+    Cursor: { name: cursor, in: query, schema: { type: string } }
+  responses:
+    Problema:
+      description: Erro em problem+json
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+  schemas:
+    Problema:
+      type: object
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        correlationId: { type: string }
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              campo: { type: string }
+              mensagem: { type: string }
+    Hash:
+      type: object
+      required: [hash, hmacKeyVersion]
+      properties:
+        hash: { type: string, pattern: '^[0-9a-f]{64}$' }
+        hmacKeyVersion: { type: string }
+    ConsultaDeConsentimentos:
+      type: object
+      description: Exatamente um critério.
+      properties:
+        documentHashes: { type: array, maxItems: 10, items: { $ref: '#/components/schemas/Hash' } }
+        accountHashes: { type: array, maxItems: 10, items: { $ref: '#/components/schemas/Hash' } }
+        consentId: { type: string }
+        limite: { type: integer, minimum: 1, maximum: 500, default: 100 }
+        cursor: { type: string }
+    Consentimento:
+      type: object
+      properties:
+        consentId: { type: string }
+        transmissora:
+          type: object
+          properties:
+            organisationId: { type: string, format: uuid }
+            nome: { type: string }
+        status: { type: string, enum: [AWAITING_AUTHORISATION, AUTHORISED, REJECTED] }
+        rejection:
+          type: [object, 'null']
+          description: Como na API de Consentimentos oficial.
+          properties:
+            rejectedBy: { type: string, enum: [USER, ASPSP, TPP] }
+            reason:
+              type: object
+              properties:
+                code: { type: string }
+        permissions: { type: array, items: { type: string } }
+        atualizadoEm: { type: string, format: date-time }
+        recursos:
+          type: array
+          items:
+            type: object
+            properties:
+              resourceId: { type: string }
+              type: { type: string }
+              status: { type: string, enum: [AVAILABLE, UNAVAILABLE, TEMPORARILY_UNAVAILABLE, PENDING_AUTHORISATION] }
+        fluxos: { type: array, items: { $ref: '#/components/schemas/Fluxo' } }
+    Fluxo:
+      type: object
+      properties:
+        fluxoId: { type: string }
+        transmissora: { type: string, format: uuid }
+        consentId: { type: string }
+        resourceId: { type: string }
+        familia: { type: string }
+        fluxo: { type: string }
+        estado: { type: string, enum: [ativo, bloqueado, em_quarentena] }
+        dataCoberta: { type: [string, 'null'], format: date }
+        ultimaColetaEm: { type: [string, 'null'], format: date-time }
+        ultimoDesfecho: { type: [string, 'null'] }
+        ultimoCodigoDeErro: { type: [string, 'null'] }
+        falhasSeguidas: { type: integer }
+        proximoVencimento: { type: [string, 'null'], format: date-time }
+        atrasoMinutos: { type: integer }
+    RegistroDeAuditoria:
+      type: object
+      properties:
+        id: { type: string }
+        chave: { type: string, description: 'fluxoId, seção ou organisationId' }
+        acao: { type: string }
+        usuario: { type: string }
+        perfil: { type: string }
+        motivo: { type: string }
+        aprovador: { type: [string, 'null'] }
+        propostaId: { type: [string, 'null'] }
+        correlationId: { type: string }
+        antes: {}
+        depois: {}
+        em: { type: string, format: date-time }
+    Secao:
+      type: string
+      enum: [cota, filtro-mqd, familias, semaforo, coleta, destinos-de-alerta]
+    FiltroMqd:
+      type: object
+      properties:
+        metodos: { type: array, items: { type: string, enum: [GET, POST, PUT, DELETE, PATCH] } }
+        statusDe: { type: integer, minimum: 100, maximum: 599 }
+        statusAte: { type: integer, minimum: 100, maximum: 599 }
+        corpoNaoVazio: { type: boolean }
+        soEndpointDoCatalogo: { type: boolean }
+    Configuracao:
+      description: O conteúdo depende da seção.
+      oneOf:
+        - title: cota
+          type: object
+          properties:
+            tetoDaColetaPct: { type: number, minimum: 0, maximum: 100, default: 20 }
+            paradaPeloTotalPct: { type: number, minimum: 0, maximum: 100, default: 70 }
+        - title: filtro-mqd
+          $ref: '#/components/schemas/FiltroMqd'
+        - title: familias
+          type: object
+          properties:
+            ligadas: { type: array, items: { type: string } }
+        - title: semaforo
+          type: object
+          properties:
+            vermelhoAtrasoMinutos: { type: integer, default: 60 }
+            amareloAtrasoMinutos: { type: integer, default: 15 }
+            amareloTaxaDeErroPct: { type: number, default: 5 }
+        - title: coleta
+          type: object
+          properties:
+            leaseSegundos: { type: integer, default: 120 }
+            tetoPorClaim: { type: integer, default: 1000 }
+            fracaoDoTpm: { type: number, maximum: 1, default: 0.9 }
+            timeoutSegundos: { type: integer, maximum: 15, default: 15 }
+            backoff: { type: array, items: { type: string }, default: [PT5M, PT30M, PT2H, PT6H, PT24H] }
+            falhasAteAQuarentena: { type: integer, default: 5 }
+        - title: destinos-de-alerta
+          type: object
+          properties:
+            vermelho: { type: array, items: { type: string, description: Referência a um canal } }
+            amarelo: { type: array, items: { type: string } }
+            informativo: { type: array, items: { type: string } }
+    Transmissora:
+      type: object
+      properties:
+        organisationId: { type: string, format: uuid }
+        nome: { type: string }
+        urlBase: { type: string, format: uri }
+        qca: { type: integer }
+        referenciaDoCertificado: { type: string, description: Nome do segredo no cofre. O certificado nunca passa pela API. }
+        ativa: { type: boolean }
+    Nivel:
+      type: string
+      enum: [vermelho, amarelo, informativo]
+    Alerta:
+      type: object
+      properties:
+        alertaId: { type: string }
+        tipo: { type: string }
+        nivel: { $ref: '#/components/schemas/Nivel' }
+        estado: { type: string, enum: [aberto, resolvido] }
+        abertoEm: { type: string, format: date-time }
+        resolvidoEm: { type: [string, 'null'], format: date-time }
+        transmissora: { type: [string, 'null'], format: uuid }
+        detalhe: { type: string }
+    Saude:
+      type: object
+      properties:
+        semaforo: { $ref: '#/components/schemas/Cor' }
+        motivo: { type: string }
+        atualizadoEm: { type: string, format: date-time }
+        transmissoras:
+          type: array
+          items:
+            type: object
+            properties:
+              organisationId: { type: string, format: uuid }
+              nome: { type: string }
+              cor: { $ref: '#/components/schemas/Cor' }
+              vencidos: { type: integer }
+              atrasoMinutos: { type: integer }
+              coletasUltimaHora: { type: integer }
+              respostas429: { type: integer }
+              respostas423: { type: integer }
+              respostas529: { type: integer }
+              taxaDeErro: { type: number }
+              emQuarentena: { type: integer }
+              bloqueados: { type: integer }
+        captura:
+          type: object
+          properties:
+            registrosPorSegundo: { type: object, additionalProperties: { type: number } }
+            urlsForaDoCatalogo: { type: integer }
+            versoesDaBiblioteca: { type: object, additionalProperties: { type: string } }
+            descartesPorMotivo: { type: object, additionalProperties: { type: integer } }
+        envio:
+          type: object
+          properties:
+            aceitesPorMinuto: { type: object, additionalProperties: { type: integer } }
+            recusasPorMinuto: { type: object, additionalProperties: { type: integer } }
+            bufferTamanho: { type: integer }
+            bufferIdadeMaisAntigoSegundos: { type: integer }
+        baseDeTransacoes:
+          type: object
+          properties:
+            gravadosUltimaHora: { type: integer }
+            falhasUltimaHora: { type: integer }
+        instancias:
+          type: object
+          properties:
+            ativas: { type: integer }
+            paradas: { type: integer }
+    Cor:
+      type: string
+      enum: [verde, amarelo, vermelho]

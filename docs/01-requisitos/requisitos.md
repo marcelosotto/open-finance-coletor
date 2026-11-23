@@ -15,11 +15,14 @@ Documentos relacionados: [Regras de negócio](regras-de-negocio.md) · [Casos de
 | <a id="rf08"></a>RF08 | O Coletor trata 401, 403, 423, 429, 529, 5xx, timeout e rede com a reação de cada um | [UC07](casos-de-uso/README.md#uc07) |
 | <a id="rf09"></a>RF09 | O operador reativa um fluxo em quarentena ou bloqueado, com motivo e auditoria | [UC08](casos-de-uso/README.md#uc08) |
 | <a id="rf10"></a>RF10 | A biblioteca envia os eventos do contrato de envio ao ingestor do Validador MQD e ao do Validador PCM, pelo menos uma vez a partir do buffer | [UC09](casos-de-uso/README.md#uc09) |
-| <a id="rf11"></a>RF11 | O operador acompanha a saúde no menu Coletor do back-office comum: fila, atraso, erros, quarentena, buffer e descartes | [UC10](casos-de-uso/README.md#uc10) |
+| <a id="rf11"></a>RF11 | O operador acompanha a saúde no menu Coletor do back-office: fila, atraso, erros, quarentena, buffer e descartes | [UC10](casos-de-uso/README.md#uc10) |
 | <a id="rf12"></a>RF12 | O desenvolvedor atualiza o commit das specs oficiais, e o catálogo acompanha | [UC11](casos-de-uso/README.md#uc11) |
 | <a id="rf13"></a>RF13 | O operador configura fluxos, periodicidade e versões ligadas para a coleta ativa, com histórico | [UC12](casos-de-uso/README.md#uc12) |
 | <a id="rf14"></a>RF14 | A biblioteca pseudonimiza o cliente com a chave única da plataforma, versionada, que pode ser trocada | [UC13](casos-de-uso/README.md#uc13) |
 | <a id="rf15"></a>RF15 | O contrato de envio tem versão, e uma versão nova convive com a anterior durante a transição | [UC14](casos-de-uso/README.md#uc14) |
+| <a id="rf16"></a>RF16 | O BFF do back-office consulta e configura o Coletor pela API de operação: consentimentos de um cliente, saúde, fluxos, auditoria, configuração, transmissoras e alertas | [UC16](casos-de-uso/README.md#uc16), [UC17](casos-de-uso/README.md#uc17) |
+| <a id="rf17"></a>RF17 | A biblioteca envia o pseudônimo da conta (`accountHash`) quando conhece a conta | [UC01](casos-de-uso/README.md#uc01), [UC02](casos-de-uso/README.md#uc02) |
+| <a id="rf18"></a>RF18 | O componente de pseudônimo é um pacote próprio, usado pela biblioteca e pelo BFF | [UC13](casos-de-uso/README.md#uc13) |
 
 ## Não funcionais
 | ID | Descrição |
@@ -37,3 +40,4 @@ Documentos relacionados: [Regras de negócio](regras-de-negocio.md) · [Casos de
 | <a id="rnf11"></a>RNF11 | **Execução local:** a plataforma inteira sobe com `docker compose`, com o Simulator no papel das transmissoras, os ingestores dos Validadores e a chave HMAC falsa. Os testes de integração usam Testcontainers ([ADR-002](../05-adr/ADR-002-stack-e-execucao-local.md)). |
 | <a id="rnf12"></a>RNF12 | **Configuração sem deploy:** fluxos, periodicidade e limites valem em até 30 s, sem reiniciar. |
 | <a id="rnf13"></a>RNF13 | **Mesmo código em todo ambiente:** do Simulator para produção, mudam só endereços, certificados e credenciais ([PR08](../00-visao-geral/premissas.md#pr08)). |
+| <a id="rnf14"></a>RNF14 | **Consulta rápida:** a consulta de consentimentos por `documentHash`, `accountHash` ou `consentId` responde em até 1 s no p95, com os índices do [modelo de dados](../04-dados/modelo-de-dados.md). |

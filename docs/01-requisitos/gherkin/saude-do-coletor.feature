@@ -23,7 +23,7 @@ Funcionalidade: Acompanhar a saúde da coleta e da entrega
 
   # RN81
   Cenário: A saúde mostra cada transmissora e o buffer
-    Quando Otávio abre o menu Coletor no back-office comum
+    Quando Otávio abre o menu Coletor no back-office
     Então deve ver, por transmissora, vencidos, o mais antigo, coletas da última hora, 429, 423, 529, taxa de erro, quarentena e bloqueados
     E deve ver o tamanho do buffer durável, a idade do evento mais antigo e os descartes por motivo e por sistema
 
