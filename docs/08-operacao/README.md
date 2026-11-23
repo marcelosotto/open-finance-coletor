@@ -1,12 +1,15 @@
 # Operação e saúde do Coletor
 
+A operação fica no menu **Coletor** do back-office comum da plataforma, com o mesmo login dos menus do Validador MQD e do Validador PCM.
+
 Relacionados: [regras de saúde](../01-requisitos/regras-de-negocio.md#saúde-e-operação) · [UC08](../01-requisitos/casos-de-uso/README.md#uc08) · [UC10](../01-requisitos/casos-de-uso/README.md#uc10) · [saude-do-coletor.feature](../01-requisitos/gherkin/saude-do-coletor.feature)
 
 ## Painel de saúde
 - **Semáforo** com o motivo em destaque, que nomeia o pior caso, por exemplo "Banco Lento com 2h de atraso (e mais 1 banco)" ([RN82](../01-requisitos/regras-de-negocio.md#rn82)).
 - **Tabela por transmissora:** vencidos, atraso, coletas na última hora, 429, 423 e 529, taxa de erro, quarentena e bloqueados ([RN81](../01-requisitos/regras-de-negocio.md#rn81)). A linha tem a cor do semáforo.
-- **Captura:** registros por segundo por papel, URLs fora do catálogo e descartes nos adaptadores.
-- **Caixa de saída:** tamanho, idade do evento mais antigo, ritmo de aceite pela ingestão e descartes por motivo.
+- **Captura:** registros por segundo por papel e por sistema, URLs fora do catálogo, versão da biblioteca em cada sistema e descartes da biblioteca por motivo.
+- **Envio:** ritmo de aceite e recusas por ingestor. No buffer durável da coleta: tamanho, idade do evento mais antigo e descartes por motivo.
+- **Base de transações:** registros gravados por hora e falhas de gravação.
 - **Instâncias:** ativas e paradas, com a hora do último ciclo ([RN80](../01-requisitos/regras-de-negocio.md#rn80)).
 - **Gráficos de 24 h:** fila e ritmo, com filtro por transmissora ([RN83](../01-requisitos/regras-de-negocio.md#rn83)).
 - Atualiza a cada 30 s e mostra a hora da última atualização.
@@ -19,7 +22,9 @@ Abas **Em quarentena** e **Bloqueados**, com filtros por transmissora e família
 |---|---|---|
 | Nenhuma instância ativa | Sem sinal de vida por mais de 2 minutos | Crítica |
 | Descarte | Qualquer descarte em 5 minutos ([RN66](../01-requisitos/regras-de-negocio.md#rn66)) | Crítica |
-| Atraso de entrega | p99 acima de 60 s ([RNF03](../01-requisitos/requisitos.md#rnf03)) | Alta |
+| Atraso de envio | p99 acima de 60 s ([RNF03](../01-requisitos/requisitos.md#rnf03)) | Alta |
+| Evento parado no buffer | Mais de 1 hora ([RN64a](../01-requisitos/regras-de-negocio.md#rn64a)) | Crítica |
+| Ingestor recusando | Recusa por validação em qualquer lote ([RN63](../01-requisitos/regras-de-negocio.md#rn63)) | Alta |
 | Atraso da coleta | Vencido mais antigo acima de 60 minutos | Alta |
 | 422 de parâmetro | Qualquer ocorrência ([RN54](../01-requisitos/regras-de-negocio.md#rn54)) | Média |
 | Quarentena em massa | Mais de 1% dos fluxos de uma transmissora numa hora | Média |
@@ -30,7 +35,10 @@ Abas **Em quarentena** e **Bloqueados**, com filtros por transmissora e família
 | Lease | 2 min, renovado a cada 40 s | [RN20](../01-requisitos/regras-de-negocio.md#rn20) |
 | Teto por claim | 1.000 fluxos por transmissora | [RN22](../01-requisitos/regras-de-negocio.md#rn22) |
 | Fração do TPM | 0,9 | [RN32](../01-requisitos/regras-de-negocio.md#rn32) |
-| Reserva de cota | 20% | [RN34](../01-requisitos/regras-de-negocio.md#rn34) |
+| Teto da coleta na cota | 20% da cota mensal | [RN34](../01-requisitos/regras-de-negocio.md#rn34) |
+| Parada pelo total | 70% da cota mensal, somando a coleta e os produtos | [RN34](../01-requisitos/regras-de-negocio.md#rn34), [RN35](../01-requisitos/regras-de-negocio.md#rn35) |
+| Filtro do MQD | `GET`, 2XX, corpo não vazio, endpoint conhecido | [RN74](../01-requisitos/regras-de-negocio.md#rn74) |
+| Famílias da coleta | Transações, faturas e pagamentos | [RN12](../01-requisitos/regras-de-negocio.md#rn12) |
 | Timeout | 15 s, registrado como 408 | [RN39](../01-requisitos/regras-de-negocio.md#rn39) |
 | Teto de paginação | 50 min | [RN42](../01-requisitos/regras-de-negocio.md#rn42) |
 | Repetições por página | 3 | [RN44](../01-requisitos/regras-de-negocio.md#rn44) |

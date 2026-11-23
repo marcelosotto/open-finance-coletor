@@ -1,6 +1,6 @@
 # Constituição do Coletor Open Finance
 
-> **Não ratificada.** Rascunho a partir do [insumo da constituição](../../docs/07-gerenciamento/insumo-da-constituicao.md). Será gerada por `/speckit-constitution` depois da revisão das premissas e das perguntas em aberto.
+> **Não ratificada.** Rascunho a partir do [insumo da constituição](../../docs/07-gerenciamento/insumo-da-constituicao.md). Será gerada por `/speckit-constitution` depois da aprovação das premissas pelo staff de engenharia.
 
 ## Princípios Fundamentais
 
@@ -12,27 +12,31 @@
 - Nomes, códigos, status, limites, prazos e validações MUST vir da documentação pública e vigente do Open Finance Brasil e do Banco Central, com a fonte citada em `docs/00-visao-geral/referencias.md`.
 - Desvio da regra oficial MUST ter ADR com o motivo.
 
-### III. Registra; não julga
-- O Coletor MUST NOT validar a qualidade nem calcular métricas regulatórias. Ele registra e entrega.
+### III. Mede e envia; não julga
+- O Coletor MUST NOT validar a qualidade nem calcular métricas regulatórias. Ele mede e envia aos ingestores dos Validadores.
 
 ### IV. Nunca no caminho crítico
-- A captura MUST NOT bloquear, atrasar além da meta nem derrubar a chamada observada.
+- A captura MUST NOT bloquear, atrasar além da meta nem derrubar a chamada observada. No caminho da chamada, a biblioteca só copia e enfileira.
 - Toda perda MUST ser contada e alertada.
 
-### V. Contrato de saída como única interface
-- Consumidores MUST conhecer só o contrato de saída, que é versionado com SemVer.
+### V. Contrato de envio como única interface
+- O Validador MQD e o Validador PCM MUST conhecer só o contrato de envio, que é versionado com SemVer.
 
 ### VI. Privacidade por desenho
-- Documento de cliente e credenciais MUST NOT sair do Coletor em claro.
+- Documento de cliente e credenciais MUST NOT sair da biblioteca em claro. Só a biblioteca lê a chave do HMAC.
+- O corpo MUST ir só ao Validador MQD, pelo filtro configurado.
 
 ### VII. Testes primeiro (INEGOCIÁVEL)
 - Cenários Gherkin aprovados MUST existir antes da implementação e rodar no CI.
 - Cobertura MUST ser de 100% no domínio e de 80% no total.
 
-### VIII. Simplicidade
+### VIII. Tudo roda local
+- O ambiente inteiro MUST subir com `docker compose`, e os testes de integração MUST usar Testcontainers.
+
+### IX. Simplicidade
 - Nenhuma dependência nova sem necessidade demonstrada. Trocar a stack exige ADR.
 
-### IX. Anonimato
+### X. Anonimato
 - Nenhum nome real de instituição em documentação, exemplos, dados de teste, código ou commits. Usar "a instituição", "Instituição A" ou nomes fictícios.
 
 **Version**: 0.1.0 (rascunho) | **Ratified**: — | **Last Amended**: 2026-11-22
