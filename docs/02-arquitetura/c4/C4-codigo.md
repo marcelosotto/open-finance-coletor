@@ -2,80 +2,77 @@
 
 Níveis: [C1 — Contexto](C1-contexto.md) · [C2 — Contêineres](C2-conteineres.md) · [C3 — Componentes](C3-componentes.md)
 
-Mostra as classes e interfaces principais dos componentes críticos. É uma **proposta** para as specs. Os nomes podem mudar no `/speckit-plan`, mas as responsabilidades e as fronteiras não mudam sem atualizar este documento. Stack pendente de [Q07](../../07-gerenciamento/perguntas.md#q07) ([ADR-002](../../05-adr/ADR-002-stack-dotnet-mongodb-redis.md)).
+Mostra as classes e interfaces principais dos componentes críticos. É uma **proposta** para as specs. Os nomes podem mudar no `/speckit-plan`, mas as responsabilidades e as fronteiras não mudam sem atualizar este documento. Stack pendente do time de infra ([Q07](../../07-gerenciamento/perguntas.md#q07), [ADR-002](../../05-adr/ADR-002-stack-e-execucao-local.md)).
 
 ## Projetos e namespaces
 
 ```mermaid
 flowchart TB
   dom["<b>OpenFinance.Coletor.Dominio</b><br/><small>Entidades, regras e políticas puras<br/>Sem I/O · 100% de cobertura</small>"]
-  cat["<b>OpenFinance.Coletor.Catalogo</b><br/><small>Leitura das specs fixadas e da tabela oficial</small>"]
-  cap["<b>OpenFinance.Coletor.Captura</b><br/><small>Pipeline da API de captura</small>"]
-  ada["<b>OpenFinance.Coletor.Adaptador</b><br/><small>Biblioteca NuGet para os sistemas chamadores<br/>Sem dependência do resto</small>"]
-  col["<b>OpenFinance.Coletor.Coleta</b><br/><small>Worker, planejador, paginador</small>"]
-  sai["<b>OpenFinance.Coletor.Saida</b><br/><small>Caixa de saída e enviador</small>"]
-  inf["<b>OpenFinance.Coletor.Infra</b><br/><small>MongoDB, Redis, cofre, HTTP mTLS</small>"]
-  ops["<b>OpenFinance.Coletor.Operacao</b><br/><small>API de operação, saúde, reativação</small>"]
+  cat["<b>OpenFinance.Coletor.Catalogo</b><br/><small>Specs fixadas e tabela oficial</small>"]
+  con["<b>OpenFinance.Coletor.Contrato</b><br/><small>Tipos do contrato de envio, versionados<br/>Publicado para os Validadores</small>"]
+  cap["<b>OpenFinance.Coletor.Captura</b><br/><small>A biblioteca: handler, middleware,<br/>pseudônimo, filtro e enviador · NuGet</small>"]
+  col["<b>OpenFinance.Coletor.Coleta</b><br/><small>Worker, planejador, paginador, base de transações</small>"]
+  inf["<b>OpenFinance.Coletor.Infra</b><br/><small>MongoDB, Redis, ClickHouse, HTTP mTLS</small>"]
+  ops["<b>OpenFinance.Coletor.Operacao</b><br/><small>API de operação, saúde, reativação, consumo de cota</small>"]
   host["<b>OpenFinance.Coletor.Host</b><br/><small>Composição e Minimal API</small>"]
-  con["<b>OpenFinance.Coletor.Contrato</b><br/><small>Tipos do contrato de saída, versionados<br/>Publicado para MQD e PCM</small>"]
 
-  host --> cap & col & sai & ops & inf
-  cap --> dom & cat & con
-  col --> dom & cat
-  sai --> con
+  host --> col & ops & inf
+  col --> cap & dom & cat
+  cap --> con & cat
   ops --> dom
   inf --> dom
-  ada --> con
 ```
 
 | Projeto | Regra de dependência |
 |---|---|
 | `Dominio` | Não depende de nenhum outro. Recebe relógio e sorteio injetados. |
-| `Contrato` | Só tipos e serializadores. É o único pacote que MQD e PCM podem referenciar ([PR05](../../00-visao-geral/premissas.md#pr05)). |
-| `Adaptador` | Depende só de `Contrato` (o formato do registro de captura). Não pode puxar MongoDB, Redis nem o domínio para dentro dos sistemas chamadores. |
-| `Infra` | Implementa as portas declaradas no domínio. |
+| `Contrato` | Só tipos e serializadores. É o único pacote que os Validadores podem referenciar ([PR05](../../00-visao-geral/premissas.md#pr05)). |
+| `Captura` | É a biblioteca que roda dentro dos sistemas da instituição. Depende só de `Contrato` e `Catalogo`. Não pode puxar MongoDB, Redis, ClickHouse nem o domínio da coleta. O buffer durável entra por uma interface que a coleta ativa implementa ([ADR-005](../../05-adr/ADR-005-buffer-de-envio.md)). |
+| `Infra` | Implementa as portas declaradas no domínio e o buffer durável. |
 
 ## Captura
 
 ```mermaid
 classDiagram
   class CapturaHandler {
-    <<DelegatingHandler>>
-    -IBufferDeCaptura buffer
+    <<DelegatingHandler · CLIENT>>
+    -IFilaDeCaptura fila
     +SendAsync(request, ct) HttpResponseMessage
   }
-  class FiltroDeCredenciais {
-    +Limpar(cabecalhos) Cabecalhos
+  class CapturaMiddleware {
+    <<ASP.NET Core · SERVER>>
+    -IFilaDeCaptura fila
+    +InvokeAsync(context)
   }
-  class IBufferDeCaptura {
+  class IFilaDeCaptura {
     <<interface>>
     +TentarEnfileirar(RegistroDeCaptura) bool
     +Descartados long
   }
-  class EnviadorDeRegistros {
-    <<BackgroundService>>
-    +ExecuteAsync(ct)
-  }
   class RegistroDeCaptura {
-    Papel papel
-    string contraparte
+    Role role
+    Origem origem
     string metodo
     string url
     int status
-    Instante enviadoEm
-    Instante concluidoEm
+    Instante timestamp
+    Instante primeiroByte
+    Instante ultimoByte
     long tamanho
-    string interacaoEnviada
-    string interacaoRecebida
-    string consentId
+    string fapiEnviado
+    string fapiRecebido
     string documento
     string query
     byte[] corpo
-    Origem origem
     Desfecho desfecho
   }
-  class PipelineDeCaptura {
-    +ProcessarAsync(lote) ResultadoDoLote
+  class ProcessadorDeCaptura {
+    <<BackgroundService>>
+    +ExecuteAsync(ct)
+  }
+  class FiltroDeCredenciais {
+    +Limpar(cabecalhos) Cabecalhos
   }
   class ICatalogo {
     <<interface>>
@@ -88,29 +85,37 @@ classDiagram
   class MontadorDeEventos {
     +Montar(registro, endpoint, pseudonimo) Evento[]
   }
-  class IContadorDeCota {
-    <<interface>>
-    +RegistrarUsoExterno(chaveDeCota)
+  class FiltroDeDestino {
+    +ParaPcm(Evento) bool
+    +ParaMqd(registro, endpoint) bool
   }
-  class ICaixaDeSaida {
+  class ContadorDeCotaDosProdutos {
+    +Somar(chaveDeCota)
+    +EnviarPorMinutoAsync(ct)
+  }
+  class IBufferDeEnvio {
     <<interface>>
-    +GravarAsync(eventos, ct)
+    +GravarAsync(destino, eventos, ct)
   }
 
-  CapturaHandler --> FiltroDeCredenciais
-  CapturaHandler --> IBufferDeCaptura
-  EnviadorDeRegistros --> IBufferDeCaptura
-  IBufferDeCaptura o-- RegistroDeCaptura
-  PipelineDeCaptura --> ICatalogo
-  PipelineDeCaptura --> IPseudonimizador
-  PipelineDeCaptura --> MontadorDeEventos
-  PipelineDeCaptura --> IContadorDeCota
-  PipelineDeCaptura --> ICaixaDeSaida
+  CapturaHandler --> IFilaDeCaptura
+  CapturaMiddleware --> IFilaDeCaptura
+  IFilaDeCaptura o-- RegistroDeCaptura
+  ProcessadorDeCaptura --> IFilaDeCaptura
+  ProcessadorDeCaptura --> FiltroDeCredenciais
+  ProcessadorDeCaptura --> ICatalogo
+  ProcessadorDeCaptura --> IPseudonimizador
+  ProcessadorDeCaptura --> MontadorDeEventos
+  ProcessadorDeCaptura --> FiltroDeDestino
+  ProcessadorDeCaptura --> ContadorDeCotaDosProdutos
+  ProcessadorDeCaptura --> IBufferDeEnvio
 ```
 
-- `CapturaHandler` é o adaptador para `HttpClient`. Ele nunca lança exceção nem espera: `TentarEnfileirar` devolve `false` e conta o descarte ([RN05](../../01-requisitos/regras-de-negocio.md#rn05)).
-- `FiltroDeCredenciais` roda dentro do processo chamador, antes do buffer ([RN73](../../01-requisitos/regras-de-negocio.md#rn73)).
+- `CapturaHandler` e `CapturaMiddleware` só copiam os dados e enfileiram. Eles nunca lançam exceção nem esperam: `TentarEnfileirar` devolve `false` e conta o descarte ([RN05](../../01-requisitos/regras-de-negocio.md#rn05)).
+- `ProcessadorDeCaptura` roda em segundo plano, no mesmo processo. A credencial sai antes de qualquer outra etapa ([RN73](../../01-requisitos/regras-de-negocio.md#rn73)), e o documento vira pseudônimo e é descartado ([RN71](../../01-requisitos/regras-de-negocio.md#rn71)).
 - `MontadorDeEventos` é puro: o mesmo registro gera sempre os mesmos `eventId` ([RN61](../../01-requisitos/regras-de-negocio.md#rn61)).
+- `FiltroDeDestino` aplica o filtro configurável do MQD: por padrão, `GET`, 2XX, corpo não vazio e endpoint conhecido ([RN74](../../01-requisitos/regras-de-negocio.md#rn74)).
+- `ContadorDeCotaDosProdutos` só age no `CLIENT` e fora da coleta ativa ([RN35](../../01-requisitos/regras-de-negocio.md#rn35)).
 
 ## Coleta ativa
 
@@ -182,12 +187,17 @@ classDiagram
   Paginador --> ILimitadorDeTrafego
   Paginador --> ClienteTransmissora
   PoliticaDeDesfecho --> Backoff
+  Paginador --> IBaseDeTransacoes
+  class IBaseDeTransacoes {
+    <<interface>>
+    +GravarAsync(pagina, ct)
+  }
 ```
 
 - `Planejador`, `PoliticaDeDesfecho` e `Backoff` ficam em `Dominio` e são puros: relógio e sorteio entram por parâmetro.
-- O `ClienteTransmissora` usa o mesmo `CapturaHandler` dos sistemas chamadores, com origem `coleta`. A coleta ativa não tem um caminho próprio de captura ([RN10](../../01-requisitos/regras-de-negocio.md#rn10)).
-- O `Paginador` não guarda páginas: cada uma vai para a captura assim que chega ([RN45](../../01-requisitos/regras-de-negocio.md#rn45)). Ele mantém só os contadores e os identificadores para `paginacao.concluida`.
-- `ConcluirAsync` só é chamado depois que a caixa de saída confirmou todas as páginas ([RN16](../../01-requisitos/regras-de-negocio.md#rn16)), e a atualização filtra pelo dono do lease ([RN21](../../01-requisitos/regras-de-negocio.md#rn21)).
+- O `ClienteTransmissora` usa o mesmo `CapturaHandler` dos sistemas chamadores, com origem `coleta` e o buffer durável. A coleta ativa não tem um caminho próprio de captura ([RN10](../../01-requisitos/regras-de-negocio.md#rn10)).
+- O `Paginador` não guarda páginas: cada uma vai para a biblioteca e para a base de transações assim que chega ([RN45](../../01-requisitos/regras-de-negocio.md#rn45), [RN47](../../01-requisitos/regras-de-negocio.md#rn47)). Ele mantém só os contadores e os identificadores para `paginacao.concluida`.
+- `ConcluirAsync` só é chamado depois que os dois ingestores aceitaram todas as páginas ([RN16](../../01-requisitos/regras-de-negocio.md#rn16)), e a atualização filtra pelo dono do lease ([RN21](../../01-requisitos/regras-de-negocio.md#rn21)).
 
 ### Política de desfecho
 
@@ -258,7 +268,7 @@ classDiagram
     +Reservar(ChaveDeCota, tentativa) Reserva
     +Confirmar(Reserva)
     +Devolver(Reserva)
-    +RegistrarUsoExterno(ChaveDeCota)
+    +RegistrarUsoDosProdutos(ChaveDeCota, quantidade)
   }
   class CotaRedis
   class ChaveDeCota {
@@ -280,60 +290,74 @@ classDiagram
 ```
 
 - `CalculadoraDeTpm` aplica as faixas oficiais da alta pelo QCA ([RN31](../../01-requisitos/regras-de-negocio.md#rn31)) e fica em `Dominio`.
-- `Reservar` aceita até 80% da cota na primeira tentativa e até 100% nas repetições ([RN34](../../01-requisitos/regras-de-negocio.md#rn34)). `RegistrarUsoExterno` soma as respostas 2XX de outros sistemas, vindas da captura ([RN35](../../01-requisitos/regras-de-negocio.md#rn35)).
+- `Reservar` recusa quando a coleta chegou a 20% da cota ou quando o total da instituição chegou a 70% ([RN34](../../01-requisitos/regras-de-negocio.md#rn34)). `RegistrarUsoDosProdutos` soma a contagem por minuto enviada pela biblioteca ([RN35](../../01-requisitos/regras-de-negocio.md#rn35)).
 - Com o Redis fora, o limitador espera e conta o tempo de espera em métrica. Ele não libera chamadas sem ficha ([ADR-007](../../05-adr/ADR-007-tpm-e-cota.md)).
 
-## Saída
+## Envio
 
 ```mermaid
 classDiagram
-  class ICaixaDeSaida {
+  class IBufferDeEnvio {
     <<interface>>
-    +GravarAsync(eventos, ct)
-    +ReservarLoteAsync(tamanho, dono, ate) Evento[]
-    +ConfirmarAsync(eventIds)
-    +DescartarAsync(eventId, motivo)
-    +Tamanho() long
+    +GravarAsync(destino, eventos, ct)
+    +ReservarLoteAsync(destino, tamanho) Evento[]
+    +ConfirmarAsync(destino, eventIds)
+    +DescartarAsync(destino, eventId, motivo)
+    +Tamanho(destino) long
   }
-  class CaixaDeSaidaMongo
+  class BufferEmMemoria {
+    -fila limitada por destino
+  }
+  class BufferDuravelMongo {
+    -lease de envio
+  }
   class EnviadorDeEventos {
     <<BackgroundService>>
     +ExecuteAsync(ct)
   }
-  class IClienteDeIngestao {
+  class IClienteDeIngestor {
     <<interface>>
-    +EnviarAsync(Lote, ct) RespostaDaIngestao
+    +EnviarAsync(destino, Lote, ct) RespostaDoIngestor
   }
-  class RespostaDaIngestao {
+  class Destino {
+    <<enumeration>>
+    ValidadorMqd
+    ValidadorPcm
+  }
+  class RespostaDoIngestor {
     string[] aceitos
     Recusa[] recusados
     TimeSpan retryAfter
   }
   class ControleDeVazao {
-    +Ajustar(RespostaDaIngestao)
+    +Ajustar(destino, RespostaDoIngestor)
     +PausarColeta() bool
   }
   class Evento {
     string eventId
     string eventType
     string schemaVersion
-    Instante timestamp
-    Instante producedAt
     string source
     string environment
+    string producer
+    Instante producedAt
     object dados
   }
-  ICaixaDeSaida <|.. CaixaDeSaidaMongo
-  EnviadorDeEventos --> ICaixaDeSaida
-  EnviadorDeEventos --> IClienteDeIngestao
+  IBufferDeEnvio <|.. BufferEmMemoria
+  IBufferDeEnvio <|.. BufferDuravelMongo
+  EnviadorDeEventos --> IBufferDeEnvio
+  EnviadorDeEventos --> IClienteDeIngestor
   EnviadorDeEventos --> ControleDeVazao
-  IClienteDeIngestao ..> RespostaDaIngestao
-  ICaixaDeSaida o-- Evento
+  IClienteDeIngestor ..> Destino
+  IClienteDeIngestor ..> RespostaDoIngestor
+  IBufferDeEnvio o-- Evento
 ```
 
-- `ReservarLoteAsync` usa o mesmo padrão de lease dos fluxos, para várias instâncias do enviador não mandarem o mesmo lote ao mesmo tempo. Se mandarem, a idempotência da ingestão resolve ([RN61](../../01-requisitos/regras-de-negocio.md#rn61)).
-- `ControleDeVazao.PausarColeta` é lido pelo worker: com a caixa acima do limite, a coleta ativa espera, e a captura nunca ([RN64](../../01-requisitos/regras-de-negocio.md#rn64)).
-- `Evento` e seus `dados` vêm do projeto `Contrato`, que segue o [contrato de saída](../../01-requisitos/contrato-de-saida.md).
+- `BufferEmMemoria` é o padrão nos sistemas da instituição. `BufferDuravelMongo` mora em `Infra` e é usado só pela coleta ativa ([ADR-005](../../05-adr/ADR-005-buffer-de-envio.md)).
+- O enviador trata cada destino separadamente. Um ingestor lento ou fora do ar não segura o outro.
+- `ReservarLoteAsync` do buffer durável usa o mesmo padrão de lease dos fluxos, para várias instâncias não mandarem o mesmo lote ao mesmo tempo. Se mandarem, a idempotência do ingestor resolve ([RN61](../../01-requisitos/regras-de-negocio.md#rn61)).
+- `ControleDeVazao.PausarColeta` é lido pelo worker. Com o buffer durável acima do limite, a coleta ativa espera. A captura nunca espera ([RN64](../../01-requisitos/regras-de-negocio.md#rn64)).
+- `Evento` e seus `dados` vêm do projeto `Contrato`, que segue o [contrato de envio](../../01-requisitos/contrato-de-envio.md).
 
 ## Pseudônimo
 
@@ -370,4 +394,4 @@ classDiagram
 ```
 
 - `NormalizadorDeDocumento` deixa só os dígitos do CPF (11) e os caracteres do CNPJ, inclusive o alfanumérico (14), em maiúsculas.
-- O material da chave nunca é logado e fica só em memória ([ADR-006](../../05-adr/ADR-006-pseudonimo-hmac.md)).
+- O material da chave nunca é logado e fica só em memória. Só a biblioteca lê a chave no cofre, e no ambiente local a chave é falsa ([ADR-006](../../05-adr/ADR-006-pseudonimo-hmac.md)).

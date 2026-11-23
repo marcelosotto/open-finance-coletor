@@ -1,40 +1,47 @@
 # 01 — Captura de uma chamada
 
-Vale para as duas pontas: na de transmissora, o exportador do gateway ocupa o lugar do adaptador ([UC02](../../01-requisitos/casos-de-uso/README.md#uc02)).
+O diagrama vale para as duas pontas. No `CLIENT`, a biblioteca é um handler do `HttpClient`. No `SERVER`, é um middleware ASP.NET Core, e a outra participante ocupa o lugar do sistema chamador ([UC02](../../01-requisitos/casos-de-uso/README.md#uc02)).
 
 ```mermaid
 sequenceDiagram
   participant S as Sistema chamador
-  participant A as Adaptador
+  participant H as Biblioteca (handler)
   participant T as Transmissora
-  participant C as API de captura
-  participant K as Catálogo
-  participant P as Pseudonimizador
-  participant L as Limites
-  participant X as Caixa de saída
+  participant B as Biblioteca (segundo plano)
+  participant FP as Fila do Validador PCM
+  participant FM as Fila do Validador MQD
+  participant IP as Ingestor do Validador PCM
+  participant IM as Ingestor do Validador MQD
+  participant O as API de operação
 
-  S->>A: GET /accounts/{id}/balances
-  A->>T: Mesma chamada, sem alteração
-  T-->>A: 200 + corpo
-  A-->>S: 200 + corpo, sem esperar a captura
-  A->>A: Mede, retira credenciais, enfileira
-  alt Buffer cheio
-    A->>A: Descarta e conta (RN05)
+  S->>H: GET /accounts/{id}/balances
+  H->>T: Mesma chamada, sem alteração
+  T-->>H: 200 + corpo
+  H-->>S: 200 + corpo, sem esperar a captura
+  H->>H: Copia dados e instantes, enfileira
+  alt Fila cheia
+    H->>H: Descarta e conta (RN05)
   else Com espaço
-    A->>C: Lote de registros (HTTP/2)
-    C->>K: Identificar(método, URL)
-    K-->>C: Template, versão, família, classe
-    C->>P: Calcular(documento)
-    P-->>C: Pseudônimo + versão da chave
-    opt 2XX de endpoint com limite operacional
-      C->>L: Registrar uso externo da cota (RN35)
+    B->>B: Retira credenciais, identifica o endpoint, calcula o pseudônimo
+    B->>B: Monta chamada.capturada e, se GET 2XX com corpo, resposta.capturada
+    B->>FP: chamada.capturada (sem corpo)
+    opt Passou no filtro do MQD
+      B->>FM: resposta.capturada (com corpo)
     end
-    C->>C: Monta chamada.capturada e, em 2XX, resposta.capturada
-    C->>X: Grava os eventos
-    X-->>C: Gravado
-    C-->>A: Lote aceito
+    opt CLIENT, 2XX, endpoint com limite operacional
+      B->>B: Soma na contagem do minuto (RN35)
+    end
+    par Envio independente por destino
+      FP->>IP: Lote gzip (até 5.000 eventos)
+      IP-->>FP: 202 + recusas por posição
+    and
+      FM->>IM: Lote gzip
+      IM-->>FM: 202 + recusas por posição
+    end
+    B-->>O: Contagem de 2XX do minuto (a cada minuto)
   end
 ```
 
-- O documento chega à API de captura só para virar pseudônimo e nunca é gravado ([RN71](../../01-requisitos/regras-de-negocio.md#rn71)).
-- Com a API de captura fora do ar, o adaptador tenta de novo com backoff dentro do limite do buffer ([RN05](../../01-requisitos/regras-de-negocio.md#rn05)).
+- O documento vira pseudônimo dentro do processo, em segundo plano, e é descartado ([RN71](../../01-requisitos/regras-de-negocio.md#rn71)).
+- Com um ingestor fora do ar, a biblioteca tenta de novo com backoff, dentro do limite da fila daquele destino. O outro destino segue ([RN05](../../01-requisitos/regras-de-negocio.md#rn05)).
+- No `SERVER`, não há contagem de cota, porque a cota é da receptora.

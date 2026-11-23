@@ -2,63 +2,60 @@
 
 Níveis: [C1 — Contexto](C1-contexto.md) · [C3 — Componentes](C3-componentes.md) · [C4 — Código](C4-codigo.md)
 
-Stack proposta, pendente de [Q07](../../07-gerenciamento/perguntas.md#q07) ([ADR-002](../../05-adr/ADR-002-stack-dotnet-mongodb-redis.md)).
+A stack é proposta e depende do time de infra ([Q07](../../07-gerenciamento/perguntas.md#q07), [ADR-002](../../05-adr/ADR-002-stack-e-execucao-local.md)). O ambiente inteiro roda local com `docker compose`.
 
 ```mermaid
 flowchart TB
-  sc["<b>Sistema chamador</b>"]
-  gw["<b>Gateway da instituição</b>"]
-  gc["<b>Gestor de consentimentos</b>"]
+  sc["<b>Sistema que chama</b>"]
+  api["<b>API que responde</b>"]
+  gc["<b>Sistema de consentimentos</b>"]
+  tk["<b>Sistema de tokens</b>"]
   user(["<b>Operador e engenheiro</b>"])
+  eng(["<b>Time de engenharia</b>"])
   tx["<b>Transmissoras</b>"]
-  ing["<b>API de ingestão</b><br/><small>ADR-001</small>"]
+  bo["<b>Back-office comum</b><br/><small>Menu Coletor</small>"]
+  imqd["<b>Ingestor do Validador MQD</b>"]
+  ipcm["<b>Ingestor do Validador PCM</b>"]
 
   subgraph col["Coletor Open Finance"]
-    ad["<b>Adaptador de captura</b><br/><small>Biblioteca .NET · no processo que chama<br/>Buffer limitado, nunca bloqueia</small>"]
-    ex["<b>Exportador do gateway</b><br/><small>Plugin ou leitor de log · Q02</small>"]
-    cap["<b>API de captura</b><br/><small>.NET 10 · N instâncias<br/>Normaliza, pseudonimiza, grava eventos</small>"]
-    wk["<b>Worker de coleta</b><br/><small>.NET 10 · N instâncias<br/>Claim, cota, TPM, paginação</small>"]
-    env["<b>Enviador</b><br/><small>.NET 10 · N instâncias<br/>Caixa de saída → ingestão</small>"]
-    adm["<b>API de operação</b><br/><small>.NET 10 · saúde, reativação, configuração</small>"]
-    pn["<b>Painel</b><br/><small>Saúde e recursos com atenção</small>"]
-    mongo[("<b>MongoDB</b><br/><small>Fluxos, caixa de saída, configuração,<br/>auditoria, sinal de vida, fotos</small>")]
+    lib["<b>Biblioteca de captura</b><br/><small>NuGet .NET · dentro de cada sistema<br/>Mede, pseudonimiza, filtra, envia em segundo plano</small>"]
+    wk["<b>Worker de coleta</b><br/><small>.NET 10 · N instâncias<br/>Claim, cota, TPM, paginação<br/>Usa a biblioteca com buffer durável</small>"]
+    adm["<b>API de operação</b><br/><small>.NET 10 · saúde, reativação, configuração,<br/>consumo de cota dos produtos</small>"]
+    mongo[("<b>MongoDB</b><br/><small>Fluxos, consentimentos, buffer durável,<br/>configuração, auditoria, sinal de vida</small>")]
     redis[("<b>Redis</b><br/><small>Fichas de TPM e cota mensal</small>")]
+    ch[("<b>ClickHouse</b><br/><small>Base de transações da engenharia</small>")]
   end
   specs["<b>open-finance-specs</b>"]
-  vault["<b>Cofre</b>"]
+  vault["<b>Cofre de segredos</b>"]
 
-  sc --- ad
-  ad -->|"HTTP/2, lotes"| cap
-  gw --- ex
-  ex -->|"HTTP/2, lotes"| cap
-  gc -->|"Consentimentos"| wk
-  wk -->|"Token de acesso"| gc
+  sc --- lib
+  api --- lib
+  lib -->|"HTTP, JSON gzip, lotes"| imqd
+  lib -->|"HTTP, JSON gzip, lotes"| ipcm
+  lib -->|"Contagem de 2XX por minuto"| adm
+  gc -->|"Eventos de consentimento"| wk
+  wk -->|"Conferência periódica"| gc
+  wk -->|"Pede token"| tk
   wk -->|"HTTPS mTLS"| tx
-  wk -->|"Registros da coleta"| cap
-  cap --> mongo
-  cap -->|"Cota gasta por outros sistemas"| redis
   wk --> mongo
   wk --> redis
-  env --> mongo
-  env -->|"Lotes"| ing
-  user --> pn --> adm --> mongo
-  specs -.->|"Empacotadas na imagem"| cap
-  specs -.-> wk
-  vault -.->|"Chave HMAC, certificados"| cap
-  vault -.-> wk
+  wk -->|"Registros das páginas"| ch
+  adm --> mongo
+  adm --> redis
+  user --> bo --> adm
+  eng -->|"Consulta restrita"| ch
+  specs -.->|"Empacotadas na biblioteca"| lib
+  vault -.->|"Chave HMAC"| lib
+  vault -.->|"Certificados"| wk
 ```
 
 | Contêiner | Por quê |
 |---|---|
-| Adaptador de captura | A captura precisa acontecer onde a chamada acontece, sem estar no caminho dela ([RN02](../../01-requisitos/regras-de-negocio.md#rn02), [RN05](../../01-requisitos/regras-de-negocio.md#rn05), [ADR-003](../../05-adr/ADR-003-captura-por-adaptadores.md)) |
-| Exportador do gateway | A ponta transmissora passa pelo gateway, não por um processo nosso ([UC02](../../01-requisitos/casos-de-uso/README.md#uc02)) |
-| API de captura | Um só lugar para catálogo, pseudônimo e formato do evento: as duas pontas e a coleta ativa saem iguais ([RN04](../../01-requisitos/regras-de-negocio.md#rn04), [RN71](../../01-requisitos/regras-de-negocio.md#rn71)) |
-| Worker de coleta | Laço contínuo por transmissora, que escala sozinho ([RN20](../../01-requisitos/regras-de-negocio.md#rn20) a [RN23](../../01-requisitos/regras-de-negocio.md#rn23)) |
-| Enviador | Separa a entrega da captura: a ingestão lenta não segura a captura ([RN62](../../01-requisitos/regras-de-negocio.md#rn62) a [RN64](../../01-requisitos/regras-de-negocio.md#rn64), [ADR-005](../../05-adr/ADR-005-caixa-de-saida-duravel.md)) |
-| API de operação e painel | Reativação com auditoria e saúde ([UC08](../../01-requisitos/casos-de-uso/README.md#uc08), [UC10](../../01-requisitos/casos-de-uso/README.md#uc10)) |
-| MongoDB | Estado com atualização condicional (claim, lease) e a caixa de saída durável ([ADR-002](../../05-adr/ADR-002-stack-dotnet-mongodb-redis.md)) |
-| Redis | Contadores por minuto e por mês, compartilhados entre as instâncias ([ADR-007](../../05-adr/ADR-007-tpm-e-cota.md)) |
+| Biblioteca de captura | A medição acontece onde a chamada acontece, nas duas pontas, sem ficar no caminho dela. Só a biblioteca lê a chave do HMAC ([RN02](../../01-requisitos/regras-de-negocio.md#rn02), [RN05](../../01-requisitos/regras-de-negocio.md#rn05), [ADR-003](../../05-adr/ADR-003-captura-por-biblioteca.md), [ADR-006](../../05-adr/ADR-006-pseudonimo-hmac.md)) |
+| Worker de coleta | Roda um laço contínuo por transmissora e escala sozinho ([RN20](../../01-requisitos/regras-de-negocio.md#rn20) a [RN23](../../01-requisitos/regras-de-negocio.md#rn23)). Chama as transmissoras pela mesma biblioteca, com o buffer durável ([ADR-005](../../05-adr/ADR-005-buffer-de-envio.md)) |
+| API de operação | Faz a reativação com auditoria e mostra a saúde, pelo menu Coletor no back-office comum ([UC08](../../01-requisitos/casos-de-uso/README.md#uc08), [UC10](../../01-requisitos/casos-de-uso/README.md#uc10)). Recebe também a contagem de cota dos produtos ([ADR-007](../../05-adr/ADR-007-tpm-e-cota.md)) |
+| MongoDB | Guarda o estado com atualização condicional (claim e lease) e o buffer durável da coleta ([ADR-002](../../05-adr/ADR-002-stack-e-execucao-local.md)) |
+| Redis | Guarda os contadores por minuto e por mês, compartilhados entre as instâncias ([ADR-007](../../05-adr/ADR-007-tpm-e-cota.md)) |
+| ClickHouse | Guarda a base de transações, só para análise da engenharia ([ADR-004](../../05-adr/ADR-004-base-de-transacoes-para-engenharia.md)) |
 
-Na primeira versão, a API de captura, o worker, o enviador e a API de operação podem ser um único processo com módulos separados, escalados juntos. O adaptador é uma biblioteca à parte, porque roda dentro de outros sistemas.
-
-Não há armazenamento de transações: o corpo sai no evento ([ADR-004](../../05-adr/ADR-004-sem-armazenamento-de-transacoes.md), [Q12](../../07-gerenciamento/perguntas.md#q12)).
+Na primeira versão, o worker e a API de operação podem ser um único processo, com módulos separados e escalados juntos. A biblioteca é um pacote à parte, porque roda dentro de outros sistemas, e não depende de MongoDB, Redis nem ClickHouse.

@@ -5,7 +5,7 @@ sequenceDiagram
   participant P as Paginador
   participant L as Limites
   participant T as Transmissora
-  participant C as Captura
+  participant C as Biblioteca
 
   P->>L: Ficha de TPM
   P->>T: Página 1

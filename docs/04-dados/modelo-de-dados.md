@@ -1,8 +1,10 @@
 # Modelo de dados
 
-Relacionados: [modelo de domínio](../03-design/classes/modelo-de-dominio.md) · [contrato de saída](../01-requisitos/contrato-de-saida.md) · [ADR-002](../05-adr/ADR-002-stack-dotnet-mongodb-redis.md) · [ADR-004](../05-adr/ADR-004-sem-armazenamento-de-transacoes.md) · [ADR-005](../05-adr/ADR-005-caixa-de-saida-duravel.md) · [ADR-007](../05-adr/ADR-007-tpm-e-cota.md)
+Relacionados: [modelo de domínio](../03-design/classes/modelo-de-dominio.md) · [contrato de envio](../01-requisitos/contrato-de-envio.md) · [ADR-002](../05-adr/ADR-002-stack-e-execucao-local.md) · [ADR-004](../05-adr/ADR-004-base-de-transacoes-para-engenharia.md) · [ADR-005](../05-adr/ADR-005-buffer-de-envio.md) · [ADR-007](../05-adr/ADR-007-tpm-e-cota.md)
 
-MongoDB e Redis são proposta, pendentes de [Q07](../07-gerenciamento/perguntas.md#q07). As coleções e as chaves abaixo também são proposta.
+MongoDB, Redis e ClickHouse são proposta, pendentes do time de infra ([Q07](../07-gerenciamento/perguntas.md#q07)). As coleções, as chaves e a tabela abaixo também são proposta.
+
+Tudo aqui pertence à coleta ativa e à API de operação. A biblioteca de captura, nos sistemas da instituição, não grava nada: o buffer dela fica em memória.
 
 ## MER
 
@@ -12,10 +14,11 @@ erDiagram
   RECURSO ||--o{ FLUXO : "é coletado em"
   TRANSMISSORA ||--o{ FLUXO : "é chamada em"
   FLUXO ||--o{ AUDITORIA : "registra"
-  FLUXO ||--o{ EVENTO_SAIDA : "gera (pela coleta)"
+  FLUXO ||--o{ EVENTO_BUFFER : "gera (pela coleta)"
+  FLUXO ||--o{ TRANSACAO : "grava (ClickHouse)"
   INSTANCIA ||--o{ FLUXO : "tem lease de"
-  INSTANCIA ||--o{ EVENTO_SAIDA : "tem lease de"
-  EVENTO_SAIDA ||--o| DESCARTE : "pode virar"
+  INSTANCIA ||--o{ EVENTO_BUFFER : "tem lease de"
+  EVENTO_BUFFER ||--o| DESCARTE : "pode virar"
   CONFIGURACAO ||--o{ HISTORICO : "muda em"
 
   CONSENTIMENTO {
@@ -57,8 +60,9 @@ erDiagram
     string leaseDono
     datetime leaseAte
   }
-  EVENTO_SAIDA {
+  EVENTO_BUFFER {
     string eventId PK
+    string destino PK "validador_mqd, validador_pcm"
     string eventType
     string schemaVersion
     string chaveDaColeta "fluxo + coleta, quando houver"
@@ -71,6 +75,7 @@ erDiagram
   }
   DESCARTE {
     string eventId PK
+    string destino
     string motivo
     datetime em
   }
@@ -96,6 +101,19 @@ erDiagram
     json depois
     datetime em
   }
+  TRANSACAO {
+    string recordId "transactionId, billId ou paymentId"
+    string familia
+    string transmissora
+    string resourceId
+    string pseudonimo
+    string versaoDaChave
+    string correlationId
+    string fapiInteractionId
+    date mes "partição"
+    json registro
+    datetime coletadoEm
+  }
   INSTANCIA {
     string instanceId PK
     string host
@@ -108,27 +126,34 @@ erDiagram
 ## MongoDB
 | Coleção | Conteúdo | Índices e observações |
 |---|---|---|
-| `consentimentos` | Cópia mínima do que o gestor informa: status, permissões, recursos e pseudônimo ([UC03](../01-requisitos/casos-de-uso/README.md#uc03)) | Por `consentId`. Sem documento em claro. A forma depende de [Q06](../07-gerenciamento/perguntas.md#q06) |
+| `consentimentos` | Cópia mínima do que o sistema de consentimentos informa por evento: status, permissões, recursos e pseudônimo ([UC03](../01-requisitos/casos-de-uso/README.md#uc03)) | Por `consentId`. Sem documento em claro. `conferidoEm` para a conferência periódica |
 | `fluxos` | Um documento por recurso × fluxo: estado, data coberta, vencimento, falhas, lease | `{ transmissora: 1, proximoVencimento: 1 }` para o claim; `{ consentId: 1 }` para bloquear por consentimento; parcial `{ estado: 1, transmissora: 1 }` só para `bloqueado` e `em_quarentena`. Chave de shard planejada: `{ transmissora: 1, _id: "hashed" }` |
-| `caixa_de_saida` | Eventos ainda não aceitos pela ingestão, com lease de envio ([RN62](../01-requisitos/regras-de-negocio.md#rn62)) | `{ leaseAte: 1, gravadoEm: 1 }` para reservar lote; `{ chaveDaColeta: 1 }` para o worker saber se todas as páginas foram aceitas ([RN16](../01-requisitos/regras-de-negocio.md#rn16)). Gravação com `writeConcern: majority` ([RNF04](../01-requisitos/requisitos.md#rnf04)). O documento sai quando é aceito |
-| `descartes` | Eventos recusados pela ingestão, com o motivo ([RN63](../01-requisitos/regras-de-negocio.md#rn63)) | TTL igual à retenção ([Q09](../07-gerenciamento/perguntas.md#q09)) |
+| `buffer_de_envio` | Eventos da coleta ativa ainda não aceitos pelo ingestor, um documento por evento × destino, com lease de envio ([RN62](../01-requisitos/regras-de-negocio.md#rn62)) | `{ destino: 1, leaseAte: 1, gravadoEm: 1 }` para reservar lote; `{ chaveDaColeta: 1 }` para o worker saber se todas as páginas foram aceitas pelos dois destinos ([RN16](../01-requisitos/regras-de-negocio.md#rn16)). Gravação com `writeConcern: majority` ([RNF04](../01-requisitos/requisitos.md#rnf04)). O documento sai quando é aceito |
+| `descartes` | `eventId`, destino e motivo dos eventos da coleta recusados pelo ingestor, sem o corpo ([RN63](../01-requisitos/regras-de-negocio.md#rn63)) | TTL de 30 dias |
 | `auditoria` | Reativações e mudanças de estado feitas pela operação ([RN84](../01-requisitos/regras-de-negocio.md#rn84)) | `{ fluxoId: 1, em: -1 }` |
 | `configuracao` e `historico` | Fluxos, periodicidade, versões desligadas, limites do semáforo, com antes e depois | Lida por cache de até 30 s ([RNF12](../01-requisitos/requisitos.md#rnf12)) |
 | `instancias` | Sinal de vida de cada instância ([RN80](../01-requisitos/regras-de-negocio.md#rn80)) | TTL de 24 h em `ultimoSinalEm` |
-| `fotos_de_saude` | A cada minuto, por transmissora: vencidos, mais antigo, coletados, tamanho da caixa e descartes ([RN83](../01-requisitos/regras-de-negocio.md#rn83)) | TTL de 30 dias. Trava por minuto em `travas` (TTL de 1 h), para uma só instância gravar |
+| `fotos_de_saude` | A cada minuto, por transmissora: vencidos, mais antigo, coletados, tamanho do buffer e descartes ([RN83](../01-requisitos/regras-de-negocio.md#rn83)) | TTL de 30 dias. Trava por minuto em `travas` (TTL de 1 h), para uma só instância gravar |
 
 ## Redis
 | Chave | Conteúdo | Expira |
 |---|---|---|
 | `tpm:{transmissora}:{endpoint}` | Balde de fichas: fichas e último instante, pelo relógio do Redis, com script Lua atômico ([RN30](../01-requisitos/regras-de-negocio.md#rn30)) | Tempo de recarga + 60 s |
 | `tpm-reduzido:{transmissora}` | Redução temporária depois de 529 ([RN38](../01-requisitos/regras-de-negocio.md#rn38)) | O tempo configurado |
-| `cota:{transmissora}:{mes}:{endpoint}:{objeto}:{pseudonimo}` | Respostas 2XX no mês: as da coleta e as de outros sistemas, capturadas ([RN33](../01-requisitos/regras-de-negocio.md#rn33) a [RN35](../01-requisitos/regras-de-negocio.md#rn35)) | 40 dias |
+| `cota-coleta:{transmissora}:{mes}:{endpoint}:{objeto}:{pseudonimo}` | Respostas 2XX da coleta no mês, para o teto de 20% ([RN33](../01-requisitos/regras-de-negocio.md#rn33), [RN34](../01-requisitos/regras-de-negocio.md#rn34)) | 40 dias |
+| `cota-produtos:{...mesma chave}` | Respostas 2XX dos produtos no mês, pela contagem da biblioteca, para o teto de 70% do total ([RN35](../01-requisitos/regras-de-negocio.md#rn35)) | 40 dias |
 | `cota-reservada:{...mesma chave}` | Reservas em andamento, devolvidas sem 2XX ([RN34](../01-requisitos/regras-de-negocio.md#rn34)) | 2 h |
 
 O cliente entra na chave só como pseudônimo. Redis perdido zera os contadores: o risco é chamar além da cota e receber 423, que a transmissora controla ([R12](../07-gerenciamento/riscos.md)).
 
+## ClickHouse
+| Tabela | Conteúdo | Observações |
+|---|---|---|
+| `transacoes` | Um registro por item de `data[]` das páginas da coleta ativa ([RN47](../01-requisitos/regras-de-negocio.md#rn47)) | `MergeTree` particionada por mês, ordenada por `transmissora`, `familia`, `resourceId`, `recordId`. TTL igual à retenção, pendente do jurídico ([Q09](../07-gerenciamento/perguntas.md#q09)). Acesso só do time de engenharia de Open Finance. A deduplicação fica na leitura ([RN15](../01-requisitos/regras-de-negocio.md#rn15)) |
+
 ## O que não é gravado
-- **Documento do cliente em claro:** vira pseudônimo no pipeline e é descartado ([RN71](../01-requisitos/regras-de-negocio.md#rn71)).
-- **Credenciais:** `Authorization`, tokens, cookies e segredos são retirados no adaptador ([RN73](../01-requisitos/regras-de-negocio.md#rn73)). O token de acesso da coleta fica só em memória, pelo tempo de vida dele.
-- **Transações e corpos de resposta:** não há base de transações. O corpo sai no evento `resposta.capturada` e só fica na caixa de saída até o aceite ([ADR-004](../05-adr/ADR-004-sem-armazenamento-de-transacoes.md), [Q12](../07-gerenciamento/perguntas.md#q12)).
+- **Documento do cliente em claro:** vira pseudônimo na biblioteca e é descartado ([RN71](../01-requisitos/regras-de-negocio.md#rn71)).
+- **Credenciais:** `Authorization`, tokens, cookies e segredos são retirados na biblioteca ([RN73](../01-requisitos/regras-de-negocio.md#rn73)). O token de acesso da coleta fica só em memória, pelo tempo de vida dele.
+- **Corpos de resposta:** o corpo sai no evento `resposta.capturada` e só fica no buffer até o aceite. A base de transações guarda os registros de `data[]`, não o corpo inteiro ([ADR-004](../05-adr/ADR-004-base-de-transacoes-para-engenharia.md)).
+- **Tráfego dos sistemas da instituição:** a biblioteca não grava nada. Fora do buffer em memória, o evento só existe nos ingestores.
 - **`pagination-key`:** nunca vai para o banco. Uma queda no meio da paginação recomeça a janela da página 1 ([RN16](../01-requisitos/regras-de-negocio.md#rn16)).
