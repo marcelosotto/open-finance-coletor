@@ -22,6 +22,8 @@ Relacionados: [regras de negócio](regras-de-negocio.md) · [modelo de domínio]
 | **Bloqueado** | Fluxo retirado da fila por consentimento ou recurso sem validade. |
 | **Catálogo** | Endpoints, versões, famílias e classes, saídos das specs oficiais fixadas por commit. |
 | **Template** | O caminho do endpoint na spec, com os parâmetros entre chaves. |
+| **Família** | Conjunto de endpoints de um mesmo produto, como Contas, Cartão de Crédito ou Empréstimo. É a seção da [tabela oficial](../00-visao-geral/referencias.md#f02). |
+| **Grupo** | Agrupamento das famílias no portal oficial: Consentimento, Recursos, Dados Cadastrais, Contas, Cartão de Crédito, Operações de Crédito (Empréstimo, Financiamento, Adiantamento a Depositantes e Direitos Creditórios Descontados), Investimentos (Renda Fixa Bancária, Renda Fixa Crédito, Renda Variável, Tesouro Direto e Fundos) e Câmbio. Vem do [catálogo](regras-de-negocio.md#rn90). |
 | **Evento** | A unidade do contrato de envio: `chamada.capturada`, `resposta.capturada` ou `paginacao.concluida`. |
 | **Buffer de envio** | Onde o evento espera o envio, com uma fila por destino: em memória nos sistemas da instituição, durável na coleta ativa. |
 | **Ingestor** | A entrada de cada Validador. Recebe os lotes da biblioteca ([ADR-001](../05-adr/ADR-001-um-ingestor-por-modulo.md)). |
