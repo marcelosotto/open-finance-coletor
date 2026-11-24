@@ -49,10 +49,23 @@ Funcionalidade: Cumprir o contrato de envio
     E os ingestores devem aceitar <emissao>
 
     Exemplos:
-      | mudanca                    | versao | emissao                              |
-      | campo novo e opcional      | 1.3.0  | só a versão nova                     |
-      | campo removido             | 2.0.0  | as duas versões durante a transição  |
-      | sentido de um campo mudado | 2.0.0  | as duas versões durante a transição  |
+      | mudanca                         | versao | emissao                              |
+      | correção de texto ou de exemplo | 1.2.1  | só a versão nova                     |
+      | campo novo e opcional           | 1.3.0  | só a versão nova                     |
+      | campo removido                  | 2.0.0  | as duas versões durante a transição  |
+      | sentido de um campo mudado      | 2.0.0  | as duas versões durante a transição  |
+
+  # UC14
+  Cenário: Antes da 1.0.0, campo novo e opcional também é MINOR
+    Dado que o contrato está na versão "0.5.0"
+    Quando a mudança é "campo novo e opcional"
+    Então a nova versão deve ser "0.6.0"
+
+  # UC14
+  Cenário: A transição de uma versão MAJOR tem prazo mínimo
+    Quando uma versão MAJOR é publicada
+    Então o contrato deve trazer a data de fim da transição
+    E a transição deve durar pelo menos 30 dias
 
   # RN76
   Cenário: accountHash é opcional e vem com a versão da chave
@@ -61,7 +74,7 @@ Funcionalidade: Cumprir o contrato de envio
     Então os dois devem ter o mesmo "accountHash" e o mesmo "hmacKeyVersion"
     E "schemaVersion" deve ser "0.5.0"
 
-  # Versionamento
+  # Versionamento. No Coletor roda contra um ingestor falso; a prova real é dos Validadores.
   Cenário: Um ingestor que não conhece o campo novo aceita o evento
     Dado um ingestor que valida pela versão 0.4.0 do contrato
     Quando chega um evento 0.5.0 com "accountHash"

@@ -38,7 +38,8 @@ Funcionalidade: Enviar os eventos ao ingestor de cada Validador
     Quando a instância cai antes de enviar
     Então os 1000 eventos devem ser enviados depois
 
-  # RN16, RN62
+  # RN16, RN62. Depende da coleta ativa: entra com a spec 005. A spec 002 só registra o aceite por destino.
+  @spec-005
   Cenário: A data coberta espera o aceite dos dois ingestores
     Dado que o Validador PCM aceitou todas as páginas de uma coleta
     Mas o Validador MQD ainda não aceitou a última página
@@ -53,9 +54,52 @@ Funcionalidade: Enviar os eventos ao ingestor de cada Validador
     E deve sair um alerta
 
   # RN63
-  Cenário: Falha transitória do ingestor é repetida
-    Quando o ingestor responde 503
-    Então a biblioteca deve repetir o lote com espera crescente e variação
+  Esquema do Cenário: Falha transitória do ingestor é repetida
+    Quando o ingestor responde <falha>
+    Então a biblioteca deve repetir o lote com espera exponencial a partir de 1 s, teto de 60 s e variação
+    E o lote deve continuar no buffer até o aceite
+
+    Exemplos:
+      | falha                 |
+      | 503 sem "Retry-After" |
+      | 500                   |
+      | falha de rede         |
+
+  # UC09
+  Esquema do Cenário: O lote fecha pelo que vier primeiro
+    Dado o lote configurado com 5000 eventos, 5 MB ou 1 s
+    Quando <situacao>
+    Então o lote deve ser enviado
+
+    Exemplos:
+      | situacao                                  |
+      | o buffer junta 5000 eventos               |
+      | os eventos somam 5 MB                     |
+      | passa 1 s desde o primeiro evento do lote |
+
+  # UC09, RN63
+  Cenário: Lote inválido vai inteiro para o descarte
+    Quando o ingestor responde 400 a um lote de 100 eventos
+    Então os 100 eventos devem ir para o descarte com o motivo "lote_invalido", sem nova tentativa
+    E deve sair um alerta
+
+  # UC09
+  Cenário: Credencial inválida pausa o destino sem perder eventos
+    Quando o ingestor do Validador PCM responde 401
+    Então os eventos devem continuar no buffer
+    E o envio ao Validador PCM deve pausar, com alerta crítico
+    E a credencial deve ser testada de novo em 5 minutos
+    Mas o envio ao Validador MQD deve seguir
+
+  # UC09
+  Cenário: Lote grande demais é dividido
+    Quando o ingestor responde 413 a um lote de 1000 eventos
+    Então a biblioteca deve reenviar dois lotes de 500 eventos
+
+  # UC09, RN66
+  Cenário: Evento que sozinho passa do limite vai para o descarte
+    Quando o ingestor responde 413 a um lote de 1 evento
+    Então o evento deve ir para o descarte com o motivo "evento_grande_demais"
 
   # RN64
   Cenário: Ingestor cheio reduz o envio e a coleta ativa
@@ -78,10 +122,12 @@ Funcionalidade: Enviar os eventos ao ingestor de cada Validador
     E deve sair um alerta em até 5 minutos
 
     Exemplos:
-      | motivo             |
-      | fila_cheia         |
-      | buffer_cheio       |
-      | recusado_ingestor  |
+      | motivo               |
+      | fila_cheia           |
+      | buffer_cheio         |
+      | recusado_ingestor    |
+      | lote_invalido        |
+      | evento_grande_demais |
 
   # RN64a
   Cenário: Evento parado há mais de 1 hora gera alerta crítico

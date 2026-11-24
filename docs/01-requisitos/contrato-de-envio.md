@@ -43,12 +43,13 @@ Os Validadores só validam e avisam.
 - **Autenticação:** token de serviço ou mTLS interno, como o ingestor exigir.
 - **Respostas esperadas:**
   - **202:** o lote está gravado no log do ingestor. O corpo da resposta lista, por posição, os eventos recusados e o motivo de cada um (aceite parcial).
-  - **400:** o lote inteiro é inválido.
-  - **401:** a credencial está ausente ou é inválida. A biblioteca não repete o envio e gera alerta.
-  - **413:** o lote passou do limite.
+  - **400:** o lote inteiro é inválido. A biblioteca descarta o lote com o motivo `lote_invalido`, gera alerta e não repete o envio.
+  - **401:** a credencial está ausente ou é inválida. A biblioteca não repete o lote: os eventos ficam no buffer, o envio para aquele destino pausa, e sai um alerta crítico. A credencial é testada de novo a cada 5 minutos (configurável).
+  - **413:** o lote passou do limite. A biblioteca divide o lote ao meio e reenvia. Um evento que sozinho ainda recebe 413 é descartado com o motivo `evento_grande_demais`.
   - **429** ou **503**, com `Retry-After`: o ingestor está sobrecarregado ou o log está fora do ar.
+- **Fechamento do lote:** 5.000 eventos, 5 MB ou 1 s, o que vier primeiro. Os três valores são configuráveis ([UC09](casos-de-uso/README.md#uc09)).
 - **Destinos independentes:** a biblioteca tem uma fila por destino. Um ingestor lento ou fora do ar não segura o outro.
-- **Retry:** em 429, 503, 5xx ou falha de rede, a biblioteca reenvia o lote com backoff e variação ([RN63](regras-de-negocio.md#rn63)). Um evento recusado por validação é descartado, com alerta, e não é reenviado.
+- **Retry:** em 429, 503, 5xx ou falha de rede, a biblioteca reenvia o lote com espera exponencial a partir de 1 s, teto de 60 s e variação aleatória, sem limite de tentativas ([RN63](regras-de-negocio.md#rn63)). Com `Retry-After`, espera pelo menos o tempo pedido. Um evento recusado por validação é descartado, com alerta, e não é reenviado.
 - **Backpressure:** ver [RN64](regras-de-negocio.md#rn64). A chamada observada nunca espera o envio ([PR04](../00-visao-geral/premissas.md#pr04)).
 - **Corpo grande:** uma página de 1.000 transações tem perto de 480 KB e cabe num lote. Um corpo maior que o lote vai sozinho. Acima de um teto absoluto configurável, o corpo não é enviado, e o evento sai com `bodySkipReason` ([RN74](regras-de-negocio.md#rn74)). A biblioteca sempre envia `body` e nunca `bodyRef`. Se o corpo passar do limite de mensagem do log, o claim check (`bodyRef`) é feito dentro do ingestor, e não na biblioteca.
 
@@ -178,11 +179,13 @@ Cartão, investimentos e operações de crédito não têm `accountHash`: a spec
 - **A conferir pelo jurídico:** a regra oficial manda guardar por 5 anos os registros dos mecanismos de acompanhamento e controle ([RN70](regras-de-negocio.md#rn70), [F16](../00-visao-geral/referencias.md#f16)). Os prazos acima precisam ser conciliados com essa regra.
 
 ## Versionamento
-- SemVer em `schemaVersion`. Campo novo e opcional é MINOR. Remover um campo ou mudar o sentido dele é MAJOR.
+- SemVer em `schemaVersion`. PATCH é correção de texto ou de exemplo, sem mudança no JSON Schema. Campo novo e opcional é MINOR. Remover um campo ou mudar o sentido dele é MAJOR.
+- Toda versão nova é combinada com os times dos dois Validadores antes de ser publicada.
 - Todo ingestor aceita um evento com campo opcional que ele não conhece e ignora o campo. É isso que permite a mudança MINOR sem combinar a data.
-- Uma versão MAJOR convive com a anterior durante a transição combinada, e cada ingestor aceita as duas ([UC14](casos-de-uso/README.md#uc14)).
+- Uma versão MAJOR convive com a anterior durante a transição, e cada ingestor aceita as duas. A transição é combinada caso a caso, dura no mínimo 30 dias e tem a data de fim escrita aqui ([UC14](casos-de-uso/README.md#uc14)).
+- Até a 1.0.0 valem as mesmas regras. O contrato vira 1.0.0 quando os dois ingestores estiverem em produção.
 - A biblioteca é versionada junto com o contrato. Um sistema que não atualizou a biblioteca continua a enviar a versão anterior até o fim da transição.
-- O JSON Schema de cada evento é publicado junto com este documento. O CI da biblioteca valida todo evento contra ele.
+- O JSON Schema de cada evento é publicado no repositório do Coletor, um arquivo por evento e por versão. O caminho é definido no plano da spec 002. O CI da biblioteca valida todo evento contra ele.
 
 ## O que não está neste contrato
 - O lote enviado à PCM oficial e a resposta dela: quem envia é o fornecedor de Open Finance.

@@ -160,21 +160,35 @@ Todos começam como **Rascunho**.
 ## Entrega
 
 ### <a id="uc09"></a>UC09 — Enviar eventos
-- **Status:** Rascunho
-- **Ator:** Ingestor
+- **Status:** Aprovado
+- **Ator:** biblioteca de captura. Destinos: o ingestor do Validador MQD e o do Validador PCM.
 - **Objetivo:** levar os eventos do buffer a cada ingestor, pelo menos uma vez.
-- **Fluxo principal:** 1. Para cada destino, monta um lote por tamanho ou tempo. 2. Envia ao ingestor daquele destino. 3. Com o aceite, retira os eventos aceitos do buffer.
+- **Fluxo principal:**
+  1. Para cada destino, a biblioteca monta um lote. O lote fecha com 5.000 eventos, 5 MB ou 1 s, o que vier primeiro. Os três valores são configuráveis. O tempo de 1 s deixa folga para a meta de 99% dos eventos em até 60 s ([RNF03](../requisitos.md#rnf03)).
+  2. Envia o lote ao ingestor daquele destino, como diz o [contrato de envio](../contrato-de-envio.md#como-a-biblioteca-chama-cada-ingestor).
+  3. Com o aceite, retira do buffer os eventos aceitos e registra o aceite por destino.
 - **Fluxo alternativo — aceite parcial:** os recusados por validação vão para o descarte, com o motivo ([RN63](../regras-de-negocio.md#rn63)).
-- **Fluxo alternativo — ingestor cheio:** reduz o ritmo para aquele destino e, se o buffer durável passar do limite, reduz a coleta ativa ([RN64](../regras-de-negocio.md#rn64)).
-- **Exceções:** ingestor fora do ar → backoff; os eventos continuam no buffer, e o outro destino segue.
-- **Regras:** [RN60](../regras-de-negocio.md#rn60) a [RN66](../regras-de-negocio.md#rn66).
+- **Fluxo alternativo — ingestor cheio (429 ou 503 com `Retry-After`):** a biblioteca espera o `Retry-After` e reduz o ritmo para aquele destino. Se o buffer durável passar do limite, a coleta ativa desacelera. O limite é configurável, e o valor inicial sai do teste de carga. A captura do tráfego nunca pausa ([RN64](../regras-de-negocio.md#rn64), [RN05](../regras-de-negocio.md#rn05)).
+- **Exceções:**
+  - **Ingestor fora do ar, 5xx ou falha de rede:** a biblioteca repete com espera exponencial a partir de 1 s, teto de 60 s e variação aleatória. Não há limite de tentativas. Os eventos continuam no buffer, e o outro destino segue. Um evento parado há mais de 1 hora gera alerta crítico ([RN64a](../regras-de-negocio.md#rn64a)).
+  - **400, lote inválido:** o lote inteiro vai para o descarte com o motivo `lote_invalido`, com alerta e sem nova tentativa, como a recusa por validação ([RN63](../regras-de-negocio.md#rn63)).
+  - **401, credencial ausente ou inválida:** os eventos ficam no buffer, e o envio para aquele destino pausa. Sai um alerta crítico, e a biblioteca testa a credencial de novo a cada 5 minutos (configurável).
+  - **413, lote acima do limite:** a biblioteca divide o lote ao meio e reenvia as duas partes. Um evento que sozinho ainda recebe 413 vai para o descarte com o motivo `evento_grande_demais`.
+- **Observação:** a data coberta da coleta ativa só avança com o aceite dos dois ingestores ([RN16](../regras-de-negocio.md#rn16)). Aqui fica só o registro do aceite por destino; o uso dele entra com a coleta ativa.
+- **Regras:** [RN05](../regras-de-negocio.md#rn05), [RN16](../regras-de-negocio.md#rn16), [RN60](../regras-de-negocio.md#rn60) a [RN66](../regras-de-negocio.md#rn66) e [RN64a](../regras-de-negocio.md#rn64a).
 
 ### <a id="uc14"></a>UC14 — Versionar o contrato de envio
-- **Status:** Rascunho
+- **Status:** Aprovado
 - **Ator:** Engenheiro, com os times dos Validadores
 - **Objetivo:** mudar o contrato sem quebrar o Validador MQD nem o Validador PCM.
-- **Fluxo principal:** 1. A mudança entra no [contrato de envio](../contrato-de-envio.md), com a versão nova. 2. Campo novo e opcional é MINOR e sai direto. 3. Mudança que quebra é MAJOR: os ingestores aceitam as duas versões durante a transição combinada, enquanto os sistemas atualizam a biblioteca.
-- **Regras:** [PR05](../../00-visao-geral/premissas.md#pr05).
+- **Fluxo principal:**
+  1. A mudança entra no [contrato de envio](../contrato-de-envio.md), com a versão nova e o JSON Schema de cada evento.
+  2. A versão nova é combinada com os times dos dois Validadores antes de ser publicada.
+  3. PATCH é correção de texto ou de exemplo, sem mudança no JSON Schema.
+  4. Campo novo e opcional é MINOR e sai direto, porque o ingestor ignora o campo que não conhece.
+  5. Remover um campo ou mudar o sentido dele é MAJOR. Os ingestores aceitam as duas versões durante a transição, enquanto os sistemas atualizam a biblioteca. A transição é combinada caso a caso, dura no mínimo 30 dias e tem a data de fim escrita no contrato.
+- **Versão 0.x:** até a 1.0.0 valem as mesmas regras de MINOR e MAJOR. O contrato vira 1.0.0 quando os dois ingestores estiverem em produção.
+- **Regras:** [PR05](../../00-visao-geral/premissas.md#pr05) e o [versionamento do contrato](../contrato-de-envio.md#versionamento).
 
 ### <a id="uc15"></a>UC15 — Consultar a base de transações
 - **Status:** Rascunho
