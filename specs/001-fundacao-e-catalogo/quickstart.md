@@ -14,7 +14,7 @@ Roteiro para provar, numa máquina limpa, que a spec 001 está pronta. Os comand
 docker compose up -d --wait
 ```
 
-**Esperado:** `mongodb`, `redis`, `clickhouse` e `redpanda` aparecem como `healthy` em `docker compose ps`, em menos de 10 minutos numa máquina limpa (a maior parte é o download das imagens).
+**Esperado:** `mongodb`, `redis`, `clickhouse` e `redpanda` aparecem como `healthy` em `docker compose ps`, em menos de 10 minutos numa máquina limpa (a maior parte é o download das imagens). As portas no host têm padrões próprios do Coletor (MongoDB 27117, Redis 6479, ClickHouse 18123 e 19000, Kafka 19192, Host 8180) e mudam pelas variáveis `COLETOR_PORTA_*` do `docker-compose.yml`.
 
 ## 2. Baixar e conferir as specs fixadas (US1, US4, SC-003)
 
@@ -60,7 +60,11 @@ dotnet run --project tools/OpenFinance.Coletor.Ferramentas -- cobertura conferir
 
 **Prova da tabela:** mude o `slaMs` de uma linha em `config/tabela-de-endpoints.json` e rode `dotnet test --filter TabelaOficial`. Ele deve falhar nomeando o endpoint e o campo `slaMs`. Desfaça a troca.
 
-**Prova da infraestrutura:** pare o Docker e rode `dotnet test --filter Integracao`. Os testes devem **falhar** com "infraestrutura indisponível", sem nenhum pulado.
+**Prova da infraestrutura:** aponte os testes para um Docker que não existe e rode os testes de integração. Eles devem **falhar** com "infraestrutura indisponível", sem nenhum pulado.
+
+```powershell
+$env:COLETOR_DOCKER_ENDPOINT = 'tcp://127.0.0.1:1'; dotnet test tests/OpenFinance.Coletor.Testes.Integracao; Remove-Item Env:COLETOR_DOCKER_ENDPOINT
+```
 
 ## 5. Ver a saúde (US5, cenário 5)
 
@@ -69,7 +73,7 @@ docker compose --profile coletor up -d --wait
 ```
 
 ```powershell
-Invoke-WebRequest http://localhost:8080/saude/pronto | Select-Object StatusCode, Content
+Invoke-WebRequest http://localhost:8180/saude/pronto | Select-Object StatusCode, Content
 ```
 
 **Esperado:** 200, com MongoDB, Redis e catálogo prontos. Depois de `docker compose stop redis`, a mesma chamada deve dar 503 em `application/problem+json`, nomeando o Redis. `/saude/vivo` continua 200.

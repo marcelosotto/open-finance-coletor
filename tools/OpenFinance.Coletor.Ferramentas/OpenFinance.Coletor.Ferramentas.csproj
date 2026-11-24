@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\OpenFinance.Coletor.Catalogo\OpenFinance.Coletor.Catalogo.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.OpenApi" />
+    <PackageReference Include="Microsoft.OpenApi.YamlReader" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="OpenFinance.Coletor.Testes.Unidade" />
+    <InternalsVisibleTo Include="OpenFinance.Coletor.Testes.Integracao" />
+    <InternalsVisibleTo Include="OpenFinance.Coletor.Testes.Aceitacao" />
+    <InternalsVisibleTo Include="OpenFinance.Coletor.Testes.Arquitetura" />
+  </ItemGroup>
+</Project>

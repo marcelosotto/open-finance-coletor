@@ -1,0 +1,91 @@
+# Ambiente local do Coletor (ADR-002, RNF11). Sobe com: docker compose up -d --wait
+# O perfil "coletor" acrescenta o Host: docker compose --profile coletor up -d --wait
+# O Simulator e os ingestores dos Validadores entram nas specs 002 e 005.
+# As portas no host têm padrões próprios do Coletor e podem ser trocadas por variável de ambiente.
+name: open-finance-coletor
+
+services:
+  mongodb:
+    image: mongo:8.0
+    command: ["--replSet", "rs0", "--bind_ip_all"]
+    ports:
+      - "${COLETOR_PORTA_MONGO:-27117}:27017"
+    volumes:
+      - mongodb:/data/db
+    healthcheck:
+      # Inicia o replica set de um nó na primeira vez e confere que ele está de pé.
+      test: ["CMD", "mongosh", "--quiet", "--eval", "try { rs.status().ok } catch (e) { rs.initiate({_id: 'rs0', members: [{_id: 0, host: 'mongodb:27017'}]}).ok }"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+      start_period: 10s
+
+  redis:
+    image: redis:7.4
+    ports:
+      - "${COLETOR_PORTA_REDIS:-6479}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  clickhouse:
+    # No lugar do ClickHouse BYOC de produção (ADR-002, ADR-004).
+    image: clickhouse/clickhouse-server:25.8
+    ports:
+      - "${COLETOR_PORTA_CLICKHOUSE_HTTP:-18123}:8123"
+      - "${COLETOR_PORTA_CLICKHOUSE:-19000}:9000"
+    environment:
+      CLICKHOUSE_DB: coletor
+      CLICKHOUSE_USER: coletor
+      CLICKHOUSE_PASSWORD: coletor-local
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+    volumes:
+      - clickhouse:/var/lib/clickhouse
+    healthcheck:
+      test: ["CMD", "clickhouse-client", "--user", "coletor", "--password", "coletor-local", "--query", "SELECT 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  redpanda:
+    # Log compatível com Kafka, atrás dos ingestores (ADR-001, ADR-002).
+    image: redpandadata/redpanda:v25.2.9
+    command:
+      - redpanda
+      - start
+      - --mode=dev-container
+      - --smp=1
+      - --kafka-addr=internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr=internal://redpanda:9092,external://localhost:${COLETOR_PORTA_KAFKA:-19192}
+    ports:
+      - "${COLETOR_PORTA_KAFKA:-19192}:19092"
+    healthcheck:
+      test: ["CMD", "rpk", "cluster", "health", "--exit-when-healthy"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+
+  coletor:
+    profiles: ["coletor"]
+    build: .
+    ports:
+      - "${COLETOR_PORTA_HTTP:-8180}:8080"
+    environment:
+      Coletor__Mongo__Conexao: mongodb://mongodb:27017/?replicaSet=rs0
+      Coletor__Redis__Conexao: redis:6379
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "dotnet --info > /dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  mongodb:
+  clickhouse:

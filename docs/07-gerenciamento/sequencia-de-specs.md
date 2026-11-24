@@ -4,6 +4,8 @@ Relacionados: [casos de uso](../01-requisitos/casos-de-uso/README.md) · [cenár
 
 **Antes de rodar:** aprovar os casos de uso da spec e responder as perguntas da coluna "Bloqueada por".
 
+**Andamento:** a spec 001 está implementada no branch `001-fundacao-e-catalogo` ([tarefas](../../specs/001-fundacao-e-catalogo/tasks.md)). Falta só a proteção do branch `main`, feita pelo dono do repositório.
+
 | # | Spec | Casos de uso | Cenários Gherkin | Depende de | Bloqueada por | Comando |
 |---|---|---|---|---|---|---|
 | 001 | `fundacao-e-catalogo` | [UC11](../01-requisitos/casos-de-uso/README.md#uc11) | catalogo | — | — (a stack da [Q07](perguntas.md#q07) foi decidida; [Q14](perguntas.md#q14) e [Q15](perguntas.md#q15) só afetam a produção) | `/speckit-specify Fundação e catálogo: solução .NET 10, docker compose local com MongoDB, Redis, ClickHouse e Redpanda, CI com cobertura, catálogo de endpoints das specs oficiais fixadas por commit e teste da tabela oficial. Usar docs/. Nome curto: fundacao-e-catalogo` |

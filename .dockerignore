@@ -1,0 +1,15 @@
+**/bin/
+**/obj/
+.git/
+.vs/
+.vscode/
+.idea/
+TestResults/
+coverage*/
+*.log
+.env*
+docs/
+specs/
+tests/
+Dockerfile*
+.dockerignore

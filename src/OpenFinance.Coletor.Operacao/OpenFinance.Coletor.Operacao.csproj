@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\OpenFinance.Coletor.Dominio\OpenFinance.Coletor.Dominio.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="OpenFinance.Coletor.Testes.Unidade" />
+    <InternalsVisibleTo Include="OpenFinance.Coletor.Testes.Integracao" />
+    <InternalsVisibleTo Include="OpenFinance.Coletor.Testes.Aceitacao" />
+    <InternalsVisibleTo Include="OpenFinance.Coletor.Testes.Arquitetura" />
+  </ItemGroup>
+</Project>

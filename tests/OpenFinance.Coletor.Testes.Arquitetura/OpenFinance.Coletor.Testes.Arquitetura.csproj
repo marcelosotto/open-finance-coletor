@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\OpenFinance.Coletor.Dominio\OpenFinance.Coletor.Dominio.csproj" />
+    <ProjectReference Include="..\..\src\OpenFinance.Coletor.Contrato\OpenFinance.Coletor.Contrato.csproj" />
+    <ProjectReference Include="..\..\src\OpenFinance.Coletor.Pseudonimo\OpenFinance.Coletor.Pseudonimo.csproj" />
+    <ProjectReference Include="..\..\src\OpenFinance.Coletor.Catalogo\OpenFinance.Coletor.Catalogo.csproj" />
+    <ProjectReference Include="..\..\src\OpenFinance.Coletor.Captura\OpenFinance.Coletor.Captura.csproj" />
+    <ProjectReference Include="..\..\src\OpenFinance.Coletor.Coleta\OpenFinance.Coletor.Coleta.csproj" />
+    <ProjectReference Include="..\..\src\OpenFinance.Coletor.Infra\OpenFinance.Coletor.Infra.csproj" />
+    <ProjectReference Include="..\..\src\OpenFinance.Coletor.Operacao\OpenFinance.Coletor.Operacao.csproj" />
+    <ProjectReference Include="..\..\src\OpenFinance.Coletor.Host\OpenFinance.Coletor.Host.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="NetArchTest.Rules" />
+  </ItemGroup>
+</Project>
