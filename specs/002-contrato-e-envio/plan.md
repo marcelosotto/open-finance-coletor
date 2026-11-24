@@ -65,7 +65,7 @@ Nenhum "NEEDS CLARIFICATION" ficou aberto: [research.md](research.md) resolve to
 | IV. Nunca no caminho crítico | Enfileirar é `TryWrite`, sem espera nem exceção. Todo descarte é contado e alertado | ✅ |
 | V. Contrato como única interface | Os tipos e os esquemas ficam em `Contrato`, versionados com SemVer. Os esquemas aceitam campo desconhecido, e o ingestor falso prova o caso 0.4.0 com um evento 0.5.0 | ✅ |
 | VI. Privacidade por desenho | `chamada.capturada` nega corpo, query, URL e documento no esquema. O corpo vai só no evento do MQD. Nesta spec não há credencial; quando houver, nunca vai para log | ✅ |
-| VII. Testes primeiro | As duas features já estão aprovadas e rodam no CI. Os testes vêm antes do código nas tarefas. A cobertura do domínio inclui `Captura.Envio.Dominio` e `Contrato` | ✅ |
+| VII. Testes primeiro | As duas features já estão aprovadas e rodam no CI. Os testes vêm antes do código nas tarefas. A cobertura do domínio inclui `Captura.Envio.Dominio`, `Contrato.Eventos` e `IdDoEvento`; o código gerado do serializador fica fora | ✅ |
 | VIII. Tudo roda local | O compose ganha os dois ingestores falsos. A integração usa Testcontainers. Os cenários adiados são excluídos por tag, com a contagem no resumo do CI, e não pulados em silêncio | ✅ |
 | IX. Simplicidade | Nenhuma dependência nova. O ingestor falso é uma Minimal API pequena, com os pacotes já usados | ✅ |
 | X. Anonimato | Nenhum nome de instituição. Os dados de teste usam a Instituição A e o Banco Estável. Varredura antes do commit | ✅ |
@@ -131,7 +131,7 @@ tests/
 docker-compose.yml                        # + ingestor-mqd (18190) e ingestor-pcm (18191)
 ```
 
-**Structure Decision**: segue o [C4 — Código](../../docs/02-arquitetura/c4/C4-codigo.md#envio). O enviador é o mesmo para os dois buffers ([ADR-005](../../docs/05-adr/ADR-005-buffer-de-envio.md)) e mora na biblioteca, porque os sistemas da instituição também enviam. O buffer durável mora em `Infra` e implementa `IBufferDeEnvio`. Por isso, `Infra` passa a referenciar `Captura` ([R1](research.md#r1-onde-cada-parte-mora)). Os filtros de domínio da cobertura ganham `OpenFinance.Coletor.Captura.Envio.Dominio.*` e `OpenFinance.Coletor.Contrato.*`.
+**Structure Decision**: segue o [C4 — Código](../../docs/02-arquitetura/c4/C4-codigo.md#envio). O enviador é o mesmo para os dois buffers ([ADR-005](../../docs/05-adr/ADR-005-buffer-de-envio.md)) e mora na biblioteca, porque os sistemas da instituição também enviam. O buffer durável mora em `Infra` e implementa `IBufferDeEnvio`. Por isso, `Infra` passa a referenciar `Captura` ([R1](research.md#r1-onde-cada-parte-mora)). Os filtros de domínio da cobertura ganham `OpenFinance.Coletor.Captura.Envio.Dominio.*`, `OpenFinance.Coletor.Contrato.Eventos.*` e `OpenFinance.Coletor.Contrato.IdDoEvento`. O código gerado do `JsonSerializerContext` leva `[ExcludeFromCodeCoverage]`.
 
 ## Mudanças em `docs/` deste plano
 

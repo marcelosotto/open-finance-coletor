@@ -38,7 +38,7 @@ description: "Lista de tarefas da spec 002: contrato e envio"
 - [ ] T004 [P] Criar `tools/OpenFinance.Coletor.IngestorFalso/OpenFinance.Coletor.IngestorFalso.csproj` (SDK Web; → Contrato; pacote `JsonSchema.Net`) com `Program.cs` vazio e `public partial class Program`, e acrescentá-lo a `OpenFinance.Coletor.slnx`
 - [ ] T005 [P] Nos projetos de teste: Unidade → Contrato e Captura; Integração → IngestorFalso, Captura e Infra (pacote `Testcontainers.MongoDb`, já usado); Aceitação → Contrato, Captura, IngestorFalso e `Microsoft.Extensions.TimeProvider.Testing`
 - [ ] T006 [P] Ligar as duas features em `tests/OpenFinance.Coletor.Testes.Aceitacao/OpenFinance.Coletor.Testes.Aceitacao.csproj` com `<None Include="../../docs/01-requisitos/gherkin/contrato-de-envio.feature" Link="Features/contrato-de-envio.feature" />` e o mesmo para `envio-aos-ingestores.feature`, e em `reqnroll.json` excluir as tags `@spec-003` e `@spec-005` ([R14](research.md#r14-cenários-gherkin-desta-spec))
-- [ ] T007 [P] Em `.github/workflows/ci.yml` e `tools/cobertura-no-docker.sh`, passar `--filtro-dominio "OpenFinance.Coletor.Dominio.*;OpenFinance.Coletor.Catalogo.Dominio.*;OpenFinance.Coletor.Captura.Envio.Dominio.*;OpenFinance.Coletor.Contrato.*"` ao `cobertura conferir`, e acrescentar um passo que conta os cenários com `@spec-003` e `@spec-005` nos `.feature` de `docs/` e escreve "Cenários adiados: N (spec 003), M (spec 005)" no `$GITHUB_STEP_SUMMARY`
+- [ ] T007 [P] Em `.github/workflows/ci.yml` e `tools/cobertura-no-docker.sh`, passar `--filtro-dominio "OpenFinance.Coletor.Dominio.*;OpenFinance.Coletor.Catalogo.Dominio.*;OpenFinance.Coletor.Captura.Envio.Dominio.*;OpenFinance.Coletor.Contrato.Eventos.*;OpenFinance.Coletor.Contrato.IdDoEvento"` ao `cobertura conferir`. O código gerado do `JsonSerializerContext` fica fora do domínio e leva `[ExcludeFromCodeCoverage]` (T023); e acrescentar um passo que conta os cenários com `@spec-003` e `@spec-005` nos `.feature` de `docs/` e escreve "Cenários adiados: N (spec 003), M (spec 005)" no `$GITHUB_STEP_SUMMARY`
 - [ ] T008 Conferir `dotnet build OpenFinance.Coletor.slnx -warnaserror` sem aviso e `dotnet test` com os 157 testes da 001 verdes
 
 **Checkpoint**: a solução compila com os projetos novos, e os testes da 001 continuam verdes.
@@ -73,18 +73,18 @@ description: "Lista de tarefas da spec 002: contrato e envio"
 
 - [ ] T016 [P] [US1] Escrever `tests/OpenFinance.Coletor.Testes.Unidade/Contrato/IdDoEventoTests.cs` com os vetores do namespace `0338b241-8e4e-4b16-9f35-0eed76751e51` ([R2](research.md#r2-eventid-em-uuid-v5)): `chamada.capturada` + `11111111-2222-4333-8444-555555555555` → `5ee05bd0-eb31-561e-9b37-485cad35b25d`; `resposta.capturada` + o mesmo `captureId` → `9c0bca7d-52e9-572b-979c-8c0346d8288f`; `paginacao.concluida` + `c-0001` → `4a828e05-2bb4-5078-a2be-70238bdb7827`; o mesmo fato dá o mesmo valor, e fatos diferentes dão valores diferentes (US1, cenário 5)
 - [ ] T017 [P] [US1] Escrever `tests/OpenFinance.Coletor.Testes.Unidade/Contrato/SerializadorDeEventosTests.cs`: cada evento serializado passa no esquema da sua versão; `producedAt` e `timestamp` saem como `yyyy-MM-ddTHH:mm:ss.fffZ`; `statusCode` e `timeToFirstByte` vazios saem `null`, e `endpoint`, `receivedFapiInteractionId` e `query` vazios saem `""`; `correlationId`, `documentHash` e `accountHash` sem valor ficam fora; ida e volta (`ParaJson` e `DeJson`) dá o mesmo evento ([R4](research.md#r4-serialização))
-- [ ] T018 [P] [US1] Escrever `tests/OpenFinance.Coletor.Testes.Unidade/Contrato/EventosTests.cs`: `chamada.capturada` não tem propriedade de corpo, query, URL nem documento (por reflexão e no JSON); `resposta.capturada` com corpo de 478 KB sai com o corpo byte a byte igual, a query e os dois `x-fapi-interaction-id`; com `bodySkipReason` `corpo_grande_demais`, sai sem `body`; `paginacao.concluida` traz `correlationId`, `firstFapiInteractionId` e `pages[]` com os identificadores (US1, cenários 2 a 4)
+- [ ] T018 [P] [US1] Escrever `tests/OpenFinance.Coletor.Testes.Unidade/Contrato/EventosTests.cs`: `chamada.capturada` não tem propriedade de corpo, query, URL nem documento (por reflexão e no JSON); `resposta.capturada` com corpo de 478 KB sai com o corpo byte a byte igual, a query e os dois `x-fapi-interaction-id`; `RespostaCapturada.ComCorpo(corpo, teto)` com o corpo até o teto (4 MB) guarda o corpo inteiro, e acima do teto sai sem `body`, com `bodySkipReason` `corpo_grande_demais` e `bodyBytes` com o tamanho real (FR-004, RN74); `paginacao.concluida` traz `correlationId`, `firstFapiInteractionId` e `pages[]` com os identificadores (US1, cenários 2 a 4)
 - [ ] T019 [P] [US1] Escrever `tests/OpenFinance.Coletor.Testes.Integracao/IngestorFalso/VersaoAnteriorTests.cs`: o falso com `--versao 0.4.0` aceita um `chamada.capturada` 0.5.0 com `accountHash` e um campo desconhecido, e ignora os dois (US1, cenário 6)
 - [ ] T020 [US1] Escrever os passos de `contrato-de-envio.feature` em `tests/OpenFinance.Coletor.Testes.Aceitacao/Passos/ContratoPassos.cs`: envelope comum, `chamada.capturada` sem corpo, `resposta.capturada` com o corpo inteiro, `paginacao.concluida`, `eventId` determinístico, versionamento (PATCH, MINOR, MAJOR e 0.x, pelas regras do UC14 numa função de teste) e o ingestor 0.4.0. O cenário do descarte contado fica para a US5 (T061)
 
 ### Implementation for User Story 1
 
-- [ ] T021 [P] [US1] Implementar `Evento`, `Origem`, `ChamadaCapturada`, `RespostaCapturada`, `PaginacaoConcluida` e `PaginaDaConsulta` em `src/OpenFinance.Coletor.Contrato/Eventos/`, com os campos do [contrato](../../docs/01-requisitos/contrato-de-envio.md) e `VersaoDoContrato.Atual = "0.5.0"`
+- [ ] T021 [P] [US1] Implementar `Evento`, `Origem`, `ChamadaCapturada`, `RespostaCapturada`, `PaginacaoConcluida` e `PaginaDaConsulta` em `src/OpenFinance.Coletor.Contrato/Eventos/`, com os campos do [contrato](../../docs/01-requisitos/contrato-de-envio.md), `VersaoDoContrato.Atual = "0.5.0"` e a fábrica `RespostaCapturada.ComCorpo(corpo, teto)`, que aplica o teto do corpo. A captura da 003 só chama a fábrica com o `TetoDoCorpo` da configuração
 - [ ] T022 [P] [US1] Implementar `IdDoEvento` (UUID v5 com SHA-1, RFC 9562) em `src/OpenFinance.Coletor.Contrato/IdDoEvento.cs`
-- [ ] T023 [US1] Implementar `SerializadorDeEventos` com `JsonSerializerContext` em `src/OpenFinance.Coletor.Contrato/SerializadorDeEventos.cs`, com o conversor de data-hora em milissegundos e o corpo como `JsonElement` copiado sem reformatar
+- [ ] T023 [US1] Implementar `SerializadorDeEventos` com `JsonSerializerContext` em `src/OpenFinance.Coletor.Contrato/SerializadorDeEventos.cs`, com o conversor de data-hora em milissegundos e o corpo como `JsonElement` copiado sem reformatar. A classe parcial do `JsonSerializerContext` leva `[ExcludeFromCodeCoverage]`, porque o código dela é gerado
 - [ ] T024 [P] [US1] Implementar `EsquemasDoContrato` em `src/OpenFinance.Coletor.Contrato/EsquemasDoContrato.cs` e `RespostaDoIngestor`/`Recusa` em `src/OpenFinance.Coletor.Contrato/RespostaDoIngestor.cs`
 - [ ] T025 [US1] Implementar o modo `--versao 0.4.0` do falso em `tools/OpenFinance.Coletor.IngestorFalso/ValidadorDeEsquema.cs`: esquema da 0.5.0 sem `accountHash` e aceitando `schemaVersion` 0.x
-- [ ] T026 [US1] Rodar T016 a T020 até ficarem verdes e conferir 100% de cobertura em `OpenFinance.Coletor.Contrato.*`
+- [ ] T026 [US1] Rodar T016 a T020 até ficarem verdes e conferir 100% de cobertura em `OpenFinance.Coletor.Contrato.Eventos.*` e `IdDoEvento`
 
 **Checkpoint**: US1 sozinha entrega o contrato que a 003 e a 005 vão montar.
 
@@ -115,7 +115,8 @@ description: "Lista de tarefas da spec 002: contrato e envio"
   - 413 que divide;
   - 429 com `Retry-After` 10;
   - ordem das páginas 1, 2 e 3 com a página 2 repetida;
-  - o mesmo `eventId` no reenvio depois de o aceite se perder.
+  - o mesmo `eventId` no reenvio depois de o aceite se perder;
+  - `environment` igual a `Coletor:Envio:Ambiente` e `producer` no formato `{sistema}/{versão}/{instância}` em todo evento que chega (FR-005).
 
   Todo evento que chega passa no esquema.
 - [ ] T034 [US2] Escrever os passos de `envio-aos-ingestores.feature` que não dependem do buffer durável nem das métricas em `tests/OpenFinance.Coletor.Testes.Aceitacao/Passos/EnvioPassos.cs`: `eventId` no reenvio, saída do buffer só com o aceite, aceite parcial, falha transitória, fechamento do lote, 400 com e sem lista, 401, 413 (as duas formas), desistência em 15 minutos, envio repetido sem nova coleta (com um contador falso de chamadas à transmissora) e ordem das páginas
@@ -152,7 +153,7 @@ description: "Lista de tarefas da spec 002: contrato e envio"
   - `DescartarAsync` grava em `descartes`;
   - `VencidosAsync` devolve o que passou de `prazoAte`, e a desistência grava em `desistencias`;
   - os índices do [data-model.md](data-model.md#buffer_de_envio) existem.
-- [ ] T045 [P] [US3] Escrever `tests/OpenFinance.Coletor.Testes.Integracao/Envio/QuedaDeInstanciaTests.cs`: 1.000 eventos gravados, o host para antes do envio, um host novo sobe e os 1.000 chegam ao falso; duas instâncias com o mesmo buffer não mandam o mesmo `eventId` ao mesmo tempo, e as páginas de um `correlationId` chegam em ordem (US3, cenários 1, 2 e 6)
+- [ ] T045 [P] [US3] Escrever `tests/OpenFinance.Coletor.Testes.Integracao/Envio/QuedaDeInstanciaTests.cs`: 1.000 eventos gravados, o host para antes do envio, um host novo sobe e os 1.000 chegam ao falso; duas instâncias com o mesmo buffer não mandam o mesmo `eventId` ao mesmo tempo, e as páginas de um `correlationId` chegam em ordem; com `FakeTimeProvider`, o falso do MQD fora por 10 minutos e depois de volta recebe 100% dos eventos do buffer durável, sem nenhum `eventId` que não tenha sido gravado e sem nova coleta (US3, cenários 1, 2 e 6, SC-002)
 - [ ] T046 [P] [US3] Escrever `tests/OpenFinance.Coletor.Testes.Integracao/Envio/ControleDeVazaoTests.cs`:
   - acima de 100.000 documentos, `PausarColeta()` devolve `true`, e o sinal some abaixo do limite;
   - acima de 120.000, a gravação vai para o descarte como `buffer_cheio`;
@@ -183,7 +184,7 @@ description: "Lista de tarefas da spec 002: contrato e envio"
 ### Tests for User Story 4 ⚠️
 
 - [ ] T053 [P] [US4] Escrever `tests/OpenFinance.Coletor.Testes.Unidade/Envio/BufferEmMemoriaTests.cs`: com a fila do MQD cheia, o evento mais novo é descartado como `fila_cheia` e `TentarEnfileirar` devolve `false`; um `chamada.capturada` entra na fila do PCM normalmente (US4, cenários 1 e 2)
-- [ ] T054 [P] [US4] Escrever `tests/OpenFinance.Coletor.Testes.Unidade/Envio/EnfileirarSemEsperaTests.cs`: com a fila cheia e o cliente travado, 100.000 chamadas a `TentarEnfileirar` têm p99 até 1 ms e nenhuma lança exceção (SC-006, G1)
+- [ ] T054 [P] [US4] Escrever `tests/OpenFinance.Coletor.Testes.Unidade/Envio/EnfileirarSemEsperaTests.cs`: com a fila cheia e o cliente travado, 100.000 chamadas a `TentarEnfileirar` terminam sem exceção, sem nenhuma esperar o cliente (cada uma volta sem ceder a thread) e em menos de 2 s no total, depois de um aquecimento de 10.000. O p99 de 1 ms do SC-006 é medido pelo comando de carga (T065) e registrado nas notas (T067), porque um limite de tempo tão curto num runner compartilhado do CI daria falso alarme (G1)
 
 ### Implementation for User Story 4
 
@@ -225,9 +226,9 @@ description: "Lista de tarefas da spec 002: contrato e envio"
 ## Phase 8: Polish & Cross-Cutting Concerns
 
 - [ ] T064 [P] Escrever o teste `tests/OpenFinance.Coletor.Testes.Arquitetura/FronteirasTests.cs` para as regras novas: `Contrato` e `Captura` não dependem de `JsonSchema.Net` nem de MongoDB; `Infra` pode depender de `Captura`, e `Captura` não depende de `Infra` (G10)
-- [ ] T065 [P] Implementar o comando `envio carga` em `tools/OpenFinance.Coletor.Ferramentas/Comandos/CargaDeEnvio.cs`, com `--eventos-por-segundo`, `--duracao`, `--parar mqd|pcm` e `--parar-por`, imprimindo enfileirados, aceitos por destino, descartes por motivo e p50, p99 e máximo do atraso ([R15](research.md#r15-carga))
+- [ ] T065 [P] Implementar o comando `envio carga` em `tools/OpenFinance.Coletor.Ferramentas/Comandos/CargaDeEnvio.cs`, com `--eventos-por-segundo`, `--duracao`, `--parar mqd|pcm` e `--parar-por`, imprimindo enfileirados, aceitos por destino, descartes por motivo, p50, p99 e máximo do atraso e o p99 do tempo de `TentarEnfileirar` (SC-006) ([R15](research.md#r15-carga))
 - [ ] T066 [P] Escrever `tests/OpenFinance.Coletor.Testes.Integracao/Envio/CargaCurtaTests.cs`: 30 s a 1.000 eventos por segundo contra os falsos dão p99 até 60 s e nenhum descarte; com o MQD fora por 10 s, o p99 do PCM continua até 60 s (SC-003 e SC-004, versão do CI)
-- [ ] T067 Rodar o [quickstart](quickstart.md) dos passos 1 a 4 e 7, e registrar a saída da carga de 10 minutos (passo 6) em "Notas da implementação" abaixo
+- [ ] T067 Rodar o [quickstart](quickstart.md) dos passos 1 a 4 e 7, e registrar a saída da carga de 10 minutos (passo 6), com o p99 do atraso (SC-003) e o p99 de `TentarEnfileirar` (SC-006), numa seção "Notas da implementação" no fim deste arquivo
 - [ ] T068 [P] Atualizar `README.md` (Situação e "Rodar local" com os falsos), `docs/07-gerenciamento/sequencia-de-specs.md` (Andamento da 002) e `docs/08-operacao/README.md` (métricas `coletor.envio.*` e logs de alerta)
 - [ ] T069 Rodar `bash tools/cobertura-no-docker.sh` e conferir: todos os testes verdes, os cenários adiados listados, 100% no domínio e 80% no total
 - [ ] T070 Varrer os termos proibidos em todos os arquivos alterados e na mensagem, e fazer o commit

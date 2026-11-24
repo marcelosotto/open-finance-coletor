@@ -33,7 +33,7 @@ bash tools/cobertura-no-docker.sh
 - todos os testes passam;
 - os cenários de `contrato-de-envio.feature` e `envio-aos-ingestores.feature` rodam;
 - o resumo lista os cenários excluídos por `@spec-003` e `@spec-005`;
-- a cobertura do domínio, que agora inclui `Captura.Envio.Dominio` e `Contrato`, fica em 100%.
+- a cobertura do domínio, que agora inclui `Captura.Envio.Dominio`, `Contrato.Eventos` e `IdDoEvento`, fica em 100%.
 
 ## 3. Ver o envio funcionando
 

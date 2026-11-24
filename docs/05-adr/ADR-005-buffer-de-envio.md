@@ -29,5 +29,5 @@ A coleta ativa é do Coletor. Ela já usa o MongoDB e precisa saber que todas as
 ## Consequências
 - Nos sistemas da instituição, a queda do processo perde o que estava no buffer, e essa perda não tem contagem exata. Para limitar a perda, o buffer é pequeno e o envio é frequente. A perda aparece quando o Validador PCM compara a medição com o fornecedor ([R14](../07-gerenciamento/riscos.md)).
 - Na coleta ativa, cada evento custa uma escrita e uma remoção no MongoDB, para cada destino. A capacidade precisa de teste de carga ([R01](../07-gerenciamento/riscos.md)).
-- O limite do buffer durável reduz a coleta ativa quando os ingestores estão lentos ([RN64](../01-requisitos/regras-de-negocio.md#rn64)).
+- O limite do buffer durável reduz a coleta ativa quando os ingestores estão lentos. Um segundo limite, de 120% do primeiro por padrão, descarta o evento novo como `buffer_cheio`, para o MongoDB não crescer sem fim se a coleta não desacelerar a tempo ([RN64](../01-requisitos/regras-de-negocio.md#rn64)).
 - Com um ingestor fora do ar por mais de 15 minutos, o tráfego dos produtos perde as medições daquele período, contadas, e a coleta ativa refaz as janelas no próximo ciclo, gastando cota da transmissora.

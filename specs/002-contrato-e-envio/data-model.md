@@ -24,7 +24,7 @@ Os campos dos eventos são os do [contrato de envio 0.5.0](../../docs/01-requisi
 | `Destino` | `ValidadorMqd`, `ValidadorPcm` | Enumeração fechada |
 | `EventoNoBuffer` | `evento` (JSON pronto), `destino`, `eventType`, `eventId`, `correlationId?`, `sequencia`, `gravadoEm`, `prazoAte`, `tentativas`, `proximaTentativaEm` | `prazoAte = gravadoEm + Prazo` (15 min). `sequencia` cresce por `correlationId` |
 | `Lote` | `destino`, `eventType`, `itens[]`, `bytes` | Um só `eventType`. Até `MaxEventos` (5.000) e `MaxBytes` (5 MB), salvo um evento que sozinho passa de `MaxBytes` e vai sozinho. Fecha com `MaxEspera` (1 s) desde o primeiro item |
-| `ClassificacaoDaResposta` | `AceitoInteiro`, `AceiteParcial(recusados)`, `LoteInvalido`, `Credencial`, `Dividir`, `Repetir(retryAfter?)`, `RespostaInvalida` | Tabela do [R9](research.md#r9-leitura-da-resposta-do-ingestor) |
+| `ClassificacaoDaResposta` | `AceitoInteiro`, `AceiteParcial(recusados)`, `LoteInvalido`, `Credencial`, `Dividir`, `Repetir(retryAfter?, erroLogado)` | Tabela do [R9](research.md#r9-leitura-da-resposta-do-ingestor). Resposta não esperada e `rejected` com posição inválida são `Repetir` com o erro logado |
 | `MotivoDeDescarte` | `fila_cheia`, `buffer_cheio`, `recusado_ingestor`, `lote_invalido`, `evento_grande_demais`, `envio_falhou` | O mesmo texto vai na métrica, no log e em `descartes` |
 | `EstadoDoDestino` | `Ativo`, `Esperando(ate)`, `Pausado401(proximoTeste)` | Ver o diagrama abaixo |
 | `OpcoesDoEnvio` | a seção `Coletor:Envio` do [R13](research.md#r13-prontidão-da-configuração) | `Prazo` > `Teto` > `Base` > 0. `MaxBytes` > `TetoDoCorpo`. `Credencial` é opcional e não aparece em `ToString()` |
@@ -107,5 +107,5 @@ Complementa a tabela do [modelo de dados](../../docs/04-dados/modelo-de-dados.md
 | Teste de credencial | 5 min | [UC09](../../docs/01-requisitos/casos-de-uso/README.md#uc09) |
 | Timeout da requisição ao ingestor | 30 s | [R9](research.md#r9-leitura-da-resposta-do-ingestor) |
 | Fila em memória | 10.000 eventos por destino | [R5](research.md#r5-fila-em-memória-e-lote), a calibrar no teste de carga |
-| Buffer durável | 100.000 eventos para desacelerar a coleta; 120.000 para descartar como `buffer_cheio` | [R7](research.md#r7-buffer-durável-no-mongodb), a calibrar |
+| Buffer durável | 100.000 eventos para desacelerar a coleta; 120.000 para descartar como `buffer_cheio` | [RN64](../../docs/01-requisitos/regras-de-negocio.md#rn64), [R7](research.md#r7-buffer-durável-no-mongodb), a calibrar |
 | Teto do corpo | 4 MB | [RN74](../../docs/01-requisitos/regras-de-negocio.md#rn74), [R13](research.md#r13-prontidão-da-configuração) |
