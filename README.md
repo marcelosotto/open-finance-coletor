@@ -8,11 +8,33 @@ O Coletor faz três coisas:
 O objetivo é encontrar não conformidades antes do regulador.
 
 ## Situação
-Fase de documentação: não há código. Tudo está em **rascunho**. As [perguntas](docs/07-gerenciamento/perguntas.md) foram respondidas, com quatro exceções:
+A [spec 001](specs/001-fundacao-e-catalogo/spec.md) (fundação e catálogo) está implementada: a solução .NET 10, o ambiente local, o CI e o catálogo de endpoints. O resto da documentação continua em **rascunho**. As [perguntas](docs/07-gerenciamento/perguntas.md) foram respondidas, com quatro exceções:
 - o tratamento do corpo, a retenção e a base de transações dependem do jurídico;
 - onde o Coletor roda em produção e os serviços de apoio dependem do time de infra ([Q14](docs/07-gerenciamento/perguntas.md#q14), [Q15](docs/07-gerenciamento/perguntas.md#q15));
 - o volume ainda precisa ser levantado;
 - a leitura da chave do HMAC pelo BFF depende do time de segurança ([Q16](docs/07-gerenciamento/perguntas.md#q16)).
+
+## Rodar local
+Pré-requisitos: .NET SDK 10 e Docker com Compose v2. O roteiro completo, com as provas de cada portão, está no [quickstart da spec 001](specs/001-fundacao-e-catalogo/quickstart.md).
+
+```powershell
+docker compose up -d --wait
+```
+
+```powershell
+dotnet run --project tools/OpenFinance.Coletor.Ferramentas -- specs baixar
+```
+
+```powershell
+dotnet test OpenFinance.Coletor.slnx
+```
+
+| Pasta | Conteúdo |
+|---|---|
+| `src/` | Os projetos do [C4 — Código](docs/02-arquitetura/c4/C4-codigo.md). Nesta fase só `Catalogo`, `Operacao` (saúde), `Infra` (verificações) e `Host` têm código |
+| `tools/OpenFinance.Coletor.Ferramentas` | `specs baixar`, `specs verificar`, `specs diferencas`, `catalogo gerar`, `catalogo conferir` e `cobertura conferir` |
+| `tests/` | Unidade, integração (Testcontainers), arquitetura e aceitação (Reqnroll com os `.feature` de `docs/`) |
+| `specs.lock.json` e `config/tabela-de-endpoints.json` | As specs oficiais fixadas por commit e a tabela oficial F02, iguais às do Simulator |
 
 ## Documentação
 | Pasta | Conteúdo |

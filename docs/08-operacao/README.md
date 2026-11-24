@@ -50,3 +50,7 @@ A severidade vira um dos três níveis da plataforma ([RN89](../01-requisitos/re
 | Destinos de alerta | Por nível, só referências a canais | [RN89](../01-requisitos/regras-de-negocio.md#rn89) |
 
 Cada opção pertence a uma seção de `/api/v1/configuracao/{secao}` (`cota`, `filtro-mqd`, `familias`, `semaforo`, `coleta`, `destinos-de-alerta`). Toda mudança passa por `If-Match` e fica no histórico ([RN87](../01-requisitos/regras-de-negocio.md#rn87)).
+
+## Saúde do processo e portão de merge
+- `/saude/vivo` responde 200 enquanto o processo está de pé. `/saude/pronto` responde 200 só com o MongoDB, o Redis e o catálogo prontos; senão, 503 em `application/problem+json`, com o estado de cada dependência ([RN85](../01-requisitos/regras-de-negocio.md#rn85)). As duas rotas ficam sem autenticação, para a orquestração.
+- O branch `main` exige o job "Portões de qualidade" de `.github/workflows/ci.yml` antes do merge: formatação, análise estática, hashes das specs, catálogo gerado, testes com os cenários Gherkin, cobertura de 100% no domínio e 80% no total, e a imagem ([RNF10](../01-requisitos/requisitos.md#rnf10)). Quem configura a proteção é o dono do repositório.

@@ -1,0 +1,607 @@
+{
+  "formato": 1,
+  "repositorio": "marcelosotto/open-finance-specs",
+  "commit": "7bdb9c1a6c4c265d7aabcdbc662f94c61718135e",
+  "operacoes": [
+    {
+      "api": "accounts",
+      "versao": "2.5.1",
+      "versaoNaUrl": "v2",
+      "metodo": "GET",
+      "prefixo": "/open-banking/accounts/v2",
+      "caminho": "/accounts"
+    },
+    {
+      "api": "accounts",
+      "versao": "2.5.1",
+      "versaoNaUrl": "v2",
+      "metodo": "GET",
+      "prefixo": "/open-banking/accounts/v2",
+      "caminho": "/accounts/{accountId}"
+    },
+    {
+      "api": "accounts",
+      "versao": "2.5.1",
+      "versaoNaUrl": "v2",
+      "metodo": "GET",
+      "prefixo": "/open-banking/accounts/v2",
+      "caminho": "/accounts/{accountId}/balances"
+    },
+    {
+      "api": "accounts",
+      "versao": "2.5.1",
+      "versaoNaUrl": "v2",
+      "metodo": "GET",
+      "prefixo": "/open-banking/accounts/v2",
+      "caminho": "/accounts/{accountId}/overdraft-limits"
+    },
+    {
+      "api": "accounts",
+      "versao": "2.5.1",
+      "versaoNaUrl": "v2",
+      "metodo": "GET",
+      "prefixo": "/open-banking/accounts/v2",
+      "caminho": "/accounts/{accountId}/reserved-balances"
+    },
+    {
+      "api": "accounts",
+      "versao": "2.5.1",
+      "versaoNaUrl": "v2",
+      "metodo": "GET",
+      "prefixo": "/open-banking/accounts/v2",
+      "caminho": "/accounts/{accountId}/transactions"
+    },
+    {
+      "api": "accounts",
+      "versao": "2.5.1",
+      "versaoNaUrl": "v2",
+      "metodo": "GET",
+      "prefixo": "/open-banking/accounts/v2",
+      "caminho": "/accounts/{accountId}/transactions-current"
+    },
+    {
+      "api": "bank-fixed-incomes",
+      "versao": "1.1.0",
+      "versaoNaUrl": "v1",
+      "metodo": "GET",
+      "prefixo": "/open-banking/bank-fixed-incomes/v1",
+      "caminho": "/investments"
+    },
+    {
+      "api": "bank-fixed-incomes",
+      "versao": "1.1.0",
+      "versaoNaUrl": "v1",
+      "metodo": "GET",
+      "prefixo": "/open-banking/bank-fixed-incomes/v1",
+      "caminho": "/investments/{investmentId}"
+    },
+    {
+      "api": "bank-fixed-incomes",
+      "versao": "1.1.0",
+      "versaoNaUrl": "v1",
+      "metodo": "GET",
+      "prefixo": "/open-banking/bank-fixed-incomes/v1",
+      "caminho": "/investments/{investmentId}/balances"
+    },
+    {
+      "api": "bank-fixed-incomes",
+      "versao": "1.1.0",
+      "versaoNaUrl": "v1",
+      "metodo": "GET",
+      "prefixo": "/open-banking/bank-fixed-incomes/v1",
+      "caminho": "/investments/{investmentId}/transactions"
+    },
+    {
+      "api": "bank-fixed-incomes",
+      "versao": "1.1.0",
+      "versaoNaUrl": "v1",
+      "metodo": "GET",
+      "prefixo": "/open-banking/bank-fixed-incomes/v1",
+      "caminho": "/investments/{investmentId}/transactions-current"
+    },
+    {
+      "api": "consents",
+      "versao": "3.3.1",
+      "versaoNaUrl": "v3",
+      "metodo": "POST",
+      "prefixo": "/open-banking/consents/v3",
+      "caminho": "/consents"
+    },
+    {
+      "api": "consents",
+      "versao": "3.3.1",
+      "versaoNaUrl": "v3",
+      "metodo": "DELETE",
+      "prefixo": "/open-banking/consents/v3",
+      "caminho": "/consents/{consentId}"
+    },
+    {
+      "api": "consents",
+      "versao": "3.3.1",
+      "versaoNaUrl": "v3",
+      "metodo": "GET",
+      "prefixo": "/open-banking/consents/v3",
+      "caminho": "/consents/{consentId}"
+    },
+    {
+      "api": "consents",
+      "versao": "3.3.1",
+      "versaoNaUrl": "v3",
+      "metodo": "POST",
+      "prefixo": "/open-banking/consents/v3",
+      "caminho": "/consents/{consentId}/extends"
+    },
+    {
+      "api": "consents",
+      "versao": "3.3.1",
+      "versaoNaUrl": "v3",
+      "metodo": "GET",
+      "prefixo": "/open-banking/consents/v3",
+      "caminho": "/consents/{consentId}/extensions"
+    },
+    {
+      "api": "credit-cards-accounts",
+      "versao": "2.4.0",
+      "versaoNaUrl": "v2",
+      "metodo": "GET",
+      "prefixo": "/open-banking/credit-cards-accounts/v2",
+      "caminho": "/accounts"
+    },
+    {
+      "api": "credit-cards-accounts",
+      "versao": "2.4.0",
+      "versaoNaUrl": "v2",
+      "metodo": "GET",
+      "prefixo": "/open-banking/credit-cards-accounts/v2",
+      "caminho": "/accounts/{creditCardAccountId}"
+    },
+    {
+      "api": "credit-cards-accounts",
+      "versao": "2.4.0",
+      "versaoNaUrl": "v2",
+      "metodo": "GET",
+      "prefixo": "/open-banking/credit-cards-accounts/v2",
+      "caminho": "/accounts/{creditCardAccountId}/bills"
+    },
+    {
+      "api": "credit-cards-accounts",
+      "versao": "2.4.0",
+      "versaoNaUrl": "v2",
+      "metodo": "GET",
+      "prefixo": "/open-banking/credit-cards-accounts/v2",
+      "caminho": "/accounts/{creditCardAccountId}/bills/{billId}/transactions"
+    },
+    {
+      "api": "credit-cards-accounts",
+      "versao": "2.4.0",
+      "versaoNaUrl": "v2",
+      "metodo": "GET",
+      "prefixo": "/open-banking/credit-cards-accounts/v2",
+      "caminho": "/accounts/{creditCardAccountId}/limits"
+    },
+    {
+      "api": "credit-cards-accounts",
+      "versao": "2.4.0",
+      "versaoNaUrl": "v2",
+      "metodo": "GET",
+      "prefixo": "/open-banking/credit-cards-accounts/v2",
+      "caminho": "/accounts/{creditCardAccountId}/transactions"
+    },
+    {
+      "api": "credit-cards-accounts",
+      "versao": "2.4.0",
+      "versaoNaUrl": "v2",
+      "metodo": "GET",
+      "prefixo": "/open-banking/credit-cards-accounts/v2",
+      "caminho": "/accounts/{creditCardAccountId}/transactions-current"
+    },
+    {
+      "api": "credit-fixed-incomes",
+      "versao": "1.1.0",
+      "versaoNaUrl": "v1",
+      "metodo": "GET",
+      "prefixo": "/open-banking/credit-fixed-incomes/v1",
+      "caminho": "/investments"
+    },
+    {
+      "api": "credit-fixed-incomes",
+      "versao": "1.1.0",
+      "versaoNaUrl": "v1",
+      "metodo": "GET",
+      "prefixo": "/open-banking/credit-fixed-incomes/v1",
+      "caminho": "/investments/{investmentId}"
+    },
+    {
+      "api": "credit-fixed-incomes",
+      "versao": "1.1.0",
+      "versaoNaUrl": "v1",
+      "metodo": "GET",
+      "prefixo": "/open-banking/credit-fixed-incomes/v1",
+      "caminho": "/investments/{investmentId}/balances"
+    },
+    {
+      "api": "credit-fixed-incomes",
+      "versao": "1.1.0",
+      "versaoNaUrl": "v1",
+      "metodo": "GET",
+      "prefixo": "/open-banking/credit-fixed-incomes/v1",
+      "caminho": "/investments/{investmentId}/transactions"
+    },
+    {
+      "api": "credit-fixed-incomes",
+      "versao": "1.1.0",
+      "versaoNaUrl": "v1",
+      "metodo": "GET",
+      "prefixo": "/open-banking/credit-fixed-incomes/v1",
+      "caminho": "/investments/{investmentId}/transactions-current"
+    },
+    {
+      "api": "customers",
+      "versao": "2.3.0",
+      "versaoNaUrl": "v2",
+      "metodo": "GET",
+      "prefixo": "/open-banking/customers/v2",
+      "caminho": "/business/financial-relations"
+    },
+    {
+      "api": "customers",
+      "versao": "2.3.0",
+      "versaoNaUrl": "v2",
+      "metodo": "GET",
+      "prefixo": "/open-banking/customers/v2",
+      "caminho": "/business/identifications"
+    },
+    {
+      "api": "customers",
+      "versao": "2.3.0",
+      "versaoNaUrl": "v2",
+      "metodo": "GET",
+      "prefixo": "/open-banking/customers/v2",
+      "caminho": "/business/qualifications"
+    },
+    {
+      "api": "customers",
+      "versao": "2.3.0",
+      "versaoNaUrl": "v2",
+      "metodo": "GET",
+      "prefixo": "/open-banking/customers/v2",
+      "caminho": "/personal/financial-relations"
+    },
+    {
+      "api": "customers",
+      "versao": "2.3.0",
+      "versaoNaUrl": "v2",
+      "metodo": "GET",
+      "prefixo": "/open-banking/customers/v2",
+      "caminho": "/personal/identifications"
+    },
+    {
+      "api": "customers",
+      "versao": "2.3.0",
+      "versaoNaUrl": "v2",
+      "metodo": "GET",
+      "prefixo": "/open-banking/customers/v2",
+      "caminho": "/personal/qualifications"
+    },
+    {
+      "api": "exchanges",
+      "versao": "1.1.0",
+      "versaoNaUrl": "v1",
+      "metodo": "GET",
+      "prefixo": "/open-banking/exchanges/v1",
+      "caminho": "/operations"
+    },
+    {
+      "api": "exchanges",
+      "versao": "1.1.0",
+      "versaoNaUrl": "v1",
+      "metodo": "GET",
+      "prefixo": "/open-banking/exchanges/v1",
+      "caminho": "/operations/{operationId}"
+    },
+    {
+      "api": "exchanges",
+      "versao": "1.1.0",
+      "versaoNaUrl": "v1",
+      "metodo": "GET",
+      "prefixo": "/open-banking/exchanges/v1",
+      "caminho": "/operations/{operationId}/events"
+    },
+    {
+      "api": "financings",
+      "versao": "2.4.0",
+      "versaoNaUrl": "v2",
+      "metodo": "GET",
+      "prefixo": "/open-banking/financings/v2",
+      "caminho": "/contracts"
+    },
+    {
+      "api": "financings",
+      "versao": "2.4.0",
+      "versaoNaUrl": "v2",
+      "metodo": "GET",
+      "prefixo": "/open-banking/financings/v2",
+      "caminho": "/contracts/{contractId}"
+    },
+    {
+      "api": "financings",
+      "versao": "2.4.0",
+      "versaoNaUrl": "v2",
+      "metodo": "GET",
+      "prefixo": "/open-banking/financings/v2",
+      "caminho": "/contracts/{contractId}/payments"
+    },
+    {
+      "api": "financings",
+      "versao": "2.4.0",
+      "versaoNaUrl": "v2",
+      "metodo": "GET",
+      "prefixo": "/open-banking/financings/v2",
+      "caminho": "/contracts/{contractId}/scheduled-instalments"
+    },
+    {
+      "api": "financings",
+      "versao": "2.4.0",
+      "versaoNaUrl": "v2",
+      "metodo": "GET",
+      "prefixo": "/open-banking/financings/v2",
+      "caminho": "/contracts/{contractId}/warranties"
+    },
+    {
+      "api": "funds",
+      "versao": "1.1.0",
+      "versaoNaUrl": "v1",
+      "metodo": "GET",
+      "prefixo": "/open-banking/funds/v1",
+      "caminho": "/investments"
+    },
+    {
+      "api": "funds",
+      "versao": "1.1.0",
+      "versaoNaUrl": "v1",
+      "metodo": "GET",
+      "prefixo": "/open-banking/funds/v1",
+      "caminho": "/investments/{investmentId}"
+    },
+    {
+      "api": "funds",
+      "versao": "1.1.0",
+      "versaoNaUrl": "v1",
+      "metodo": "GET",
+      "prefixo": "/open-banking/funds/v1",
+      "caminho": "/investments/{investmentId}/balances"
+    },
+    {
+      "api": "funds",
+      "versao": "1.1.0",
+      "versaoNaUrl": "v1",
+      "metodo": "GET",
+      "prefixo": "/open-banking/funds/v1",
+      "caminho": "/investments/{investmentId}/transactions"
+    },
+    {
+      "api": "funds",
+      "versao": "1.1.0",
+      "versaoNaUrl": "v1",
+      "metodo": "GET",
+      "prefixo": "/open-banking/funds/v1",
+      "caminho": "/investments/{investmentId}/transactions-current"
+    },
+    {
+      "api": "invoice-financings",
+      "versao": "2.4.0",
+      "versaoNaUrl": "v2",
+      "metodo": "GET",
+      "prefixo": "/open-banking/invoice-financings/v2",
+      "caminho": "/contracts"
+    },
+    {
+      "api": "invoice-financings",
+      "versao": "2.4.0",
+      "versaoNaUrl": "v2",
+      "metodo": "GET",
+      "prefixo": "/open-banking/invoice-financings/v2",
+      "caminho": "/contracts/{contractId}"
+    },
+    {
+      "api": "invoice-financings",
+      "versao": "2.4.0",
+      "versaoNaUrl": "v2",
+      "metodo": "GET",
+      "prefixo": "/open-banking/invoice-financings/v2",
+      "caminho": "/contracts/{contractId}/payments"
+    },
+    {
+      "api": "invoice-financings",
+      "versao": "2.4.0",
+      "versaoNaUrl": "v2",
+      "metodo": "GET",
+      "prefixo": "/open-banking/invoice-financings/v2",
+      "caminho": "/contracts/{contractId}/scheduled-instalments"
+    },
+    {
+      "api": "invoice-financings",
+      "versao": "2.4.0",
+      "versaoNaUrl": "v2",
+      "metodo": "GET",
+      "prefixo": "/open-banking/invoice-financings/v2",
+      "caminho": "/contracts/{contractId}/warranties"
+    },
+    {
+      "api": "loans",
+      "versao": "2.6.0",
+      "versaoNaUrl": "v2",
+      "metodo": "GET",
+      "prefixo": "/open-banking/loans/v2",
+      "caminho": "/contracts"
+    },
+    {
+      "api": "loans",
+      "versao": "2.6.0",
+      "versaoNaUrl": "v2",
+      "metodo": "GET",
+      "prefixo": "/open-banking/loans/v2",
+      "caminho": "/contracts/{contractId}"
+    },
+    {
+      "api": "loans",
+      "versao": "2.6.0",
+      "versaoNaUrl": "v2",
+      "metodo": "GET",
+      "prefixo": "/open-banking/loans/v2",
+      "caminho": "/contracts/{contractId}/payments"
+    },
+    {
+      "api": "loans",
+      "versao": "2.6.0",
+      "versaoNaUrl": "v2",
+      "metodo": "GET",
+      "prefixo": "/open-banking/loans/v2",
+      "caminho": "/contracts/{contractId}/scheduled-instalments"
+    },
+    {
+      "api": "loans",
+      "versao": "2.6.0",
+      "versaoNaUrl": "v2",
+      "metodo": "GET",
+      "prefixo": "/open-banking/loans/v2",
+      "caminho": "/contracts/{contractId}/warranties"
+    },
+    {
+      "api": "resources",
+      "versao": "3.1.0",
+      "versaoNaUrl": "v3",
+      "metodo": "GET",
+      "prefixo": "/open-banking/resources/v3",
+      "caminho": "/resources"
+    },
+    {
+      "api": "treasure-titles",
+      "versao": "1.1.0",
+      "versaoNaUrl": "v1",
+      "metodo": "GET",
+      "prefixo": "/open-banking/treasure-titles/v1",
+      "caminho": "/investments"
+    },
+    {
+      "api": "treasure-titles",
+      "versao": "1.1.0",
+      "versaoNaUrl": "v1",
+      "metodo": "GET",
+      "prefixo": "/open-banking/treasure-titles/v1",
+      "caminho": "/investments/{investmentId}"
+    },
+    {
+      "api": "treasure-titles",
+      "versao": "1.1.0",
+      "versaoNaUrl": "v1",
+      "metodo": "GET",
+      "prefixo": "/open-banking/treasure-titles/v1",
+      "caminho": "/investments/{investmentId}/balances"
+    },
+    {
+      "api": "treasure-titles",
+      "versao": "1.1.0",
+      "versaoNaUrl": "v1",
+      "metodo": "GET",
+      "prefixo": "/open-banking/treasure-titles/v1",
+      "caminho": "/investments/{investmentId}/transactions"
+    },
+    {
+      "api": "treasure-titles",
+      "versao": "1.1.0",
+      "versaoNaUrl": "v1",
+      "metodo": "GET",
+      "prefixo": "/open-banking/treasure-titles/v1",
+      "caminho": "/investments/{investmentId}/transactions-current"
+    },
+    {
+      "api": "unarranged-accounts-overdraft",
+      "versao": "2.5.0",
+      "versaoNaUrl": "v2",
+      "metodo": "GET",
+      "prefixo": "/open-banking/unarranged-accounts-overdraft/v2",
+      "caminho": "/contracts"
+    },
+    {
+      "api": "unarranged-accounts-overdraft",
+      "versao": "2.5.0",
+      "versaoNaUrl": "v2",
+      "metodo": "GET",
+      "prefixo": "/open-banking/unarranged-accounts-overdraft/v2",
+      "caminho": "/contracts/{contractId}"
+    },
+    {
+      "api": "unarranged-accounts-overdraft",
+      "versao": "2.5.0",
+      "versaoNaUrl": "v2",
+      "metodo": "GET",
+      "prefixo": "/open-banking/unarranged-accounts-overdraft/v2",
+      "caminho": "/contracts/{contractId}/payments"
+    },
+    {
+      "api": "unarranged-accounts-overdraft",
+      "versao": "2.5.0",
+      "versaoNaUrl": "v2",
+      "metodo": "GET",
+      "prefixo": "/open-banking/unarranged-accounts-overdraft/v2",
+      "caminho": "/contracts/{contractId}/scheduled-instalments"
+    },
+    {
+      "api": "unarranged-accounts-overdraft",
+      "versao": "2.5.0",
+      "versaoNaUrl": "v2",
+      "metodo": "GET",
+      "prefixo": "/open-banking/unarranged-accounts-overdraft/v2",
+      "caminho": "/contracts/{contractId}/warranties"
+    },
+    {
+      "api": "variable-incomes",
+      "versao": "1.3.0",
+      "versaoNaUrl": "v1",
+      "metodo": "GET",
+      "prefixo": "/open-banking/variable-incomes/v1",
+      "caminho": "/broker-notes/{brokerNoteId}"
+    },
+    {
+      "api": "variable-incomes",
+      "versao": "1.3.0",
+      "versaoNaUrl": "v1",
+      "metodo": "GET",
+      "prefixo": "/open-banking/variable-incomes/v1",
+      "caminho": "/investments"
+    },
+    {
+      "api": "variable-incomes",
+      "versao": "1.3.0",
+      "versaoNaUrl": "v1",
+      "metodo": "GET",
+      "prefixo": "/open-banking/variable-incomes/v1",
+      "caminho": "/investments/{investmentId}"
+    },
+    {
+      "api": "variable-incomes",
+      "versao": "1.3.0",
+      "versaoNaUrl": "v1",
+      "metodo": "GET",
+      "prefixo": "/open-banking/variable-incomes/v1",
+      "caminho": "/investments/{investmentId}/balances"
+    },
+    {
+      "api": "variable-incomes",
+      "versao": "1.3.0",
+      "versaoNaUrl": "v1",
+      "metodo": "GET",
+      "prefixo": "/open-banking/variable-incomes/v1",
+      "caminho": "/investments/{investmentId}/transactions"
+    },
+    {
+      "api": "variable-incomes",
+      "versao": "1.3.0",
+      "versaoNaUrl": "v1",
+      "metodo": "GET",
+      "prefixo": "/open-banking/variable-incomes/v1",
+      "caminho": "/investments/{investmentId}/transactions-current"
+    }
+  ]
+}

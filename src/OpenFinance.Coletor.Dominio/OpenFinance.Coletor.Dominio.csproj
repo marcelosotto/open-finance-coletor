@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <InternalsVisibleTo Include="OpenFinance.Coletor.Testes.Unidade" />
+    <InternalsVisibleTo Include="OpenFinance.Coletor.Testes.Integracao" />
+    <InternalsVisibleTo Include="OpenFinance.Coletor.Testes.Aceitacao" />
+    <InternalsVisibleTo Include="OpenFinance.Coletor.Testes.Arquitetura" />
+  </ItemGroup>
+</Project>

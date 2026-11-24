@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "catalogo.schema.json",
+  "title": "Catálogo compacto embutido na biblioteca",
+  "description": "Gerado por 'catalogo gerar' a partir das specs travadas. Versionado e conferido no CI (R3).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["formato", "repositorio", "commit", "operacoes"],
+  "properties": {
+    "formato": { "const": 1 },
+    "repositorio": { "type": "string" },
+    "commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "operacoes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["api", "versao", "versaoNaUrl", "metodo", "prefixo", "caminho"],
+        "properties": {
+          "api": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+          "versao": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$" },
+          "versaoNaUrl": { "type": "string", "pattern": "^v\\d+$" },
+          "metodo": { "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"] },
+          "prefixo": { "type": "string", "pattern": "^/open-banking/[a-z0-9-]+/v\\d+$" },
+          "caminho": { "type": "string", "pattern": "^/" }
+        }
+      }
+    }
+  }
+}

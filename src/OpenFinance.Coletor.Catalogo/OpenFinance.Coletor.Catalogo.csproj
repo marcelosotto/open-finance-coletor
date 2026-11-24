@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <EmbeddedResource Include="Recursos\catalogo.json" LogicalName="catalogo.json" />
+    <EmbeddedResource Include="..\..\config\tabela-de-endpoints.json" Link="Recursos\tabela-de-endpoints.json" LogicalName="tabela-de-endpoints.json" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="OpenFinance.Coletor.Testes.Unidade" />
+    <InternalsVisibleTo Include="OpenFinance.Coletor.Testes.Integracao" />
+    <InternalsVisibleTo Include="OpenFinance.Coletor.Testes.Aceitacao" />
+    <InternalsVisibleTo Include="OpenFinance.Coletor.Testes.Arquitetura" />
+    <InternalsVisibleTo Include="OpenFinance.Coletor.Ferramentas" />
+  </ItemGroup>
+</Project>

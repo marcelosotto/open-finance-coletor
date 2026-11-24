@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "tabela-de-endpoints.schema.json",
+  "title": "Tabela oficial de frequência e limites por endpoint",
+  "description": "Arquivo config/tabela-de-endpoints.json, copiado da F02 (RN91). Mesmo formato do Simulator.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["fonte", "timeoutSegundos", "tps", "endpoints", "excluidas"],
+  "properties": {
+    "fonte": { "type": "string", "minLength": 1 },
+    "timeoutSegundos": { "type": "integer", "const": 15 },
+    "tps": { "type": "integer", "minimum": 1 },
+    "endpoints": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["contrato", "secao", "metodo", "caminho", "frequencia", "slaMs", "tpm", "limiteMensal"],
+        "properties": {
+          "contrato": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+          "secao": { "type": "string", "minLength": 1 },
+          "metodo": { "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"] },
+          "caminho": { "type": "string", "pattern": "^/" },
+          "frequencia": { "enum": ["alta", "media-alta", "media", "baixa"] },
+          "slaMs": { "type": "integer", "minimum": 1 },
+          "tpm": { "oneOf": [ { "type": "integer", "minimum": 1 }, { "type": "null" }, { "const": "faixa-qca" } ] },
+          "limiteMensal": { "oneOf": [ { "type": "integer", "minimum": 1 }, { "type": "null" } ] }
+        }
+      }
+    },
+    "excluidas": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["contrato", "metodo", "caminho", "motivo"],
+        "properties": {
+          "contrato": { "type": "string" },
+          "metodo": { "type": "string" },
+          "caminho": { "type": "string" },
+          "motivo": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  }
+}

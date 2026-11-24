@@ -40,15 +40,7 @@ Funcionalidade: Capturar o tráfego Open Finance nas duas pontas
     Então ele deve trazer método, URL, status, instantes de envio e de fim em UTC com milissegundos, tamanho, query string e "consentId"
     E deve trazer o "x-fapi-interaction-id" enviado e o recebido
 
-  # RN04
-  Cenário: O endpoint é identificado pelo template da spec
-    Dado que a Instituição A chama "/open-banking/accounts/v2/accounts/abc-123/transactions"
-    Quando o Coletor identifica o endpoint
-    Então o template deve ser "/open-banking/accounts/v2/accounts/{accountId}/transactions"
-    E a versão deve ser "v2"
-    E família, grupo e classe de frequência devem vir do catálogo
-
-  # RN04
+  # RN04 (a identificação em si está em catalogo.feature)
   Cenário: URL fora do catálogo também é entregue
     Dado que a Instituição A chama "/open-banking/accounts/v99/accounts"
     Quando o Coletor identifica o endpoint
@@ -150,18 +142,6 @@ Funcionalidade: Capturar o tráfego Open Finance nas duas pontas
       | dev   |
       | hml   |
       | prd   |
-
-  # RN90
-  Cenário: O catálogo vem das specs fixadas por commit
-    Dado que o commit fixado das specs oficiais muda
-    Quando o catálogo é carregado
-    Então os templates devem sair das specs do commit novo
-    E nenhuma rota pode ter sido escrita à mão
-
-  # RN91
-  Cenário: O catálogo bate com a tabela oficial
-    Dado o catálogo carregado
-    Então classe, TPM, limite operacional, SLA e timeout de cada endpoint devem ser iguais aos da tabela oficial
 
   # RN92
   Cenário: Versão desligada para a coleta continua capturada

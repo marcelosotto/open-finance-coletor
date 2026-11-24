@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\OpenFinance.Coletor.Contrato\OpenFinance.Coletor.Contrato.csproj" />
+    <ProjectReference Include="..\OpenFinance.Coletor.Catalogo\OpenFinance.Coletor.Catalogo.csproj" />
+    <ProjectReference Include="..\OpenFinance.Coletor.Pseudonimo\OpenFinance.Coletor.Pseudonimo.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="OpenFinance.Coletor.Testes.Unidade" />
+    <InternalsVisibleTo Include="OpenFinance.Coletor.Testes.Integracao" />
+    <InternalsVisibleTo Include="OpenFinance.Coletor.Testes.Aceitacao" />
+    <InternalsVisibleTo Include="OpenFinance.Coletor.Testes.Arquitetura" />
+  </ItemGroup>
+</Project>

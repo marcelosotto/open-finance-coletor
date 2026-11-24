@@ -1,0 +1,54 @@
+using OpenFinance.Coletor.Catalogo.Leitura;
+using OpenFinance.Coletor.Catalogo.Travamento;
+using OpenFinance.Coletor.Ferramentas;
+using OpenFinance.Coletor.Ferramentas.Comandos;
+
+return await Roteador.Executar(args, Console.Out).ConfigureAwait(false);
+
+namespace OpenFinance.Coletor.Ferramentas
+{
+    /// <summary>Despacha os comandos da ferramenta de build (contracts/ferramenta-de-build.md).</summary>
+    internal static class Roteador
+    {
+        public const string Ajuda = """
+            Uso: dotnet run --project tools/OpenFinance.Coletor.Ferramentas -- <comando> [opções]
+
+              specs baixar        [--lock specs.lock.json] [--pasta .specs/<commit>] [--token <token>]
+              specs verificar     [--lock specs.lock.json] [--pasta .specs/<commit>]
+              specs diferencas    --base <lock> --novo <lock> [--resumo <arquivo.md>] [--token <token>]
+              catalogo gerar      [--lock specs.lock.json] [--pasta .specs/<commit>] [--saida <catalogo.json>]
+              catalogo conferir   [--lock specs.lock.json] [--pasta .specs/<commit>] [--saida <catalogo.json>]
+              cobertura conferir  --relatorios <glob> [--dominio 100] [--total 80] [--filtro-dominio "A.*;B.*"]
+            """;
+
+        public static async Task<int> Executar(string[] args, TextWriter saida, HttpMessageHandler? handler = null)
+        {
+            var comando = string.Join(' ', args.Take(2));
+            var opcoes = new Opcoes(args.Skip(2));
+            try
+            {
+                return comando switch
+                {
+                    "specs baixar" => await BaixarSpecs.Executar(opcoes, saida, handler).ConfigureAwait(false),
+                    "specs verificar" => await VerificarSpecs.Executar(opcoes, saida).ConfigureAwait(false),
+                    "specs diferencas" => await DiferencasDasSpecs.Executar(opcoes, saida, handler).ConfigureAwait(false),
+                    "catalogo gerar" => await GerarCatalogo.Executar(opcoes, saida).ConfigureAwait(false),
+                    "catalogo conferir" => await ConferirCatalogo.Executar(opcoes, saida).ConfigureAwait(false),
+                    "cobertura conferir" => await ConferirCobertura.Executar(opcoes, saida).ConfigureAwait(false),
+                    _ => await MostrarAjuda(saida).ConfigureAwait(false),
+                };
+            }
+            catch (Exception erro) when (erro is TravaInvalidaException or SpecInvalidaException or RecursoInvalidoException)
+            {
+                await saida.WriteLineAsync($"FALHA {erro.Message}").ConfigureAwait(false);
+                return 1;
+            }
+        }
+
+        private static async Task<int> MostrarAjuda(TextWriter saida)
+        {
+            await saida.WriteLineAsync(Ajuda).ConfigureAwait(false);
+            return 1;
+        }
+    }
+}
