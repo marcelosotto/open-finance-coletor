@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:open-finance-coletor:envio:0.5.0:envelope",
+  "title": "Envelope comum do contrato de envio 0.5.0",
+  "description": "Campos de todo evento. Campo desconhecido é aceito e ignorado (versionamento do contrato).",
+  "type": "object",
+  "required": ["eventId", "eventType", "schemaVersion", "source", "environment", "producer", "producedAt"],
+  "properties": {
+    "eventId": { "$ref": "#/$defs/uuid" },
+    "eventType": { "enum": ["chamada.capturada", "resposta.capturada", "paginacao.concluida"] },
+    "schemaVersion": { "type": "string", "pattern": "^0\\.5\\.[0-9]+$" },
+    "source": { "enum": ["trafego", "coleta", "carga"] },
+    "environment": { "type": "string", "minLength": 1 },
+    "producer": { "type": "string", "minLength": 1 },
+    "producedAt": { "$ref": "#/$defs/instante" }
+  },
+  "$defs": {
+    "uuid": { "type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" },
+    "uuidOuVazio": { "type": "string", "pattern": "^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?$" },
+    "instante": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$" },
+    "hashOuVazio": { "type": "string", "pattern": "^([0-9a-f]{64})?$" },
+    "metodo": { "enum": ["GET", "POST", "PUT", "DELETE", "PATCH"] },
+    "role": { "enum": ["CLIENT", "SERVER"] },
+    "statusCode": { "type": ["integer", "null"], "minimum": 200, "maximum": 599 },
+    "pseudonimos": {
+      "$comment": "hmacKeyVersion é obrigatório quando houver documentHash ou accountHash (RN72).",
+      "properties": {
+        "documentHash": { "$ref": "#/$defs/hashOuVazio" },
+        "accountHash": { "$ref": "#/$defs/hashOuVazio" },
+        "hmacKeyVersion": { "type": "string" }
+      },
+      "allOf": [
+        {
+          "if": { "anyOf": [
+            { "required": ["documentHash"], "properties": { "documentHash": { "minLength": 1 } } },
+            { "required": ["accountHash"], "properties": { "accountHash": { "minLength": 1 } } }
+          ] },
+          "then": { "required": ["hmacKeyVersion"], "properties": { "hmacKeyVersion": { "minLength": 1 } } }
+        }
+      ]
+    }
+  }
+}

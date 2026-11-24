@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:open-finance-coletor:envio:0.5.0:resposta-do-ingestor",
+  "title": "Corpo da resposta do ingestor (202 ou 400), contrato de envio 0.5.0",
+  "description": "Lista, por posição a partir de 0, os eventos recusados e o motivo. Sem rejected, um 202 é aceite inteiro e um 400 é lote inteiro inválido (D19).",
+  "type": "object",
+  "properties": {
+    "rejected": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["index", "reason"],
+        "properties": {
+          "index": { "type": "integer", "minimum": 0 },
+          "reason": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  }
+}

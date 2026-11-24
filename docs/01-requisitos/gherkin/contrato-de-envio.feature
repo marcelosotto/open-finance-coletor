@@ -74,7 +74,8 @@ Funcionalidade: Cumprir o contrato de envio
     Então o contrato deve trazer a data de fim da transição
     E a transição deve durar pelo menos 30 dias
 
-  # RN76
+  # RN76. Depende do cálculo do pseudônimo na biblioteca: entra com a spec 003. A spec 002 cobre o campo no JSON Schema.
+  @spec-003
   Cenário: accountHash é opcional e vem com a versão da chave
     Dado uma chamada da família Contas em que a biblioteca conhece a conta
     Quando saem "chamada.capturada" e "resposta.capturada"

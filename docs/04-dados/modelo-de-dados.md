@@ -72,13 +72,15 @@ erDiagram
     string destino PK "validador_mqd, validador_pcm"
     string eventType
     string schemaVersion
-    string chaveDaColeta "fluxo + coleta, quando houver"
-    datetime timestamp
+    string correlationId "a paginação, quando houver"
+    long sequencia "crescente por correlationId"
     datetime gravadoEm
+    datetime prazoAte "gravadoEm + 15 min"
     string leaseDono
     datetime leaseAte
     int tentativas
-    binary carga
+    datetime proximaTentativaEm
+    string evento "o JSON do evento"
   }
   DESCARTE {
     string eventId PK
@@ -150,8 +152,9 @@ erDiagram
 |---|---|---|
 | `consentimentos` | Cópia mínima do que o sistema de consentimentos informa por evento: status, permissões, `rejection` oficial (`rejectedBy` e `reason.code`), recursos e pseudônimo. Os recursos da família Contas levam o `accountHash` ([UC03](../01-requisitos/casos-de-uso/README.md#uc03), [RN76](../01-requisitos/regras-de-negocio.md#rn76)) | Por `consentId`. `{ pseudonimo: 1, versaoDaChave: 1 }` e `{ "recursos.accountHash": 1 }` para a consulta do back-office ([RNF14](../01-requisitos/requisitos.md#rnf14)). Sem documento nem conta em claro. `conferidoEm` para a conferência periódica |
 | `fluxos` | Um documento por recurso × fluxo: estado, data coberta, vencimento, falhas, lease | `{ transmissora: 1, proximoVencimento: 1 }` para o claim; `{ consentId: 1 }` para bloquear por consentimento; parcial `{ estado: 1, transmissora: 1 }` só para `bloqueado` e `em_quarentena`. Chave de shard planejada: `{ transmissora: 1, _id: "hashed" }` |
-| `buffer_de_envio` | Eventos da coleta ativa ainda não aceitos pelo ingestor, um documento por evento × destino, com lease de envio ([RN62](../01-requisitos/regras-de-negocio.md#rn62)) | `{ destino: 1, leaseAte: 1, gravadoEm: 1 }` para reservar lote; `{ chaveDaColeta: 1 }` para o worker saber se todas as páginas foram aceitas pelos dois destinos ([RN16](../01-requisitos/regras-de-negocio.md#rn16)). Gravação com `writeConcern: majority` ([RNF04](../01-requisitos/requisitos.md#rnf04)). O documento sai quando é aceito ou quando o prazo de envio de 15 minutos acaba ([RN63](../01-requisitos/regras-de-negocio.md#rn63)) |
+| `buffer_de_envio` | Eventos da coleta ativa ainda não aceitos pelo ingestor, um documento por evento × destino, com lease de envio ([RN62](../01-requisitos/regras-de-negocio.md#rn62)). Traz `correlationId` e `sequencia`, para a página seguinte esperar o aceite da anterior ([RN65](../01-requisitos/regras-de-negocio.md#rn65)), e `prazoAte` | `{ destino: 1, proximaTentativaEm: 1, leaseAte: 1 }` para reservar lote; `{ destino: 1, correlationId: 1, sequencia: 1 }` para a ordem; `{ prazoAte: 1 }` para a desistência. Gravação com `writeConcern: majority` ([RNF04](../01-requisitos/requisitos.md#rnf04)). O documento sai quando é aceito ou quando o prazo de envio de 15 minutos acaba ([RN63](../01-requisitos/regras-de-negocio.md#rn63)) |
 | `aceites` | Registro mínimo do aceite da coleta ativa: `eventId`, destino, `correlationId` e hora, sem dado do evento ([RN62](../01-requisitos/regras-de-negocio.md#rn62)) | `{ correlationId: 1, destino: 1 }` para o worker conferir as páginas aceitas pelos dois destinos ([RN16](../01-requisitos/regras-de-negocio.md#rn16)). Sai quando a coleta termina ou é marcada como não finalizada, com TTL de segurança de 7 dias |
+| `desistencias` | `correlationId` e destino das paginações cujo envio desistiu depois do prazo, para a coleta marcar como não finalizada ([RN63](../01-requisitos/regras-de-negocio.md#rn63)) | Um documento por `correlationId` × destino. TTL de 7 dias |
 | `descartes` | `eventId`, destino e motivo dos eventos da coleta que não vão chegar: recusados pelo ingestor ou desistidos depois do prazo de envio (`envio_falhou`), sem o corpo ([RN63](../01-requisitos/regras-de-negocio.md#rn63)) | TTL de 30 dias |
 | `auditoria` | Reativações e mudanças de estado feitas pela operação, com os cabeçalhos da [RN86](../01-requisitos/regras-de-negocio.md#rn86) ([RN84](../01-requisitos/regras-de-negocio.md#rn84)) | `{ fluxoId: 1, em: -1 }` |
 | `transmissoras` | Transmissoras da coleta ativa: `nome`, `urlBase`, `qca`, `referenciaDoCertificado` e `ativa`. A referência é só o nome do segredo no cofre | Por `organisationId`. Versão do documento para o `ETag` ([RN87](../01-requisitos/regras-de-negocio.md#rn87)) |

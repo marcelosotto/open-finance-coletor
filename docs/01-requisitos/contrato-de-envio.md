@@ -42,7 +42,7 @@ Os Validadores só validam e avisam.
 - **Transporte:** HTTP com JSON gzip, em lotes. gRPC entra só se o teste de carga mostrar que é preciso ([Q04](../07-gerenciamento/perguntas.md#q04)).
 - **Autenticação:** token de serviço ou mTLS interno, como o ingestor exigir.
 - **Respostas esperadas:**
-  - **202:** o lote está gravado no log do ingestor. O corpo da resposta lista, por posição, os eventos recusados e o motivo de cada um (aceite parcial).
+  - **202:** o lote está gravado no log do ingestor. O corpo da resposta lista, por posição, os eventos recusados e o motivo de cada um (aceite parcial), no formato `{"rejected": [{"index": 0, "reason": "..."}]}`, com a posição a partir de 0. Sem `rejected`, o lote foi aceito inteiro.
   - **400:** o lote inteiro é inválido. A biblioteca descarta o lote com o motivo `lote_invalido`, gera alerta e não repete o envio. Se o corpo do 400 trouxer a lista dos recusados por posição, a biblioteca trata como aceite parcial: descarta só os recusados, e os outros contam como aceitos ([D19](#divergencias)).
   - **401:** a credencial está ausente ou é inválida. A biblioteca não repete o lote: os eventos ficam no buffer, o envio para aquele destino pausa, e sai um alerta crítico. A credencial é testada de novo a cada 5 minutos (configurável).
   - **413:** o lote passou do limite. A biblioteca divide o lote ao meio e reenvia. Um evento que sozinho ainda recebe 413 é descartado com o motivo `evento_grande_demais`.
@@ -154,6 +154,7 @@ Cartão, investimentos e operações de crédito não têm `accountHash`: a spec
 ## <a id="chave-de-idempotência"></a>Chave de idempotência
 - A biblioteca dá a cada chamada um `captureId` (UUID v4). O mesmo valor vai em todo reenvio.
 - `eventId` = UUID v5 de `eventType` + `captureId`. Para `paginacao.concluida`, UUID v5 de `eventType` + `correlationId`.
+- O namespace do UUID v5 é `0338b241-8e4e-4b16-9f35-0eed76751e51`. O nome é o texto UTF-8 `{eventType}:{captureId}`, com o `captureId` em minúsculas e com hífens, ou `paginacao.concluida:{correlationId}`.
 - O mesmo fato tem o mesmo `eventId` em qualquer reenvio. Os dois ingestores deduplicam por ele.
 - Uma resposta `GET` 2XX gera um evento para cada ingestor. Os dois eventos têm `eventId` diferentes, porque o `eventType` é diferente, e o mesmo `fapiInteractionId`, que liga os dois.
 
@@ -185,7 +186,7 @@ Cartão, investimentos e operações de crédito não têm `accountHash`: a spec
 - Uma versão MAJOR convive com a anterior durante a transição, e cada ingestor aceita as duas. A transição é combinada caso a caso, dura no mínimo 30 dias e tem a data de fim escrita aqui ([UC14](casos-de-uso/README.md#uc14)).
 - O contrato vira 1.0.0 quando os dois ingestores estiverem em produção. Até lá, campo novo e opcional sobe o MINOR. Uma mudança que quebra também sobe o MINOR em 0.x: ela é combinada com os dois times, mas não tem a transição de 30 dias, porque ainda não há ingestor em produção.
 - A biblioteca é versionada junto com o contrato. Um sistema que não atualizou a biblioteca continua a enviar a versão anterior até o fim da transição.
-- O JSON Schema de cada evento é publicado no repositório do Coletor, um arquivo por evento e por versão. O caminho é definido no plano da spec 002. O CI da biblioteca valida todo evento contra ele.
+- O JSON Schema de cada evento é publicado no repositório do Coletor, um arquivo por evento e por versão, em `contratos/envio/{versão}/`: `envelope`, os três eventos e `resposta-do-ingestor`. O CI da biblioteca valida todo evento contra ele.
 
 ## O que não está neste contrato
 - O lote enviado à PCM oficial e a resposta dela: quem envia é o fornecedor de Open Finance.
