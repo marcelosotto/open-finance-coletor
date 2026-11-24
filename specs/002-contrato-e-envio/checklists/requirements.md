@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -32,4 +32,4 @@
 ## Notes
 
 - O caminho `POST /ingestao/v1/{eventType}`, o JSON com gzip e o UUID v5 aparecem na spec porque fazem parte do contrato de envio, que é o próprio objeto desta spec e é combinado com os Validadores. Não são escolhas de implementação. Linguagem, banco e bibliotecas ficam no plano.
-- Pendente: FR-014, o tratamento do 400. O contrato de entrada do Validador PCM usa o 400 para o aceite parcial, e o do Validador MQD e o do Coletor usam o 400 para o lote inteiro inválido.
+- FR-014 resolvido em 24/11/2026 (opção C): o Coletor lê o corpo de todo 400, e o pedido para o Validador PCM usar o 202 vai junto com o aviso da 0.5.0 (D19 do contrato).

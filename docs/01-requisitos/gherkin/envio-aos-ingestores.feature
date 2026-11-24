@@ -79,8 +79,16 @@ Funcionalidade: Enviar os eventos ao ingestor de cada Validador
 
   # UC09, RN63
   Cenário: Lote inválido vai inteiro para o descarte
-    Quando o ingestor responde 400 a um lote de 100 eventos
+    Quando o ingestor responde 400 sem a lista de recusados a um lote de 100 eventos
     Então os 100 eventos devem ir para o descarte com o motivo "lote_invalido", sem nova tentativa
+    E deve sair um alerta
+
+  # UC09, RN63, D19 do contrato
+  Cenário: 400 com a lista de recusados é aceite parcial
+    Dado um lote de 500 eventos
+    Quando o ingestor do Validador PCM responde 400 com 2 eventos recusados por posição
+    Então os 498 aceitos devem sair do buffer
+    E só os 2 recusados devem ir para o descarte, com o motivo "recusado_ingestor"
     E deve sair um alerta
 
   # UC09
