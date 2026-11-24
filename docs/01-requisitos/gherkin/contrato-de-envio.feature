@@ -56,10 +56,17 @@ Funcionalidade: Cumprir o contrato de envio
       | sentido de um campo mudado      | 2.0.0  | as duas versões durante a transição  |
 
   # UC14
-  Cenário: Antes da 1.0.0, campo novo e opcional também é MINOR
+  Esquema do Cenário: Antes da 1.0.0, toda mudança de campo sobe o MINOR
     Dado que o contrato está na versão "0.5.0"
-    Quando a mudança é "campo novo e opcional"
+    Quando a mudança é "<mudanca>"
     Então a nova versão deve ser "0.6.0"
+    E a mudança deve ser combinada com os dois times <transicao>
+
+    Exemplos:
+      | mudanca                    | transicao                  |
+      | campo novo e opcional      | sem transição              |
+      | campo removido             | sem a transição de 30 dias |
+      | sentido de um campo mudado | sem a transição de 30 dias |
 
   # UC14
   Cenário: A transição de uma versão MAJOR tem prazo mínimo

@@ -187,7 +187,7 @@ Todos começam como **Rascunho**.
   3. PATCH é correção de texto ou de exemplo, sem mudança no JSON Schema.
   4. Campo novo e opcional é MINOR e sai direto, porque o ingestor ignora o campo que não conhece.
   5. Remover um campo ou mudar o sentido dele é MAJOR. Os ingestores aceitam as duas versões durante a transição, enquanto os sistemas atualizam a biblioteca. A transição é combinada caso a caso, dura no mínimo 30 dias e tem a data de fim escrita no contrato.
-- **Versão 0.x:** até a 1.0.0 valem as mesmas regras de MINOR e MAJOR. O contrato vira 1.0.0 quando os dois ingestores estiverem em produção.
+- **Versão 0.x:** o contrato vira 1.0.0 quando os dois ingestores estiverem em produção. Até lá, campo novo e opcional sobe o MINOR, como depois. Uma mudança que quebra também sobe o MINOR em 0.x: ela é combinada com os dois times, mas não tem a transição de 30 dias, porque ainda não há ingestor em produção.
 - **Regras:** [PR05](../../00-visao-geral/premissas.md#pr05) e o [versionamento do contrato](../contrato-de-envio.md#versionamento).
 
 ### <a id="uc15"></a>UC15 — Consultar a base de transações

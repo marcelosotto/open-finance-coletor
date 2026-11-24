@@ -183,7 +183,7 @@ Cartão, investimentos e operações de crédito não têm `accountHash`: a spec
 - Toda versão nova é combinada com os times dos dois Validadores antes de ser publicada.
 - Todo ingestor aceita um evento com campo opcional que ele não conhece e ignora o campo. É isso que permite a mudança MINOR sem combinar a data.
 - Uma versão MAJOR convive com a anterior durante a transição, e cada ingestor aceita as duas. A transição é combinada caso a caso, dura no mínimo 30 dias e tem a data de fim escrita aqui ([UC14](casos-de-uso/README.md#uc14)).
-- Até a 1.0.0 valem as mesmas regras. O contrato vira 1.0.0 quando os dois ingestores estiverem em produção.
+- O contrato vira 1.0.0 quando os dois ingestores estiverem em produção. Até lá, campo novo e opcional sobe o MINOR. Uma mudança que quebra também sobe o MINOR em 0.x: ela é combinada com os dois times, mas não tem a transição de 30 dias, porque ainda não há ingestor em produção.
 - A biblioteca é versionada junto com o contrato. Um sistema que não atualizou a biblioteca continua a enviar a versão anterior até o fim da transição.
 - O JSON Schema de cada evento é publicado no repositório do Coletor, um arquivo por evento e por versão. O caminho é definido no plano da spec 002. O CI da biblioteca valida todo evento contra ele.
 
