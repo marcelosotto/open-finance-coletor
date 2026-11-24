@@ -3,6 +3,8 @@
 **Status:** Proposto. O Coletor aceitou o pedido C-02 do back-office em 23/11/2026. A leitura da chave pelo BFF depende do **time de segurança** ([Q16](../07-gerenciamento/perguntas.md#q16)). Se aprovada, esta ADR revisa o ADR-006 no ponto "quem calcula".
 **Data:** 2026-11-23
 
+> **Revisto pelo [ADR-010](ADR-010-gateway-de-medicao.md) (24/11/2026):** o componente roda no Coletor (gateway e coleta ativa), e não em uma biblioteca dentro dos sistemas. O resto desta ADR não muda.
+
 ## Contexto
 Pelo [ADR-006](ADR-006-pseudonimo-hmac.md), o pseudônimo é o HMAC-SHA256 do documento, com a chave única da plataforma, e só a biblioteca de captura lê a chave.
 

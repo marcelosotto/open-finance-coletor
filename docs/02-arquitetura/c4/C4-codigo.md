@@ -11,7 +11,7 @@ flowchart TB
   dom["<b>OpenFinance.Coletor.Dominio</b><br/><small>Entidades, regras e políticas puras<br/>Sem I/O · 100% de cobertura</small>"]
   cat["<b>OpenFinance.Coletor.Catalogo</b><br/><small>Specs fixadas e tabela oficial</small>"]
   con["<b>OpenFinance.Coletor.Contrato</b><br/><small>Tipos do contrato de envio, versionados<br/>Publicado para os Validadores</small>"]
-  cap["<b>OpenFinance.Coletor.Captura</b><br/><small>A biblioteca: handler, middleware,<br/>filtro e enviador · NuGet</small>"]
+  cap["<b>OpenFinance.Coletor.Captura</b><br/><small>Pipeline de medição do gateway:<br/>repasse, filtro e enviador</small>"]
   pse["<b>OpenFinance.Coletor.Pseudonimo</b><br/><small>Normalização, HMAC, chave e versões válidas<br/>NuGet · usado também pelo BFF</small>"]
   col["<b>OpenFinance.Coletor.Coleta</b><br/><small>Worker, planejador, paginador, base de transações</small>"]
   inf["<b>OpenFinance.Coletor.Infra</b><br/><small>MongoDB, Redis, ClickHouse, HTTP mTLS</small>"]
@@ -30,12 +30,14 @@ flowchart TB
 |---|---|
 | `Dominio` | Não depende de nenhum outro. Recebe relógio e sorteio injetados. |
 | `Contrato` | Só tipos e serializadores. É o único pacote que os Validadores podem referenciar ([PR05](../../00-visao-geral/premissas.md#pr05)). |
-| `Captura` | É a biblioteca que roda dentro dos sistemas da instituição. Depende só de `Contrato` e `Catalogo`. Não pode puxar MongoDB, Redis, ClickHouse nem o domínio da coleta. O buffer durável entra por uma interface que a coleta ativa implementa ([ADR-005](../../05-adr/ADR-005-buffer-de-envio.md)). |
+| `Captura` | O pipeline de medição que roda no gateway ([ADR-010](../../05-adr/ADR-010-gateway-de-medicao.md)): repasse ao proxy, cópia, identificação, filtro e envio. Depende só de `Contrato`, `Catalogo` e `Pseudonimo`. Não puxa MongoDB, Redis nem ClickHouse: o registro de consentimentos e o buffer durável entram por interfaces que `Infra` implementa. |
 | `Pseudonimo` | Único código que lê a chave do HMAC. Não depende de nenhum outro projeto do Coletor, para o BFF poder usá-lo sozinho ([ADR-009](../../05-adr/ADR-009-componente-de-pseudonimo.md)). |
 | `Operacao` | Implementa a [API de operação](../../01-requisitos/api-de-operacao.md). Os filtros de cabeçalho, `ETag` e `problem+json` ficam aqui, fora do domínio. |
 | `Infra` | Implementa as portas declaradas no domínio e o buffer durável. Referencia `Captura` só para implementar `IBufferDeEnvio`; o contrário é proibido. |
 
 ## Captura
+
+> **Revisto pelo [ADR-010](../../05-adr/ADR-010-gateway-de-medicao.md):** o `CapturaHandler` passa a ser o repasse do gateway de medição, que recebe `{consentId}/{rota}` dos sistemas e chama o proxy do fornecedor. O banco e o cliente vêm do registro de consentimentos, e não de um contexto informado pelo sistema. O `CapturaMiddleware` (lado `SERVER`) fica pendente ([Q19](../../07-gerenciamento/perguntas.md#q19)). O desenho detalhado sai no plano da spec 003.
 
 ```mermaid
 classDiagram
@@ -200,7 +202,7 @@ classDiagram
 
 - `Planejador`, `PoliticaDeDesfecho` e `Backoff` ficam em `Dominio` e são puros: relógio e sorteio entram por parâmetro.
 - O `ClienteTransmissora` usa o mesmo `CapturaHandler` dos sistemas chamadores, com origem `coleta` e o buffer durável. A coleta ativa não tem um caminho próprio de captura ([RN10](../../01-requisitos/regras-de-negocio.md#rn10)).
-- O `Paginador` não guarda páginas: cada uma vai para a biblioteca e para a base de transações assim que chega ([RN45](../../01-requisitos/regras-de-negocio.md#rn45), [RN47](../../01-requisitos/regras-de-negocio.md#rn47)). Ele mantém só os contadores e os identificadores para `paginacao.concluida`.
+- O `Paginador` não guarda páginas: cada uma vai para o envio e para a base de transações assim que chega ([RN45](../../01-requisitos/regras-de-negocio.md#rn45), [RN47](../../01-requisitos/regras-de-negocio.md#rn47)). Ele mantém só os contadores e os identificadores para `paginacao.concluida`.
 - `ConcluirAsync` só é chamado depois que os dois ingestores aceitaram todas as páginas ([RN16](../../01-requisitos/regras-de-negocio.md#rn16)), e a atualização filtra pelo dono do lease ([RN21](../../01-requisitos/regras-de-negocio.md#rn21)).
 
 ### Política de desfecho
@@ -294,7 +296,7 @@ classDiagram
 ```
 
 - `CalculadoraDeTpm` aplica as faixas oficiais da alta pelo QCA ([RN31](../../01-requisitos/regras-de-negocio.md#rn31)) e fica em `Dominio`.
-- `Reservar` recusa quando a coleta chegou a 20% da cota ou quando o total da instituição chegou a 70% ([RN34](../../01-requisitos/regras-de-negocio.md#rn34)). `RegistrarUsoDosProdutos` soma a contagem por minuto enviada pela biblioteca ([RN35](../../01-requisitos/regras-de-negocio.md#rn35)).
+- `Reservar` recusa quando a coleta chegou a 20% da cota ou quando o total da instituição chegou a 70% ([RN34](../../01-requisitos/regras-de-negocio.md#rn34)). `RegistrarUsoDosProdutos` soma as respostas 2XX dos produtos contadas pelo gateway ([RN35](../../01-requisitos/regras-de-negocio.md#rn35)).
 - Com o Redis fora, o limitador espera e conta o tempo de espera em métrica. Ele não libera chamadas sem ficha ([ADR-007](../../05-adr/ADR-007-tpm-e-cota.md)).
 
 ## Envio
@@ -398,4 +400,4 @@ classDiagram
 ```
 
 - `NormalizadorDeDocumento` deixa só os dígitos do CPF (11) e os caracteres do CNPJ, inclusive o alfanumérico (14), em maiúsculas.
-- O material da chave nunca é logado e fica só em memória. Só a biblioteca lê a chave no cofre, e no ambiente local a chave é falsa ([ADR-006](../../05-adr/ADR-006-pseudonimo-hmac.md)).
+- O material da chave nunca é logado e fica só em memória. Só o componente de pseudônimo lê a chave no cofre, e no ambiente local a chave é falsa ([ADR-006](../../05-adr/ADR-006-pseudonimo-hmac.md)).

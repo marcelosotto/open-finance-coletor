@@ -15,8 +15,8 @@ O Coletor mede e envia o que trafegou, como trafegou. Ele não corrige, não val
 ## <a id="pr03"></a>PR03 — Desviar da regra oficial exige ADR
 Quando o Coletor precisar se afastar da regra oficial, como coletar abaixo da cota para guardar reserva, isso é uma decisão explícita, registrada em ADR com o motivo. Sem ADR, vale a regra oficial.
 
-## <a id="pr04"></a>PR04 — Nunca no caminho crítico
-A captura nunca atrasa nem derruba a chamada Open Finance que ela observa. No caminho da chamada, a biblioteca só copia e enfileira. O resto roda em segundo plano. Se um ingestor estiver fora, a chamada segue, e a perda é contada e alertada.
+## <a id="pr04"></a>PR04 — No caminho da chamada, com meta
+O Coletor é o gateway de medição na frente do proxy do fornecedor ([ADR-010](../05-adr/ADR-010-gateway-de-medicao.md)). No caminho da chamada, ele só repassa, copia e enfileira, e acrescenta no máximo 10 ms no p99. O resto roda em segundo plano. Uma falha da medição nunca muda nem derruba a chamada repassada. Se um ingestor estiver fora, a chamada segue, e a perda é contada e alertada.
 
 ## <a id="pr05"></a>PR05 — O contrato de envio é a única interface
 O Validador MQD e o Validador PCM só conhecem o [contrato de envio](../01-requisitos/contrato-de-envio.md). Nenhum módulo lê o armazenamento interno do Coletor. A base de transações é lida só pelo time de engenharia de Open Finance ([ADR-004](../05-adr/ADR-004-base-de-transacoes-para-engenharia.md)). Toda mudança entra primeiro no contrato, com versão.

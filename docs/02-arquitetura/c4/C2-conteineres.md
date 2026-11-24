@@ -19,8 +19,8 @@ flowchart TB
   kafka[("<b>Kafka da plataforma</b><br/><small>Tópicos, ACL e retenção por módulo</small>")]
 
   subgraph col["Coletor Open Finance"]
-    lib["<b>Biblioteca de captura</b><br/><small>NuGet .NET · dentro de cada sistema<br/>Mede, pseudonimiza, filtra, envia em segundo plano</small>"]
-    wk["<b>Worker de coleta</b><br/><small>.NET 10 · N instâncias<br/>Claim, cota, TPM, paginação<br/>Usa a biblioteca com buffer durável</small>"]
+    lib["<b>Gateway de medição</b><br/><small>.NET 10 · N instâncias atrás de um balanceador<br/>Repassa ao proxy, mede, pseudonimiza, filtra, envia em segundo plano</small>"]
+    wk["<b>Worker de coleta</b><br/><small>.NET 10 · N instâncias<br/>Claim, cota, TPM, paginação<br/>Chama pelo gateway, com buffer durável</small>"]
     adm["<b>API de operação</b><br/><small>.NET 10 · saúde, reativação, configuração,<br/>consumo de cota dos produtos</small>"]
     mongo[("<b>MongoDB</b><br/><small>Fluxos, consentimentos, buffer durável,<br/>configuração, auditoria, sinal de vida</small>")]
     redis[("<b>Redis</b><br/><small>Fichas de TPM e cota mensal</small>")]
@@ -29,17 +29,17 @@ flowchart TB
   specs["<b>open-finance-specs</b>"]
   vault["<b>Cofre de segredos</b>"]
 
-  sc --- lib
-  api --- lib
+  sc -->|"{consentId}/{rota}, token"| lib
+  lib -->|"Repassa a chamada"| proxy["<b>Proxy do fornecedor</b><br/><small>Simulator no ambiente local</small>"]
+  proxy --> tx
   lib -->|"HTTP, JSON gzip, lotes"| imqd
   lib -->|"HTTP, JSON gzip, lotes"| ipcm
-  lib -->|"Contagem de 2XX por minuto"| adm
   imqd -.->|"Log com releitura de 30 dias"| kafka
   ipcm -.->|"Log com releitura de 30 dias"| kafka
   gc -->|"Eventos de consentimento"| wk
   wk -->|"Conferência periódica"| gc
   wk -->|"Pede token"| tk
-  wk -->|"HTTPS mTLS"| tx
+  wk -->|"Pelo gateway"| lib
   wk --> mongo
   wk --> redis
   wk -->|"Registros das páginas"| ch
@@ -47,7 +47,7 @@ flowchart TB
   adm --> redis
   user --> bo --> adm
   eng -->|"Consulta restrita"| ch
-  specs -.->|"Empacotadas na biblioteca"| lib
+  specs -.->|"Catálogo embutido"| lib
   vault -.->|"Chave HMAC"| lib
   vault -.->|"Chave HMAC (pendente da segurança)"| bo
   vault -.->|"Certificados"| wk
@@ -55,12 +55,12 @@ flowchart TB
 
 | Contêiner | Por quê |
 |---|---|
-| Biblioteca de captura | A medição acontece onde a chamada acontece, nas duas pontas, sem ficar no caminho dela. Só a biblioteca lê a chave do HMAC ([RN02](../../01-requisitos/regras-de-negocio.md#rn02), [RN05](../../01-requisitos/regras-de-negocio.md#rn05), [ADR-003](../../05-adr/ADR-003-captura-por-biblioteca.md), [ADR-006](../../05-adr/ADR-006-pseudonimo-hmac.md)) |
-| Worker de coleta | Roda um laço contínuo por transmissora e escala sozinho ([RN20](../../01-requisitos/regras-de-negocio.md#rn20) a [RN23](../../01-requisitos/regras-de-negocio.md#rn23)). Chama as transmissoras pela mesma biblioteca, com o buffer durável ([ADR-005](../../05-adr/ADR-005-buffer-de-envio.md)) |
-| API de operação | Faz a reativação com auditoria e mostra a saúde, pelo BFF do back-office. Atende também a consulta de consentimentos, a configuração, as transmissoras e os alertas ([API de operação](../../01-requisitos/api-de-operacao.md)) ([UC08](../../01-requisitos/casos-de-uso/README.md#uc08), [UC10](../../01-requisitos/casos-de-uso/README.md#uc10)). Recebe também a contagem de cota dos produtos ([ADR-007](../../05-adr/ADR-007-tpm-e-cota.md)) |
+| Gateway de medição | Mede num ponto único todas as chamadas que a instituição faz ao Open Finance, repassando ao proxy do fornecedor. Fica no caminho da chamada, com meta de 10 ms no p99 e alta disponibilidade ([RN02](../../01-requisitos/regras-de-negocio.md#rn02), [RN05](../../01-requisitos/regras-de-negocio.md#rn05), [RNF15](../../01-requisitos/requisitos.md#rnf15), [ADR-010](../../05-adr/ADR-010-gateway-de-medicao.md), [ADR-006](../../05-adr/ADR-006-pseudonimo-hmac.md)) |
+| Worker de coleta | Roda um laço contínuo por transmissora e escala sozinho ([RN20](../../01-requisitos/regras-de-negocio.md#rn20) a [RN23](../../01-requisitos/regras-de-negocio.md#rn23)). Chama as transmissoras pelo gateway, com o buffer durável ([ADR-005](../../05-adr/ADR-005-buffer-de-envio.md)) |
+| API de operação | Faz a reativação com auditoria e mostra a saúde, pelo BFF do back-office. Atende também a consulta de consentimentos, a configuração, as transmissoras e os alertas ([API de operação](../../01-requisitos/api-de-operacao.md)) ([UC08](../../01-requisitos/casos-de-uso/README.md#uc08), [UC10](../../01-requisitos/casos-de-uso/README.md#uc10)) |
 | MongoDB | Guarda o estado com atualização condicional (claim e lease) e o buffer durável da coleta ([ADR-002](../../05-adr/ADR-002-stack-e-execucao-local.md)) |
 | Redis | Guarda os contadores por minuto e por mês, compartilhados entre as instâncias ([ADR-007](../../05-adr/ADR-007-tpm-e-cota.md)) |
 | ClickHouse | Guarda a base de transações, só para análise da engenharia. Gerenciado no modelo BYOC, dentro da conta de nuvem da instituição ([ADR-004](../../05-adr/ADR-004-base-de-transacoes-para-engenharia.md), [ADR-002](../../05-adr/ADR-002-stack-e-execucao-local.md)) |
-| Kafka da plataforma (fora do Coletor) | Fica atrás do ingestor de cada Validador. O Coletor não publica nele: a biblioteca só fala HTTP com os ingestores ([ADR-001](../../05-adr/ADR-001-um-ingestor-por-modulo.md)) |
+| Kafka da plataforma (fora do Coletor) | Fica atrás do ingestor de cada Validador. O Coletor não publica nele: ele só fala HTTP com os ingestores ([ADR-001](../../05-adr/ADR-001-um-ingestor-por-modulo.md)) |
 
-Na primeira versão, o worker e a API de operação podem ser um único processo, com módulos separados e escalados juntos. A biblioteca é um pacote à parte, porque roda dentro de outros sistemas, e não depende de MongoDB, Redis nem ClickHouse.
+Na primeira versão, o gateway, o worker e a API de operação podem ser um único processo, com papéis ligados por configuração. O gateway pode subir sozinho, em mais instâncias, porque fica no caminho das chamadas dos produtos.

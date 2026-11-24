@@ -1,7 +1,7 @@
 # Coletor Open Finance
 
 O Coletor faz três coisas:
-- captura todo o tráfego Open Finance da instituição, como receptora e como transmissora, com uma biblioteca nos sistemas que chamam e nas APIs que respondem;
+- mede todo o tráfego Open Finance que a instituição faz como receptora, como gateway de medição na frente do proxy do fornecedor ([ADR-010](docs/05-adr/ADR-010-gateway-de-medicao.md));
 - coleta ativamente os dados dos consentimentos vigentes, dentro dos limites oficiais;
 - envia tudo, num contrato de envio versionado, ao ingestor do **Validador MQD** (qualidade das respostas) e ao do **Validador PCM** (métricas de cada chamada).
 
@@ -51,7 +51,7 @@ dotnet test OpenFinance.Coletor.slnx
 | [openapi](openapi/coletor-operacao.yaml) | Contrato OpenAPI 3.1 da API de operação, chamada pelo BFF do back-office |
 
 ## Plataforma
-O Coletor é quem captura e envia. O Validador MQD e o Validador PCM têm cada um o seu ingestor e recebem os eventos direto da biblioteca. O Simulator faz o papel das transmissoras nos ambientes de teste. Tudo aparece no back-office da plataforma, dentro do portal interno da instituição, com um menu por módulo. As telas falam com um BFF único, que chama a [API de operação](docs/01-requisitos/api-de-operacao.md) do Coletor.
+O Coletor é quem captura e envia. O Validador MQD e o Validador PCM têm cada um o seu ingestor e recebem os eventos direto do Coletor. O Simulator faz o papel do proxy do fornecedor e das transmissoras nos ambientes de teste. Tudo aparece no back-office da plataforma, dentro do portal interno da instituição, com um menu por módulo. As telas falam com um BFF único, que chama a [API de operação](docs/01-requisitos/api-de-operacao.md) do Coletor.
 
 ## Spec Kit
 As specs seguem a [sequência de specs](docs/07-gerenciamento/sequencia-de-specs.md), no fluxo `/speckit-specify` → `/speckit-clarify` → `/speckit-plan` → `/speckit-tasks` → `/speckit-analyze` → `/speckit-implement`.

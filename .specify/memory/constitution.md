@@ -18,9 +18,13 @@
 - O Coletor MUST NOT validar a qualidade nem calcular métricas regulatórias. Ele mede e envia aos
   ingestores dos Validadores.
 
-### IV. Nunca no caminho crítico
-- A captura MUST NOT bloquear, atrasar além da meta nem derrubar a chamada observada. No caminho da
-  chamada, a biblioteca só copia e enfileira.
+### IV. No caminho da chamada, com meta e sem perder chamada pela medição
+- O Coletor é o gateway de medição na frente do proxy do fornecedor
+  ([ADR-010](../../docs/05-adr/ADR-010-gateway-de-medicao.md)). No caminho da chamada, ele MUST só
+  repassar, copiar e enfileirar; identificação, pseudônimo, filtro e envio rodam em segundo plano.
+- O gateway MUST acrescentar no máximo 10 ms no p99 da chamada, rodar em várias instâncias e ser
+  atualizado sem parada.
+- Uma falha da medição MUST NOT mudar nem derrubar a chamada repassada: só a medição se perde.
 - Toda perda MUST ser contada e alertada.
 
 ### V. Contrato de envio como única interface
@@ -28,10 +32,11 @@
 - Todo consumidor MUST aceitar e ignorar campos opcionais desconhecidos.
 
 ### VI. Privacidade por desenho
-- Documento de cliente e número de conta MUST NOT sair da biblioteca em claro; saem só como
+- Documento de cliente e número de conta MUST NOT sair do Coletor em claro; saem só como
   pseudônimo HMAC com versão da chave.
-- Só a biblioteca e o componente de pseudônimo ([ADR-009](../../docs/05-adr/ADR-009-componente-de-pseudonimo.md))
-  leem a chave do HMAC.
+- Só o componente de pseudônimo ([ADR-009](../../docs/05-adr/ADR-009-componente-de-pseudonimo.md))
+  lê a chave do HMAC.
+- Os tokens repassados pelo gateway MUST NOT ser guardados nem logados.
 - Credenciais (tokens, certificados, refresh token) MUST NOT ser enviadas nem guardadas pelo Coletor.
 - O corpo MUST ir só ao Validador MQD, pelo filtro configurado.
 
@@ -77,4 +82,11 @@
 - O staff de engenharia aprova o técnico e as ADRs; conformidade e jurídico aprovam o regulatório e
   o tratamento de dado pessoal.
 
-**Version**: 1.0.0 | **Ratified**: 2026-11-24 | **Last Amended**: 2026-11-24
+**Version**: 2.0.0 | **Ratified**: 2026-11-24 | **Last Amended**: 2026-11-24
+
+**Emendas**
+- 2.0.0 (2026-11-24): o princípio IV foi redefinido. O Coletor deixa de ser uma biblioteca fora do
+  caminho da chamada e passa a ser o gateway de medição na frente do proxy do fornecedor, com meta
+  de 10 ms no p99 ([ADR-010](../../docs/05-adr/ADR-010-gateway-de-medicao.md)). O princípio VI
+  passou a dizer que só o componente de pseudônimo lê a chave e que os tokens repassados não são
+  guardados.

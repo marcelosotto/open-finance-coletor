@@ -16,16 +16,17 @@ Funcionalidade: Capturar o tráfego Open Finance nas duas pontas
     Exemplos:
       | origem          | destino         | endpoint                           | role   | cliente       | servidor      |
       | a Instituição A | o Banco Estável | /accounts/v2/accounts              | CLIENT | Instituição A | Banco Estável |
-      | o Banco Alfa    | a Instituição A | /credit-cards-accounts/v2/accounts | SERVER | Banco Alfa    | Instituição A |
+      | a Instituição A | o Banco Alfa    | /credit-cards-accounts/v2/accounts | CLIENT | Instituição A | Banco Alfa    |
 
   # RN02
-  Cenário: A biblioteca envia direto aos ingestores
-    Dado que a biblioteca está instalada no app da Instituição A
+  Cenário: O gateway mede e envia direto aos ingestores
+    Dado que o app da Instituição A chama o Open Finance pelo gateway de medição
     Quando a Instituição A faz 10 chamadas GET com resposta 200 ao Banco Estável
     Então o ingestor do Validador PCM deve receber 10 eventos "chamada.capturada"
     E o ingestor do Validador MQD deve receber 10 eventos "resposta.capturada"
 
-  # RN02
+  # RN02. As chamadas recebidas não passam pelo gateway: pendente (Q19).
+  @pendente-q19
   Cenário: O lado SERVER mede pelo middleware
     Dado que a biblioteca está instalada como middleware na API de contas da Instituição A
     Quando o Banco Alfa chama "/accounts/v2/accounts"
@@ -40,31 +41,26 @@ Funcionalidade: Capturar o tráfego Open Finance nas duas pontas
     Então ele deve trazer método, URL, status, instantes de envio e de fim em UTC com milissegundos, tamanho, query string e "consentId"
     E deve trazer o "x-fapi-interaction-id" enviado e o recebido
 
-  # RN03a
-  Esquema do Cenário: A contraparte vem do contexto ou do mapa de hosts
-    Dado que a Instituição A chama o Banco Estável <contexto>
-    Quando a chamada termina
-    Então o evento "chamada.capturada" deve trazer o "serverOrgId" do Banco Estável
+  # RN02 — o gateway repassa sem mudar a chamada
+  Cenário: O gateway devolve a resposta do proxy como veio
+    Dado que o app da Instituição A chama o gateway em "/{consentId}/open-banking/accounts/v2/accounts" com um token
+    Quando o proxy do fornecedor responde 200 com um corpo
+    Então o app deve receber o mesmo status, os mesmos cabeçalhos e o mesmo corpo
+    E o proxy deve ter recebido o mesmo token, a mesma rota e o mesmo consentimento
 
-    Exemplos:
-      | contexto                                                     |
-      | com o "serverOrgId" do Banco Estável no contexto da captura  |
-      | sem contexto, e o host do Banco Estável no mapa da configuração |
+  # RN03a
+  Cenário: O banco e o cliente vêm do consentimento
+    Dado que o consentimento "c-1" é de Mariana no Banco Estável
+    Quando o app chama o gateway com o consentimento "c-1"
+    Então o evento "chamada.capturada" deve trazer o "serverOrgId" do Banco Estável e o "documentHash" de Mariana
 
   # RN03a, RN66
-  Cenário: Sem a contraparte, o registro vai para o descarte contado
-    Dado que a Instituição A chama um host que não está no mapa da configuração, sem contexto da captura
-    Quando a chamada termina
-    Então nenhum evento deve sair
+  Cenário: Consentimento desconhecido vai para o descarte contado
+    Dado que o consentimento "c-desconhecido" não está no registro de consentimentos
+    Quando o app chama o gateway com esse consentimento
+    Então a chamada deve ser repassada e respondida normalmente
+    Mas nenhum evento deve sair
     E a métrica de descarte com o motivo "contexto_incompleto" deve somar 1
-    E deve sair um alerta
-
-  # RN03a
-  Cenário: No lado SERVER, quem chamou vem do token validado pela API
-    Dado que o Banco Alfa chama a API de contas da Instituição A com um token válido
-    E a API põe no contexto da captura o "organisationId" do Banco Alfa
-    Quando a resposta termina
-    Então o evento "chamada.capturada" deve trazer o "clientOrgId" do Banco Alfa e o "serverOrgId" da Instituição A
 
   # RN04 (a identificação em si está em catalogo.feature)
   Cenário: URL fora do catálogo também é entregue
@@ -76,7 +72,21 @@ Funcionalidade: Capturar o tráfego Open Finance nas duas pontas
   Cenário: A captura não bloqueia a chamada
     Dado que os dois ingestores estão fora do ar
     Quando a Instituição A chama o Banco Estável
-    Então a chamada deve terminar no mesmo tempo que terminaria sem a biblioteca
+    Então a chamada deve terminar em no máximo 10 ms a mais que direto no proxy, no p99
+
+  # RN05, PR04
+  Cenário: Uma falha da medição não muda a chamada
+    Dado que a medição falha ao montar o evento de uma chamada
+    Quando o app chama o gateway
+    Então o app deve receber a resposta do proxy normalmente
+    E a falha deve virar log e métrica
+
+  # RN73
+  Cenário: O token passa pelo gateway sem ser guardado
+    Dado que o app chama o gateway com "Authorization: Bearer token-de-teste"
+    Quando a chamada termina
+    Então o proxy deve ter recebido o token
+    Mas o token não deve aparecer em evento, log, trace nem buffer
 
   # RN05
   Cenário: Um ingestor fora do ar não segura o outro
@@ -86,7 +96,7 @@ Funcionalidade: Capturar o tráfego Open Finance nas duas pontas
 
   # RN05
   Cenário: Buffer cheio descarta e conta
-    Dado que a fila da biblioteca para o Validador PCM está cheia
+    Dado que a fila do Coletor para o Validador PCM está cheia
     Quando chega um novo registro de captura
     Então o registro mais novo deve ser descartado
     E a métrica de descarte com o motivo "fila_cheia" deve somar 1
@@ -104,7 +114,6 @@ Funcionalidade: Capturar o tráfego Open Finance nas duas pontas
     Exemplos:
       | role   |
       | CLIENT |
-      | SERVER |
 
   # RN06
   Cenário: Timeout não tem primeiro byte

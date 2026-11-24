@@ -1,6 +1,6 @@
 # ADR-003: Captura por biblioteca nos dois lados da chamada
 
-**Status:** Proposto. A decisão é do usuário, de 22/11/2026, e a ADR aguarda a aprovação do staff de engenharia.
+**Status:** Substituído em parte pelo [ADR-010](ADR-010-gateway-de-medicao.md), em 24/11/2026: a captura do lado `CLIENT` passa a ser feita pelo Coletor como gateway de medição, e não por uma biblioteca nos sistemas. O lado `SERVER` ficou pendente ([Q19](../07-gerenciamento/perguntas.md#q19)).
 **Data:** 2026-11-22
 
 ## Contexto

@@ -7,7 +7,7 @@ Relacionados: [regras de saúde](../01-requisitos/regras-de-negocio.md#saúde-e-
 ## Painel de saúde
 - **Semáforo** com o motivo em destaque, que nomeia o pior caso, por exemplo "Banco Lento com 2h de atraso (e mais 1 banco)" ([RN82](../01-requisitos/regras-de-negocio.md#rn82)).
 - **Tabela por transmissora:** vencidos, atraso, coletas na última hora, 429, 423 e 529, taxa de erro, quarentena e bloqueados ([RN81](../01-requisitos/regras-de-negocio.md#rn81)). A linha tem a cor do semáforo.
-- **Captura:** registros por segundo por papel e por sistema, URLs fora do catálogo, versão da biblioteca em cada sistema e descartes da biblioteca por motivo.
+- **Captura:** chamadas por segundo pelo gateway, atraso acrescentado (p99), respostas do proxy por status, URLs fora do catálogo, consentimentos desconhecidos e descartes por motivo.
 - **Envio:** ritmo de aceite e recusas por ingestor. No buffer durável da coleta: tamanho, idade do evento mais antigo e descartes por motivo.
 - **Base de transações:** registros gravados por hora e falhas de gravação.
 - **Instâncias:** ativas e paradas, com a hora do último ciclo ([RN80](../01-requisitos/regras-de-negocio.md#rn80)).

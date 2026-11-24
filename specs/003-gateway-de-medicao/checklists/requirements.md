@@ -1,4 +1,4 @@
-# Specification Quality Checklist: Biblioteca de captura
+# Specification Quality Checklist: Gateway de medição
 
 **Purpose**: Validate specification completeness and quality before proceeding to planning
 **Created**: 2026-11-24
@@ -31,5 +31,5 @@
 
 ## Notes
 
-- "Cliente HTTP", "middleware" e "HMAC-SHA256" aparecem porque são o objeto da spec e já estão nas regras e nas ADRs de `docs/`. Linguagem, pacotes e estrutura ficam no plano.
-- Alguns casos de borda são regras novas que ainda não estão em `docs/`: corpo não lido pelo produto, corpo comprimido, corpo que não é JSON, documento inválido e chave indisponível na subida. O `/speckit-clarify` deve confirmar cada um e levar as respostas para `docs/` antes do plano (princípio I).
+- "Gateway", "proxy" e "HMAC-SHA256" aparecem porque são o objeto da spec e já estão nas regras e nas ADRs de `docs/`. Linguagem, pacotes e estrutura ficam no plano.
+- A spec foi reescrita no clarify: a captura deixou de ser uma biblioteca nos sistemas e passou a ser o gateway de medição ([ADR-010](../../../docs/05-adr/ADR-010-gateway-de-medicao.md)). Os casos de borda da versão anterior (corpo não lido, comprimido, não JSON, documento inválido, chave indisponível) ficaram resolvidos pelo novo desenho ou viraram pendências em `docs/` (Q17, Q18, Q19).
