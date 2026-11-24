@@ -58,6 +58,12 @@ dotnet run --project tools/OpenFinance.Coletor.Ferramentas -- cobertura conferir
 - O projeto de aceitação roda os cenários de `docs/01-requisitos/gherkin/catalogo.feature` e todos passam.
 - `cobertura conferir` mostra 100% no domínio e pelo menos 80% no total (SC-007).
 
+**Cobertura no Windows com Controle de Aplicativo:** se o Smart App Control bloquear as DLLs instrumentadas pelo coverlet (erro 0x800711C7, "Uma política de Controle de Aplicativo bloqueou este arquivo"), rode o mesmo pipeline do CI num contêiner Linux. Os testes de integração usam o Docker do host pelo socket.
+
+```powershell
+bash tools/cobertura-no-docker.sh
+```
+
 **Prova da tabela:** mude o `slaMs` de uma linha em `config/tabela-de-endpoints.json` e rode `dotnet test --filter TabelaOficial`. Ele deve falhar nomeando o endpoint e o campo `slaMs`. Desfaça a troca.
 
 **Prova da infraestrutura:** aponte os testes para um Docker que não existe e rode os testes de integração. Eles devem **falhar** com "infraestrutura indisponível", sem nenhum pulado.

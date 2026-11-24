@@ -208,6 +208,8 @@ O comportamento das tarefas foi entregue como descrito. Onde o arquivo ou o deta
 - **Papéis (T053, T056):** `Coletor:Papeis` vazio liga os dois papéis. O vinculador de configuração soma listas, então o padrão não pode vir preenchido.
 - **Portas locais (T058):** os padrões no host são próprios do Coletor (MongoDB 27117, Redis 6479, ClickHouse 18123 e 19000, Kafka 19192, Host 8180), trocáveis por `COLETOR_PORTA_*`, para não colidir com outros projetos na mesma máquina.
 - **Prova sem Docker (T052):** a fixture aceita `COLETOR_DOCKER_ENDPOINT`. Apontada para um endereço que não existe, os 4 testes de integração falham com "infraestrutura indisponível" e nenhum é pulado.
+- **Cobertura nesta máquina:** o Smart App Control do Windows bloqueia as DLLs instrumentadas pelo coverlet. `tools/cobertura-no-docker.sh` roda o pipeline do CI num contêiner Linux: 157 testes verdes, 100% de linhas e ramos no domínio e 89% no total.
+- **Telemetria (T052):** o teste espera a telemetria por até 5 s, porque o ASP.NET Core encerra a atividade e a métrica do pedido depois de a resposta chegar ao cliente.
 - **Pendente:** T063 (proteção do branch `main`) é do dono do repositório.
 
 ## Dependencies & Execution Order

@@ -74,13 +74,43 @@ public sealed class SaudeTests(ContainersFixture containers)
         using var cliente = fabrica.CreateClient();
 
         await cliente.GetAsync(new Uri("/saude/pronto", UriKind.Relative), TestContext.Current.CancellationToken);
-        fabrica.Services.GetRequiredService<TracerProvider>().ForceFlush();
-        fabrica.Services.GetRequiredService<MeterProvider>().ForceFlush();
-        fabrica.Services.GetRequiredService<LoggerProvider>().ForceFlush();
 
-        Assert.Contains(traces, a => a.DisplayName.Contains("/saude/pronto", StringComparison.Ordinal));
-        Assert.Contains(metricas, m => m.Name == "http.server.request.duration");
-        Assert.Contains(logs, l => l.FormattedMessage?.StartsWith("Prontidão consultada", StringComparison.Ordinal) == true);
+        // O ASP.NET Core encerra a atividade e a métrica do pedido depois de a resposta chegar ao
+        // cliente; por isso a telemetria é esperada por até 5 s, e não lida uma vez só.
+        var trace = false;
+        var metrica = false;
+        var log = false;
+        var limite = DateTime.UtcNow.AddSeconds(5);
+        while (!(trace && metrica && log) && DateTime.UtcNow < limite)
+        {
+            fabrica.Services.GetRequiredService<TracerProvider>().ForceFlush();
+            fabrica.Services.GetRequiredService<MeterProvider>().ForceFlush();
+            fabrica.Services.GetRequiredService<LoggerProvider>().ForceFlush();
+            trace = Copia(traces).Any(a => a.DisplayName.Contains("/saude/pronto", StringComparison.Ordinal));
+            metrica = Copia(metricas).Any(m => m.Name == "http.server.request.duration");
+            log = Copia(logs).Any(l => l.FormattedMessage?.StartsWith("Prontidão consultada", StringComparison.Ordinal) == true);
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        }
+
+        Assert.True(trace, "nenhum trace de /saude/pronto");
+        Assert.True(metrica, "nenhuma métrica http.server.request.duration");
+        Assert.True(log, "nenhum log de prontidão");
+    }
+
+    /// <summary>
+    /// Cópia da lista do exportador. Outra thread pode estar acrescentando nela; se a cópia
+    /// pegar a lista no meio de uma mudança, devolve vazio e a próxima volta do laço tenta de novo.
+    /// </summary>
+    private static T[] Copia<T>(List<T> lista)
+    {
+        try
+        {
+            return [.. lista.Where(item => item is not null)];
+        }
+        catch (Exception erro) when (erro is ArgumentException or InvalidOperationException)
+        {
+            return [];
+        }
     }
 
     private WebApplicationFactory<Program> Fabrica(string conexaoDoRedis, Action<IServiceCollection>? ajustar = null) =>
