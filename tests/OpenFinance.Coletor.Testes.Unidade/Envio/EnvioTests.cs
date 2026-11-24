@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.IO.Compression;
 using System.Net;
 using System.Text;
@@ -246,30 +245,56 @@ public class BufferEmMemoriaTests
         Assert.Equal(1, await buffer.TamanhoAsync(Destino.ValidadorPcm, ct));
     }
 
-    [Fact]
+    /// <summary>
+    /// G1 e SC-006: enfileirar nunca espera o envio. O enviador está rodando contra um ingestor que nunca
+    /// responde; se alguma chamada esperasse por ele, o teste travaria e cairia no timeout. O p99 de 1 ms
+    /// é medido pelo comando de carga (T065), porque um limite de tempo curto num runner compartilhado do
+    /// CI dá falso alarme.
+    /// </summary>
+    [Fact(Timeout = 60_000)]
     public async Task Enfileirar_com_a_fila_cheia_nao_espera_nem_lanca()
     {
-        var opcoes = new OpcoesDoEnvio { LimiteDaFila = 10 };
+        var opcoes = new OpcoesDoEnvio
+        {
+            LimiteDaFila = 10,
+            Destinos = new OpcoesDosDestinos { ValidadorMqd = new OpcoesDoDestino { Url = "http://mqd.exemplo" } },
+        };
         var buffer = new BufferEmMemoria(opcoes);
         using var metricas = new MetricasDoEnvio();
+        var travado = new ClienteTravado();
+        using var enviador = new EnviadorDeEventos(
+            buffer, travado, opcoes, TimeProvider.System, new SorteioDoEnvio(() => 0.5), metricas, new ControleDeVazao(opcoes), new RegistroDeLog());
         var envio = new EnvioDeEventos(buffer, opcoes, TimeProvider.System, metricas, NullLogger<EnvioDeEventos>.Instance);
         var evento = Exemplos.Resposta();
-        for (var i = 0; i < 10_000; i++)
+        await enviador.StartAsync(TestContext.Current.CancellationToken);
+        for (var i = 0; i < 10; i++)
         {
-            envio.TentarEnfileirar(evento);
+            Assert.True(envio.TentarEnfileirar(evento));
         }
 
-        var relogio = Stopwatch.StartNew();
+        await travado.Chamado.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
         var aceitos = 0;
         for (var i = 0; i < 100_000; i++)
         {
             aceitos += envio.TentarEnfileirar(evento) ? 1 : 0;
         }
 
-        relogio.Stop();
         Assert.Equal(0, aceitos);
-        Assert.True(relogio.Elapsed < TimeSpan.FromSeconds(2), $"100.000 chamadas levaram {relogio.Elapsed}.");
         Assert.Equal(10, await buffer.TamanhoAsync(Destino.ValidadorMqd, TestContext.Current.CancellationToken));
+        await enviador.StopAsync(CancellationToken.None);
+    }
+
+    /// <summary>Um ingestor que recebe o lote e nunca responde.</summary>
+    private sealed class ClienteTravado : IClienteDeIngestor
+    {
+        public TaskCompletionSource Chamado { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task<RespostaHttp> EnviarAsync(Destino destino, string eventType, IReadOnlyList<EventoNoBuffer> lote, CancellationToken cancellationToken)
+        {
+            Chamado.TrySetResult();
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return new RespostaHttp(202);
+        }
     }
 
     [Fact]
