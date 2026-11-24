@@ -19,12 +19,12 @@ A spec cria a base do Coletor e o catálogo de endpoints.
 **Primary Dependencies**:
 - Execução: `OpenTelemetry.Extensions.Hosting` e o exportador OTLP; `MongoDB.Driver` e `StackExchange.Redis`, só para a saúde nesta spec.
 - Ferramenta de build: `Microsoft.OpenApi` e `Microsoft.OpenApi.YamlReader`.
-- Testes: `xunit.v3`, `Reqnroll.xunit.v3`, `Testcontainers.MongoDb`, `Testcontainers.Redis`, `Microsoft.Extensions.TimeProvider.Testing`, `coverlet.collector` e `NetArchTest.Rules`.
+- Testes: `xunit.v3`, `Reqnroll.xunit.v3`, `Testcontainers.MongoDb`, `Testcontainers.Redis`, `Microsoft.Extensions.TimeProvider.Testing`, `coverlet.collector`, `JsonSchema.Net` (validação dos arquivos contra os esquemas de [contracts/](contracts/)), `OpenTelemetry.Exporter.InMemory` (teste da telemetria) e `NetArchTest.Rules` 1.3.2.
 - Versões iguais às do Simulator, com gestão central ([R17](research.md#r17-versões)).
 
 **Storage**: nenhum dado gravado nesta spec. O catálogo e a tabela são arquivos versionados e embutidos ([data-model.md](data-model.md)). O MongoDB e o Redis só respondem à saúde. O ClickHouse e o Redpanda só sobem no ambiente local.
 
-**Testing**: xUnit v3 para unidade, Testcontainers para integração, Reqnroll para aceitação (vazio até a spec 002), NetArchTest para as fronteiras, e o comando `cobertura conferir` para os limites.
+**Testing**: xUnit v3 para unidade, Testcontainers para integração, Reqnroll para aceitação (`catalogo.feature`), NetArchTest para as fronteiras, e o comando `cobertura conferir` para os limites.
 
 **Target Platform**: contêiner Linux para o `Host`. Assembly `net10.0` para `Catalogo`, que vai dentro da biblioteca de captura nos sistemas da instituição.
 
@@ -54,9 +54,9 @@ Nenhum "NEEDS CLARIFICATION" ficou aberto: [research.md](research.md) resolve to
 | IV. Nunca no caminho crítico | `Identificar` é pura, sem exceção e sem rede. Catálogo falho dá "desconhecido" e não para a captura | ✅ |
 | V. Contrato de envio como única interface | `EndpointIdentificado` usa os nomes do contrato (`endpoint`, `apiVersion`, `family`, `frequencyClass`, `unknownEndpoint`). O projeto `Contrato` nasce vazio | ✅ |
 | VI. Privacidade por desenho | Nenhum dado de cliente nesta spec. A URL real nunca vira endpoint (G3) | ✅ |
-| VII. Testes primeiro | Os testes de identificação, tabela, hash e arquitetura vêm antes do código nas tarefas. Cobertura de 100% e 80% no CI. A spec não tem `.feature` próprio, e o mecanismo de Gherkin fica pronto | ✅ |
+| VII. Testes primeiro | Os cenários de [catalogo.feature](../../docs/01-requisitos/gherkin/catalogo.feature) rodam no CI pelo Reqnroll desde esta spec. Os testes de identificação, tabela, hash e arquitetura vêm antes do código nas tarefas. Cobertura de 100% e 80% no CI | ✅ |
 | VIII. Tudo roda local | `docker compose up -d --wait` sobe tudo. Testcontainers na integração, que falha sem infraestrutura | ✅ |
-| IX. Simplicidade | Mesma stack e mesmas versões do Simulator. Uma dependência nova, só nos testes: `NetArchTest.Rules` (ver abaixo). O ClickHouse e o Redpanda não ganham cliente nem Testcontainers nesta spec | ✅ com justificativa |
+| IX. Simplicidade | Mesma stack e mesmas versões do Simulator. Duas dependências novas, só nos testes: `NetArchTest.Rules` e `OpenTelemetry.Exporter.InMemory` (ver abaixo). O ClickHouse e o Redpanda não ganham cliente nem Testcontainers nesta spec | ✅ com justificativa |
 | X. Anonimato | Nenhum nome de instituição. Os exemplos usam `srv.exemplo`. Varredura dos termos proibidos antes do commit | ✅ |
 | Restrições de tecnologia | .NET 10, MongoDB, Redis, ClickHouse em contêiner, Redpanda no local. Sem envio nem Kafka no código, como manda o [ADR-001](../../docs/05-adr/ADR-001-um-ingestor-por-modulo.md) | ✅ |
 
@@ -121,7 +121,7 @@ tests/
 ├── OpenFinance.Coletor.Testes.Unidade/       # identificação, tabela, travamento, diferenças, ferramenta
 ├── OpenFinance.Coletor.Testes.Integracao/    # saúde com MongoDB e Redis (Testcontainers)
 ├── OpenFinance.Coletor.Testes.Arquitetura/   # fronteiras do C4 (NetArchTest)
-└── OpenFinance.Coletor.Testes.Aceitacao/     # Reqnroll; liga os .feature de docs/ a partir da spec 002
+└── OpenFinance.Coletor.Testes.Aceitacao/     # Reqnroll; liga catalogo.feature de docs/ por Link
 ```
 
 **Structure Decision**: os nove projetos e as regras de dependência do [C4 — Código](../../docs/02-arquitetura/c4/C4-codigo.md), com o prefixo `OpenFinance.Coletor.`. O worker e a API de operação rodam num único `Host`, como o [C2](../../docs/02-arquitetura/c4/C2-conteineres.md) permite na primeira versão, com a configuração `Coletor:Papeis` ligando um ou os dois ([R9](research.md#r9-estrutura-da-solução)). Nesta spec, só `Catalogo`, `Operacao` (saúde) e `Host` têm código. Os outros nascem com o `.csproj` e as referências permitidas, para os testes de arquitetura valerem desde o primeiro dia.
@@ -138,4 +138,5 @@ tests/
 
 | Violation | Why Needed | Simpler Alternative Rejected Because |
 |-----------|------------|-------------------------------------|
+| Dependência nova `OpenTelemetry.Exporter.InMemory` (princípio IX) | FR-020: o teste precisa ver que logs, métricas e traces saem | É do mesmo projeto do OpenTelemetry já usado, e fica só nos testes. Subir um coletor OTLP no teste seria mais lento e frágil |
 | Dependência nova `NetArchTest.Rules` (princípio IX) | US5, cenário 4: o CI precisa apontar o projeto que usa outro por dentro, e um pacote proibido (MongoDB, Redis, ASP.NET Core) dentro da biblioteca | Referências entre projetos já quebram no build, mas um pacote proibido não. Um analisador Roslyn próprio seria mais código para manter. A dependência fica só nos testes e não vai em nenhum pacote |

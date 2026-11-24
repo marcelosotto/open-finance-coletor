@@ -38,7 +38,7 @@ paths:
     get:
       tags: [Saude]
       operationId: pronto
-      summary: O processo alcança MongoDB e Redis (T-10)
+      summary: O processo alcança MongoDB e Redis e o catálogo carregou (T-10)
       security: []
       responses:
         '200': { description: Pronto }

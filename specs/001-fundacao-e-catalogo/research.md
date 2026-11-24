@@ -13,7 +13,7 @@ Cada item traz a decisão, o motivo e as alternativas. O contexto técnico do pl
 ## R2. Formato do arquivo de travamento
 
 - **Decisão:** `specs.lock.json` na raiz, no **mesmo formato do Simulator**: `repositorio`, `commit`, `catalogo` (o `catalog.json` do repositório de specs) e `contratos[]` com `id`, `caminhoLocal` e `sha256`. O arquivo começa como cópia do arquivo do Simulator no commit `7bdb9c1a6c4c265d7aabcdbc662f94c61718135e`, com 15 contratos: `consents`, `resources`, `customers`, `accounts`, `credit-cards-accounts`, `loans`, `financings`, `unarranged-accounts-overdraft`, `invoice-financings`, `bank-fixed-incomes`, `credit-fixed-incomes`, `variable-incomes`, `treasure-titles`, `funds` e `exchanges`.
-- **Motivo:** com o mesmo formato e o mesmo commit, a comparação com o Simulator (SC-005) vira uma comparação de arquivos. Os contratos de pagamentos não entram no travamento ([PR01](../../docs/00-visao-geral/premissas.md#pr01)).
+- **Motivo:** com o mesmo formato e o mesmo commit, a comparação com o Simulator (SC-005) vira uma comparação de arquivos: os testes guardam uma cópia de referência do travamento e da tabela do Simulator e conferem que são iguais. Os contratos de pagamentos não entram no travamento ([PR01](../../docs/00-visao-geral/premissas.md#pr01)).
 - **Alternativas:** um formato próprio (sem ganho, e a comparação ficaria mais difícil); fixar só o commit, sem os hashes (não detecta adulteração, FR-002).
 - **Esquema:** [contracts/specs-lock.schema.json](contracts/specs-lock.schema.json).
 
@@ -113,12 +113,12 @@ Cada item traz a decisão, o motivo e as alternativas. O contexto técnico do pl
 
 ## R16. Gherkin no CI
 
-- **Decisão:** um projeto `OpenFinance.Coletor.Testes.Aceitacao` com `Reqnroll.xunit.v3`, que liga os `.feature` de `docs/01-requisitos/gherkin/` como arquivos ligados (link). Nesta spec, nenhum `.feature` é ligado ainda. O projeto roda vazio e passa, e a spec 002 liga o primeiro.
-- **Motivo:** os `.feature` ficam em `docs/` (princípio I) e não são copiados. A spec não tem cenário próprio.
+- **Decisão:** um projeto `OpenFinance.Coletor.Testes.Aceitacao` com `Reqnroll.xunit.v3`, que liga os `.feature` de `docs/01-requisitos/gherkin/` como arquivos ligados (link). Nesta spec, liga `catalogo.feature`, com os cenários do catálogo que saíram de `captura-de-trafego.feature`. As specs seguintes ligam os seus.
+- **Motivo:** os `.feature` ficam em `docs/` (princípio I) e não são copiados. O princípio VII exige que os cenários aprovados existam e rodem antes da implementação.
 - **Alternativas:** copiar os `.feature` para o projeto de testes (duas cópias divergiriam).
 
 ## R17. Versões
 
 - **Decisão:** as mesmas versões do Simulator em `Directory.Packages.props` (gestão central). SDK `10.0.100` com `rollForward: latestFeature` em `global.json`. `TreatWarningsAsErrors`, `AnalysisLevel latest-recommended` e `EnforceCodeStyleInBuild`, como no Simulator.
-- **Novo em relação ao Simulator:** `NetArchTest.Rules`, só nos testes.
+- **Novos em relação ao Simulator:** `NetArchTest.Rules` 1.3.2 e `OpenTelemetry.Exporter.InMemory` (mesma versão do OpenTelemetry), só nos testes. `JsonSchema.Net` 9.6.0 já está no Simulator.
 - **Motivo:** mesmas versões nos dois projetos, menos surpresa.

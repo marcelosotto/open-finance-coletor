@@ -8,7 +8,7 @@
 
 **Input**: User description: "Fundação e catálogo: solução .NET 10, docker compose local com MongoDB, Redis, ClickHouse e Redpanda, CI com cobertura, catálogo de endpoints das specs oficiais fixadas por commit e teste da tabela oficial. Usar docs/. Nome curto: fundacao-e-catalogo"
 
-**Origem em `docs/`**: [UC11](../../docs/01-requisitos/casos-de-uso/README.md#uc11), [RN04](../../docs/01-requisitos/regras-de-negocio.md#rn04), [RN90](../../docs/01-requisitos/regras-de-negocio.md#rn90), [RN91](../../docs/01-requisitos/regras-de-negocio.md#rn91), [RNF09](../../docs/01-requisitos/requisitos.md#rnf09), [RNF10](../../docs/01-requisitos/requisitos.md#rnf10), [RNF11](../../docs/01-requisitos/requisitos.md#rnf11), [RNF13](../../docs/01-requisitos/requisitos.md#rnf13), [PR01](../../docs/00-visao-geral/premissas.md#pr01), [ADR-002](../../docs/05-adr/ADR-002-stack-e-execucao-local.md), [ADR-003](../../docs/05-adr/ADR-003-captura-por-biblioteca.md), [ADR-008](../../docs/05-adr/ADR-008-catalogo-das-specs.md), [F02](../../docs/00-visao-geral/referencias.md#f02), [F12](../../docs/00-visao-geral/referencias.md#f12), [estratégia de testes](../../docs/06-testes/estrategia-de-testes.md), [confronto com a POC](../../docs/01-requisitos/confronto-com-a-poc.md). Cenários Gherkin: nenhum próprio; esta spec prepara a execução dos `.feature` das specs seguintes.
+**Origem em `docs/`**: [UC11](../../docs/01-requisitos/casos-de-uso/README.md#uc11), [RN04](../../docs/01-requisitos/regras-de-negocio.md#rn04), [RN90](../../docs/01-requisitos/regras-de-negocio.md#rn90), [RN91](../../docs/01-requisitos/regras-de-negocio.md#rn91), [RNF09](../../docs/01-requisitos/requisitos.md#rnf09), [RNF10](../../docs/01-requisitos/requisitos.md#rnf10), [RNF11](../../docs/01-requisitos/requisitos.md#rnf11), [RNF13](../../docs/01-requisitos/requisitos.md#rnf13), [PR01](../../docs/00-visao-geral/premissas.md#pr01), [ADR-002](../../docs/05-adr/ADR-002-stack-e-execucao-local.md), [ADR-003](../../docs/05-adr/ADR-003-captura-por-biblioteca.md), [ADR-008](../../docs/05-adr/ADR-008-catalogo-das-specs.md), [F02](../../docs/00-visao-geral/referencias.md#f02), [F12](../../docs/00-visao-geral/referencias.md#f12), [estratégia de testes](../../docs/06-testes/estrategia-de-testes.md), [confronto com a POC](../../docs/01-requisitos/confronto-com-a-poc.md). Cenários Gherkin: [catalogo.feature](../../docs/01-requisitos/gherkin/catalogo.feature) (RN04, RN90, RN91 e UC11), que roda no CI desde esta spec.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -103,7 +103,7 @@ Como engenheiro, quero a solução com os projetos do Coletor (biblioteca de cap
 - **URL com prefixo de servidor antes de `/open-banking`:** o prefixo é ignorado.
 - **Versão na URL que não existe no catálogo** (por exemplo, `v9`): tratada como endpoint desconhecido.
 - **Mesmo caminho em várias famílias de crédito** (`/contracts`): cada família resolve pela sua API.
-- **Operação nas specs fora do escopo da primeira versão** (pagamentos): fica de fora pela lista de exclusões, com motivo.
+- **Operação fora do escopo da primeira versão** (pagamentos): os contratos nem entram no arquivo de travamento. A lista de exclusões, com motivo, serve para uma operação travada que não tem linha na tabela oficial.
 
 ## Requirements *(mandatory)*
 
@@ -158,7 +158,7 @@ Como engenheiro, quero a solução com os projetos do Coletor (biblioteca de cap
 - **SC-002**: 100% dos endpoints da tabela oficial têm valores iguais aos da tabela; uma única divergência proposital quebra o CI.
 - **SC-003**: Um hash adulterado quebra o build em 100% das tentativas.
 - **SC-004**: Numa lista de URLs reais de teste cobrindo todas as operações do catálogo, 100% resolvem para o template certo e 100% das URLs fora do catálogo saem como desconhecidas.
-- **SC-005**: O catálogo do Coletor e o do Simulator, no mesmo commit, listam as mesmas operações.
+- **SC-005**: O catálogo do Coletor e o do Simulator, no mesmo commit, listam as mesmas operações. Isso é garantido por usarem o mesmo arquivo de travamento e a mesma tabela oficial, conferidos contra cópias de referência do Simulator.
 - **SC-006**: Um engenheiro novo sobe o ambiente local numa máquina limpa com um comando, em menos de 10 minutos.
 - **SC-007**: Nenhum PR entra com cobertura abaixo de 100% no domínio ou 80% no total.
 
@@ -166,8 +166,8 @@ Como engenheiro, quero a solução com os projetos do Coletor (biblioteca de cap
 
 - O repositório `open-finance-specs` é público, e o download não exige token.
 - O arquivo da tabela oficial parte do arquivo já conferido pelo Simulator (captura de 30/10/2026 da [F02](../../docs/00-visao-geral/referencias.md#f02)); a fonte fica registrada no próprio arquivo.
-- O escopo é o da primeira versão: consentimento, recursos e dados. Pagamentos ficam na lista de exclusões ([PR01](../../docs/00-visao-geral/premissas.md#pr01)).
+- O escopo é o da primeira versão: consentimento, recursos e dados. Os contratos de pagamentos ficam fora do arquivo de travamento ([PR01](../../docs/00-visao-geral/premissas.md#pr01)).
 - O cálculo do TPM "Faixa QCA", o balde de fichas e a cota ficam para a spec 005; aqui o catálogo só traz os valores.
 - O Simulator no compose do Coletor entra na spec 005, quando a coleta passa a chamar as transmissoras.
 - Nada do cadastro manual de endpoints da POC é aproveitado; o que vem da POC entra nas specs 004 a 007 ([confronto com a POC](../../docs/01-requisitos/confronto-com-a-poc.md)).
-- Esta spec não tem cenário Gherkin próprio; o mecanismo de Gherkin no CI fica pronto e roda vazio até a spec 002.
+- Os cenários do catálogo saíram de `captura-de-trafego.feature` para `catalogo.feature`, para rodarem já nesta spec. O cenário do evento com endpoint desconhecido continua em `captura-de-trafego.feature`, para a spec 003.

@@ -38,7 +38,7 @@ dotnet run --project tools/OpenFinance.Coletor.Ferramentas -- catalogo conferir
 
 **Esperado:** "Catálogo igual ao gerado". O arquivo `src/OpenFinance.Coletor.Catalogo/Recursos/catalogo.json` tem as operações dos 15 contratos e nenhuma rota escrita à mão.
 
-**Comparação com o Simulator (SC-005):** com o mesmo commit nos dois `specs.lock.json`, o teste `CatalogoIgualAoDoSimuladorTests` compara as chaves `api + metodo + caminho` do catálogo com as linhas da tabela, que é a mesma do Simulator. Para conferir à mão, compare os dois `specs.lock.json`: devem ser iguais.
+**Comparação com o Simulator (SC-005):** o teste `CatalogoIgualAoDoSimuladorTests` confere que o travamento e a tabela do Coletor são iguais às cópias de referência do Simulator, e que as chaves `api + metodo + caminho` do catálogo batem com as linhas da tabela. Para conferir à mão, compare os dois `specs.lock.json`: devem ser iguais.
 
 ## 4. Rodar os testes (US2, US3, US5)
 
@@ -55,7 +55,7 @@ dotnet run --project tools/OpenFinance.Coletor.Ferramentas -- cobertura conferir
 - `TabelaOficialTests` e `CoberturaDaTabelaTests` passam (SC-002).
 - Os testes de arquitetura passam (US5, cenário 4).
 - Os testes de integração da saúde sobem MongoDB e Redis com Testcontainers e passam.
-- O projeto de aceitação roda sem nenhum `.feature` ligado e passa.
+- O projeto de aceitação roda os cenários de `docs/01-requisitos/gherkin/catalogo.feature` e todos passam.
 - `cobertura conferir` mostra 100% no domínio e pelo menos 80% no total (SC-007).
 
 **Prova da tabela:** mude o `slaMs` de uma linha em `config/tabela-de-endpoints.json` e rode `dotnet test --filter TabelaOficial`. Ele deve falhar nomeando o endpoint e o campo `slaMs`. Desfaça a troca.
