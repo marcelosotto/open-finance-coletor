@@ -44,7 +44,7 @@ curl -s http://localhost:18191/_falso/recebidos | head -c 600
 
 **Esperado:**
 - a ferramenta imprime o total enfileirado, os aceitos por destino, o p99 do atraso (bem abaixo de 60 s) e zero descartes;
-- o ingestor do PCM lista eventos `chamada.capturada`, e o do MQD lista `resposta.capturada` e `paginacao.concluida`.
+- o ingestor do PCM lista eventos `chamada.capturada`, e o do MQD lista `resposta.capturada`. A carga não gera `paginacao.concluida`: esse evento é coberto pelos testes de aceitação.
 
 ## 4. Ingestor fora do ar e de volta (SC-002, SC-004)
 

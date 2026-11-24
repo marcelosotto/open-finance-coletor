@@ -3,3 +3,4 @@ src/OpenFinance.Coletor.Catalogo/Recursos/*.json text eol=lf
 config/*.json text eol=lf
 specs.lock.json text eol=lf
 *.sh text eol=lf
+contratos/**/*.json text eol=lf

@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- Ingestor falso dos testes e do ambiente local (research R12). Não vai em nenhum pacote distribuído. -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\OpenFinance.Coletor.Contrato\OpenFinance.Coletor.Contrato.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="JsonSchema.Net" />
+  </ItemGroup>
+</Project>

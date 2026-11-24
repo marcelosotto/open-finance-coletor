@@ -12,6 +12,7 @@
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/OpenFinance.Coletor.Ferramentas/OpenFinance.Coletor.Ferramentas.csproj" />
+    <Project Path="tools/OpenFinance.Coletor.IngestorFalso/OpenFinance.Coletor.IngestorFalso.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/OpenFinance.Coletor.Testes.Unidade/OpenFinance.Coletor.Testes.Unidade.csproj" />

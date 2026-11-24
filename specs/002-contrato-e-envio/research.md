@@ -89,7 +89,7 @@ Cada item traz a decisão, o motivo e as alternativas. O contexto técnico do pl
 | Qualquer outra (como 403, 404 ou 405) | Repetir, com o erro logado ([RN63](../../docs/01-requisitos/regras-de-negocio.md#rn63)) |
 | `rejected` com posição fora do lote ou repetida | Repetir o lote e logar como erro do ingestor |
 
-- **Formato de `rejected`:** `{"rejected": [{"index": 0, "reason": "..."}]}`, com a posição a partir de 0. Os nomes seguem a regra do contrato para campos próprios: inglês, em camelCase. O formato entra no contrato de envio neste commit e vai junto com o aviso da 0.5.0 aos Validadores. Esquema: [contracts/resposta-do-ingestor.schema.json](contracts/resposta-do-ingestor.schema.json).
+- **Formato de `rejected`:** `{"rejected": [{"index": 0, "reason": "..."}]}`, com a posição a partir de 0. Os nomes seguem a regra do contrato para campos próprios: inglês, em camelCase. O formato entra no contrato de envio neste commit e vai junto com o aviso da 0.5.0 aos Validadores. Esquema: [contratos/envio/0.5.0/resposta-do-ingestor.schema.json](../../contratos/envio/0.5.0/resposta-do-ingestor.schema.json).
 - **Timeout do envio:** 30 s por requisição (configurável). Um timeout conta como falha de rede.
 
 ## R10. Envio sem autenticação

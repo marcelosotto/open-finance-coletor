@@ -1,6 +1,6 @@
 # Ambiente local do Coletor (ADR-002, RNF11). Sobe com: docker compose up -d --wait
 # O perfil "coletor" acrescenta o Host: docker compose --profile coletor up -d --wait
-# O Simulator e os ingestores dos Validadores entram nas specs 002 e 005.
+# Os ingestores falsos dos Validadores (spec 002) sobem junto. O Simulator entra na spec 005.
 # As portas no host têm padrões próprios do Coletor e podem ser trocadas por variável de ambiente.
 name: open-finance-coletor
 
@@ -67,6 +67,34 @@ services:
       timeout: 10s
       retries: 30
 
+  ingestor-mqd:
+    # Ingestor falso do Validador MQD (spec 002): valida cada evento contra o JSON Schema do contrato.
+    build:
+      context: .
+      dockerfile: tools/OpenFinance.Coletor.IngestorFalso/Dockerfile
+    command: ["--destino", "mqd", "--porta", "8080"]
+    ports:
+      - "${COLETOR_PORTA_INGESTOR_MQD:-18190}:8080"
+    healthcheck:
+      test: ["CMD", "dotnet", "OpenFinance.Coletor.IngestorFalso.dll", "--verificar", "http://localhost:8080/saude"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  ingestor-pcm:
+    # Ingestor falso do Validador PCM (spec 002).
+    build:
+      context: .
+      dockerfile: tools/OpenFinance.Coletor.IngestorFalso/Dockerfile
+    command: ["--destino", "pcm", "--porta", "8080"]
+    ports:
+      - "${COLETOR_PORTA_INGESTOR_PCM:-18191}:8080"
+    healthcheck:
+      test: ["CMD", "dotnet", "OpenFinance.Coletor.IngestorFalso.dll", "--verificar", "http://localhost:8080/saude"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
   coletor:
     profiles: ["coletor"]
     build: .
@@ -75,6 +103,8 @@ services:
     environment:
       Coletor__Mongo__Conexao: mongodb://mongodb:27017/?replicaSet=rs0
       Coletor__Redis__Conexao: redis:6379
+      Coletor__Envio__Destinos__ValidadorMqd__Url: http://ingestor-mqd:8080
+      Coletor__Envio__Destinos__ValidadorPcm__Url: http://ingestor-pcm:8080
     depends_on:
       mongodb:
         condition: service_healthy

@@ -4,6 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\OpenFinance.Coletor.Catalogo\OpenFinance.Coletor.Catalogo.csproj" />
+    <ProjectReference Include="../../src/OpenFinance.Coletor.Captura/OpenFinance.Coletor.Captura.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.OpenApi" />

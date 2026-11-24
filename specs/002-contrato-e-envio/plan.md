@@ -25,7 +25,7 @@ A spec entrega o contrato de envio em código e o caminho do evento até os inge
 - Biblioteca: só o .NET (`System.Threading.Channels`, `System.IO.Compression`, `System.Text.Json` com gerador de código, `System.Diagnostics.Metrics`, `HttpClient`).
 - `Infra`: `MongoDB.Driver`, já usado.
 - Ingestor falso e testes: `JsonSchema.Net`, `Testcontainers.MongoDb`, `Microsoft.Extensions.TimeProvider.Testing`, `Reqnroll.xunit.v3` e `Microsoft.AspNetCore.Mvc.Testing`, já usados.
-- Nenhuma dependência nova ([R16](research.md#r16-dependências)).
+- Uma dependência nova, da própria plataforma: `Microsoft.Extensions.Hosting.Abstractions`, em `Captura`, para o enviador ser um `BackgroundService` sem puxar o ASP.NET Core. Foi decidida na implementação ([notas](tasks.md#notas-da-implementação)). Fora dela, nenhuma ([R16](research.md#r16-dependências)).
 
 **Storage**: MongoDB, em três coleções novas: `buffer_de_envio` (já prevista no modelo de dados), `aceites` e `desistencias`. A coleção `descartes` já estava prevista ([data-model.md](data-model.md)). Nada vai para o ClickHouse nem para o Kafka: o Kafka fica atrás dos ingestores ([ADR-001](../../docs/05-adr/ADR-001-um-ingestor-por-modulo.md)).
 
@@ -67,7 +67,7 @@ Nenhum "NEEDS CLARIFICATION" ficou aberto: [research.md](research.md) resolve to
 | VI. Privacidade por desenho | `chamada.capturada` nega corpo, query, URL e documento no esquema. O corpo vai só no evento do MQD. Nesta spec não há credencial; quando houver, nunca vai para log | ✅ |
 | VII. Testes primeiro | As duas features já estão aprovadas e rodam no CI. Os testes vêm antes do código nas tarefas. A cobertura do domínio inclui `Captura.Envio.Dominio`, `Contrato.Eventos` e `IdDoEvento`; o código gerado do serializador fica fora | ✅ |
 | VIII. Tudo roda local | O compose ganha os dois ingestores falsos. A integração usa Testcontainers. Os cenários adiados são excluídos por tag, com a contagem no resumo do CI, e não pulados em silêncio | ✅ |
-| IX. Simplicidade | Nenhuma dependência nova. O ingestor falso é uma Minimal API pequena, com os pacotes já usados | ✅ |
+| IX. Simplicidade | Uma dependência nova, da plataforma (`Microsoft.Extensions.Hosting.Abstractions`), com a necessidade registrada nas notas das tarefas. O ingestor falso é uma Minimal API pequena, com os pacotes já usados | ✅ com justificativa |
 | X. Anonimato | Nenhum nome de instituição. Os dados de teste usam a Instituição A e o Banco Estável. Varredura antes do commit | ✅ |
 | Restrições de tecnologia | Envio por HTTP com JSON gzip em lotes, a um ingestor por Validador ([ADR-001](../../docs/05-adr/ADR-001-um-ingestor-por-modulo.md)). Buffer durável no MongoDB ([ADR-005](../../docs/05-adr/ADR-005-buffer-de-envio.md)) | ✅ |
 

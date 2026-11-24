@@ -5,6 +5,10 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\OpenFinance.Coletor.Host\OpenFinance.Coletor.Host.csproj" />
+    <ProjectReference Include="..\..\src\OpenFinance.Coletor.Captura\OpenFinance.Coletor.Captura.csproj" />
+    <ProjectReference Include="..\..\src\OpenFinance.Coletor.Infra\OpenFinance.Coletor.Infra.csproj" />
+    <ProjectReference Include="..\..\tools\OpenFinance.Coletor.IngestorFalso\OpenFinance.Coletor.IngestorFalso.csproj" />
+    <ProjectReference Include="../../tools/OpenFinance.Coletor.Ferramentas/OpenFinance.Coletor.Ferramentas.csproj" Aliases="ferramentas" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
@@ -15,5 +19,9 @@
     <PackageReference Include="Testcontainers.MongoDb" />
     <PackageReference Include="Testcontainers.Redis" />
     <PackageReference Include="OpenTelemetry.Exporter.InMemory" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Compartilhado/*.cs" Link="Compartilhado/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

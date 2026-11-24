@@ -1,0 +1,73 @@
+using OpenFinance.Coletor.Testes.Compartilhado;
+using Reqnroll;
+using Reqnroll.UnitTestProvider;
+using Testcontainers.MongoDb;
+
+namespace OpenFinance.Coletor.Testes.Aceitacao.Passos;
+
+/// <summary>Estado de um cenário do envio, compartilhado pelos passos por injeção de contexto.</summary>
+public sealed class ContextoDoEnvio : IAsyncDisposable
+{
+    internal AmbienteDeEnvio? Ambiente { get; set; }
+
+    internal Medidas? Medidas { get; set; }
+
+    /// <summary>Chamadas à transmissora feitas pelo envio. O envio nunca chama: fica em zero (RN63).</summary>
+    public int ChamadasATransmissora { get; set; }
+
+    public bool PausouAColeta { get; set; }
+
+    internal AmbienteDeEnvio Exigir() => Ambiente ?? throw new InvalidOperationException("o cenário não montou o ambiente.");
+
+    public async ValueTask DisposeAsync()
+    {
+        if (Ambiente is not null)
+        {
+            await Ambiente.DisposeAsync();
+        }
+
+        Medidas?.Dispose();
+    }
+}
+
+/// <summary>
+/// O MongoDB dos cenários do buffer durável, com Testcontainers. Sem Docker, o cenário falha com
+/// "infraestrutura indisponível": nada é pulado em silêncio (princípio VIII).
+/// </summary>
+internal static class MongoDaAceitacao
+{
+    private static readonly Lazy<Task<MongoDbContainer>> Conteiner = new(async () =>
+    {
+        var conteiner = new MongoDbBuilder("mongo:8.0").WithReplicaSet().Build();
+        try
+        {
+            await conteiner.StartAsync();
+        }
+        catch (Exception erro)
+        {
+            throw new InvalidOperationException($"infraestrutura indisponível: {erro.Message}", erro);
+        }
+
+        return conteiner;
+    });
+
+    public static async Task<string> ConexaoAsync() => (await Conteiner.Value).GetConnectionString();
+}
+
+/// <summary>Ganchos dos cenários do envio.</summary>
+[Binding]
+public sealed class GanchosDoEnvio(ContextoDoEnvio contexto, IUnitTestRuntimeProvider testes)
+{
+    /// <summary>
+    /// Os cenários que dependem de specs seguintes aparecem como ignorados, com o motivo, e o CI conta
+    /// quantos são (research R14). Não somem em silêncio.
+    /// </summary>
+    [BeforeScenario("spec-003")]
+    public void AdiadoParaA003() => testes.TestIgnore("Adiado: depende da captura e do pseudônimo da spec 003.");
+
+    [BeforeScenario("spec-005")]
+    public void AdiadoParaA005() => testes.TestIgnore("Adiado: depende da coleta ativa da spec 005.");
+
+    [AfterScenario]
+    public async Task Encerrar() => await contexto.DisposeAsync();
+}

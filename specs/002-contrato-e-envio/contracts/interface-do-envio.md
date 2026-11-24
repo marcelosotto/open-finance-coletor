@@ -10,11 +10,11 @@ public abstract record Evento
     public required Guid EventId { get; init; }
     public abstract string EventType { get; }
     public string SchemaVersion { get; init; } = VersaoDoContrato.Atual;   // "0.5.0"
-    public required Origem Source { get; init; }                          // trafego | coleta | carga
+    public required string Source { get; init; }                          // Origens: trafego | coleta | carga
     public required string Environment { get; init; }
     public required string Producer { get; init; }
     public required DateTimeOffset ProducedAt { get; init; }
-    public virtual string? CorrelationId => null;
+    [JsonIgnore] public abstract string? ChaveDeOrdem { get; }             // o correlationId, para a ordem (RN65)
 }
 
 public sealed record ChamadaCapturada : Evento { /* campos da seção chamada.capturada */ }
@@ -27,6 +27,7 @@ public static class IdDoEvento
     public static Guid DaPaginacao(string correlationId);
 }
 
+// Namespace OpenFinance.Coletor.Contrato.Serializacao
 public static class SerializadorDeEventos
 {
     public static byte[] ParaJson(Evento evento);                  // UTF-8, sem BOM
@@ -50,19 +51,25 @@ public enum Destino { ValidadorMqd, ValidadorPcm }
 
 public interface IEnvioDeEventos
 {
-    /// Nunca espera nem lança exceção. Devolve false quando o evento foi para o descarte.
+    /// Para o buffer em memória. Nunca espera nem lança exceção. Falso quando o evento foi para o descarte.
     bool TentarEnfileirar(Evento evento);
+
+    /// Para o buffer durável: volta depois de o evento estar gravado.
+    ValueTask<bool> GravarAsync(Evento evento, CancellationToken ct);
+
+    /// O environment e o producer que todo evento leva (FR-005).
+    IdentidadeDoProdutor Identidade { get; }
 }
 
 public interface IBufferDeEnvio
 {
-    ValueTask<bool> GravarAsync(EventoNoBuffer item, CancellationToken ct);
-    ValueTask<IReadOnlyList<EventoNoBuffer>> ReservarLoteAsync(Destino destino, LimitesDoLote limites, CancellationToken ct);
-    ValueTask ConfirmarAsync(Destino destino, IReadOnlyList<EventoNoBuffer> aceitos, CancellationToken ct);
-    ValueTask DescartarAsync(Destino destino, IReadOnlyList<EventoNoBuffer> itens, MotivoDeDescarte motivo, string? motivoDoIngestor, CancellationToken ct);
+    ValueTask<MotivoDeDescarte?> GravarAsync(EventoNoBuffer item, CancellationToken ct);
+    ValueTask<IReadOnlyList<EventoNoBuffer>> ReservarLoteAsync(Destino destino, LimitesDoLote limites, TimeSpan maxEspera, DateTimeOffset agora, CancellationToken ct);
+    ValueTask ConfirmarAsync(Destino destino, IReadOnlyList<EventoNoBuffer> aceitos, DateTimeOffset agora, CancellationToken ct);
+    ValueTask DescartarAsync(Destino destino, IReadOnlyList<EventoNoBuffer> itens, MotivoDeDescarte motivo, string? motivoDoIngestor, DateTimeOffset agora, CancellationToken ct);
     ValueTask DevolverAsync(Destino destino, IReadOnlyList<EventoNoBuffer> itens, DateTimeOffset proximaTentativa, CancellationToken ct);
     ValueTask<IReadOnlyList<EventoNoBuffer>> VencidosAsync(Destino destino, DateTimeOffset agora, CancellationToken ct);
-    long Tamanho(Destino destino);
+    ValueTask<long> TamanhoAsync(Destino destino, CancellationToken ct);
 }
 
 public interface IControleDeVazao
@@ -71,14 +78,22 @@ public interface IControleDeVazao
     bool PausarColeta();
 }
 
+public interface IEstadoDoEnvio
+{
+    /// Ativo, Esperando, Pausado401 ou SemUrl. A prontidão usa (FR-025).
+    SituacaoDoDestino Situacao(Destino destino);
+}
+
 public static class ExtensoesDoEnvio
 {
-    /// Buffer em memória: o padrão dos sistemas da instituição.
-    public static IServiceCollection AdicionarEnvioDeEventos(this IServiceCollection servicos, Action<OpcoesDoEnvio> configurar);
-    /// Troca o buffer em memória por outra implementação (o durável, em Infra).
+    /// Buffer em memória, o padrão dos sistemas da instituição. Configuração inválida para a subida.
+    public static IServiceCollection AdicionarEnvioDeEventos(this IServiceCollection servicos, OpcoesDoEnvio opcoes);
+    /// Troca o buffer, como pelo buffer durável de Infra.
     public static IServiceCollection UsarBufferDeEnvio<TBuffer>(this IServiceCollection servicos) where TBuffer : class, IBufferDeEnvio;
 }
 ```
+
+O `EnviadorDeEventos` é um `BackgroundService` com um laço por destino. `ProcessarUmaVezAsync(destino)` dá uma volta: desiste do que venceu, reserva um lote, envia e trata a resposta. Os testes chamam esse método com o relógio falso.
 
 ## Buffer durável (`Infra`)
 

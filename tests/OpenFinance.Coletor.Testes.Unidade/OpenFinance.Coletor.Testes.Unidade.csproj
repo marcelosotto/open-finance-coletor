@@ -5,9 +5,12 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\OpenFinance.Coletor.Catalogo\OpenFinance.Coletor.Catalogo.csproj" />
+    <ProjectReference Include="..\..\src\OpenFinance.Coletor.Contrato\OpenFinance.Coletor.Contrato.csproj" />
+    <ProjectReference Include="..\..\src\OpenFinance.Coletor.Captura\OpenFinance.Coletor.Captura.csproj" />
     <ProjectReference Include="..\..\src\OpenFinance.Coletor.Operacao\OpenFinance.Coletor.Operacao.csproj" />
     <ProjectReference Include="..\..\src\OpenFinance.Coletor.Host\OpenFinance.Coletor.Host.csproj" />
     <ProjectReference Include="..\..\tools\OpenFinance.Coletor.Ferramentas\OpenFinance.Coletor.Ferramentas.csproj" />
+    <ProjectReference Include="../../tools/OpenFinance.Coletor.IngestorFalso/OpenFinance.Coletor.IngestorFalso.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
@@ -17,5 +20,8 @@
     <PackageReference Include="JsonSchema.Net" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Compartilhado/*.cs" Link="Compartilhado/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>
