@@ -30,4 +30,6 @@ sequenceDiagram
   A-->>P: Resultado por fluxo
 ```
 
+<!-- svg: 03-design--sequencia--06-reativacao--1.svg --><sub>🔍 [Abrir o diagrama em tela cheia (SVG, com zoom)](../../diagramas/03-design--sequencia--06-reativacao--1.svg)</sub>
+
 A chamada a `GET /consents/{consentId}` também passa pela biblioteca, como qualquer chamada Open Finance ([RN08](../../01-requisitos/regras-de-negocio.md#rn08), [RN55](../../01-requisitos/regras-de-negocio.md#rn55)).

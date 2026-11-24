@@ -36,5 +36,7 @@ sequenceDiagram
   end
 ```
 
+<!-- svg: 03-design--sequencia--02-ciclo-de-coleta--1.svg --><sub>🔍 [Abrir o diagrama em tela cheia (SVG, com zoom)](../../diagramas/03-design--sequencia--02-ciclo-de-coleta--1.svg)</sub>
+
 - Sem nada vencido, o laço espera um intervalo curto ([UC04](../../01-requisitos/casos-de-uso/README.md#uc04)).
 - Com o buffer durável acima do limite, o laço espera antes do claim ([RN64](../../01-requisitos/regras-de-negocio.md#rn64)).

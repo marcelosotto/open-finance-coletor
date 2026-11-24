@@ -27,4 +27,6 @@ sequenceDiagram
   end
 ```
 
+<!-- svg: 03-design--sequencia--05-falha-e-quarentena--1.svg --><sub>🔍 [Abrir o diagrama em tela cheia (SVG, com zoom)](../../diagramas/03-design--sequencia--05-falha-e-quarentena--1.svg)</sub>
+
 O backoff é de 5 min, 30 min, 2 h, 6 h e 24 h, com teto de 24 h e ±20% ([RN50](../../01-requisitos/regras-de-negocio.md#rn50), [RN51](../../01-requisitos/regras-de-negocio.md#rn51)).

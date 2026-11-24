@@ -47,6 +47,8 @@ flowchart TB
   col --> obs
 ```
 
+<!-- svg: 02-arquitetura--c4--C1-contexto--1.svg --><sub>🔍 [Abrir o diagrama em tela cheia (SVG, com zoom)](../../diagramas/02-arquitetura--c4--C1-contexto--1.svg)</sub>
+
 | Relação | Observação |
 |---|---|
 | Sistemas que chamam e APIs que respondem → Coletor | A biblioteca mede as duas pontas do mesmo jeito: um handler no lado `CLIENT` e um middleware no lado `SERVER`. Ela nunca fica no caminho da chamada ([RN01](../../01-requisitos/regras-de-negocio.md#rn01), [ADR-003](../../05-adr/ADR-003-captura-por-biblioteca.md)). |

@@ -28,10 +28,12 @@ sequenceDiagram
       end
     else Falha transitória
       I-->>E: 5xx ou timeout
-      E->>E: Backoff com variação; o lote volta para o buffer
+      E->>E: Backoff com variação, e o lote volta para o buffer
     end
   end
 ```
+
+<!-- svg: 03-design--sequencia--04-envio-aos-ingestores--1.svg --><sub>🔍 [Abrir o diagrama em tela cheia (SVG, com zoom)](../../diagramas/03-design--sequencia--04-envio-aos-ingestores--1.svg)</sub>
 
 - O mesmo lote pode chegar duas vezes depois de um timeout. O ingestor deduplica pelo `eventId` ([RN61](../../01-requisitos/regras-de-negocio.md#rn61), [ADR-001](../../05-adr/ADR-001-um-ingestor-por-modulo.md)).
 - Os dois destinos são independentes. Um 503 do Validador MQD não atrasa o envio ao Validador PCM.

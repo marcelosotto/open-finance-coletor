@@ -53,6 +53,8 @@ flowchart TB
   vault -.->|"Certificados"| wk
 ```
 
+<!-- svg: 02-arquitetura--c4--C2-conteineres--1.svg --><sub>🔍 [Abrir o diagrama em tela cheia (SVG, com zoom)](../../diagramas/02-arquitetura--c4--C2-conteineres--1.svg)</sub>
+
 | Contêiner | Por quê |
 |---|---|
 | Biblioteca de captura | A medição acontece onde a chamada acontece, nas duas pontas, sem ficar no caminho dela. Só a biblioteca lê a chave do HMAC ([RN02](../../01-requisitos/regras-de-negocio.md#rn02), [RN05](../../01-requisitos/regras-de-negocio.md#rn05), [ADR-003](../../05-adr/ADR-003-captura-por-biblioteca.md), [ADR-006](../../05-adr/ADR-006-pseudonimo-hmac.md)) |

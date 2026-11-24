@@ -26,6 +26,8 @@ flowchart TB
   inf --> dom
 ```
 
+<!-- svg: 02-arquitetura--c4--C4-codigo--1.svg --><sub>🔍 [Abrir o diagrama em tela cheia (SVG, com zoom)](../../diagramas/02-arquitetura--c4--C4-codigo--1.svg)</sub>
+
 | Projeto | Regra de dependência |
 |---|---|
 | `Dominio` | Não depende de nenhum outro. Recebe relógio e sorteio injetados. |
@@ -115,6 +117,8 @@ classDiagram
   ProcessadorDeCaptura --> IBufferDeEnvio
 ```
 
+<!-- svg: 02-arquitetura--c4--C4-codigo--2.svg --><sub>🔍 [Abrir o diagrama em tela cheia (SVG, com zoom)](../../diagramas/02-arquitetura--c4--C4-codigo--2.svg)</sub>
+
 - `CapturaHandler` e `CapturaMiddleware` só copiam os dados e enfileiram. Eles nunca lançam exceção nem esperam: `TentarEnfileirar` devolve `false` e conta o descarte ([RN05](../../01-requisitos/regras-de-negocio.md#rn05)).
 - `ProcessadorDeCaptura` roda em segundo plano, no mesmo processo. A credencial sai antes de qualquer outra etapa ([RN73](../../01-requisitos/regras-de-negocio.md#rn73)), e o documento vira pseudônimo e é descartado ([RN71](../../01-requisitos/regras-de-negocio.md#rn71)).
 - `MontadorDeEventos` é puro: o mesmo registro gera sempre os mesmos `eventId` ([RN61](../../01-requisitos/regras-de-negocio.md#rn61)).
@@ -198,6 +202,8 @@ classDiagram
   }
 ```
 
+<!-- svg: 02-arquitetura--c4--C4-codigo--3.svg --><sub>🔍 [Abrir o diagrama em tela cheia (SVG, com zoom)](../../diagramas/02-arquitetura--c4--C4-codigo--3.svg)</sub>
+
 - `Planejador`, `PoliticaDeDesfecho` e `Backoff` ficam em `Dominio` e são puros: relógio e sorteio entram por parâmetro.
 - O `ClienteTransmissora` usa o mesmo `CapturaHandler` dos sistemas chamadores, com origem `coleta` e o buffer durável. A coleta ativa não tem um caminho próprio de captura ([RN10](../../01-requisitos/regras-de-negocio.md#rn10)).
 - O `Paginador` não guarda páginas: cada uma vai para a biblioteca e para a base de transações assim que chega ([RN45](../../01-requisitos/regras-de-negocio.md#rn45), [RN47](../../01-requisitos/regras-de-negocio.md#rn47)). Ele mantém só os contadores e os identificadores para `paginacao.concluida`.
@@ -240,6 +246,8 @@ classDiagram
   PoliticaDeDesfecho ..> MudancaDeFluxo
   MudancaDeFluxo --> EstadoDoFluxo
 ```
+
+<!-- svg: 02-arquitetura--c4--C4-codigo--4.svg --><sub>🔍 [Abrir o diagrama em tela cheia (SVG, com zoom)](../../diagramas/02-arquitetura--c4--C4-codigo--4.svg)</sub>
 
 | Desfecho | Mudança | Regra |
 |---|---|---|
@@ -292,6 +300,8 @@ classDiagram
   IGuardaDeCota ..> ChaveDeCota
   IGuardaDeCota ..> Reserva
 ```
+
+<!-- svg: 02-arquitetura--c4--C4-codigo--5.svg --><sub>🔍 [Abrir o diagrama em tela cheia (SVG, com zoom)](../../diagramas/02-arquitetura--c4--C4-codigo--5.svg)</sub>
 
 - `CalculadoraDeTpm` aplica as faixas oficiais da alta pelo QCA ([RN31](../../01-requisitos/regras-de-negocio.md#rn31)) e fica em `Dominio`.
 - `Reservar` recusa quando a coleta chegou a 20% da cota ou quando o total da instituição chegou a 70% ([RN34](../../01-requisitos/regras-de-negocio.md#rn34)). `RegistrarUsoDosProdutos` soma a contagem por minuto enviada pela biblioteca ([RN35](../../01-requisitos/regras-de-negocio.md#rn35)).
@@ -357,6 +367,8 @@ classDiagram
   IBufferDeEnvio o-- Evento
 ```
 
+<!-- svg: 02-arquitetura--c4--C4-codigo--6.svg --><sub>🔍 [Abrir o diagrama em tela cheia (SVG, com zoom)](../../diagramas/02-arquitetura--c4--C4-codigo--6.svg)</sub>
+
 - `BufferEmMemoria` é o padrão nos sistemas da instituição. `BufferDuravelMongo` mora em `Infra` e é usado só pela coleta ativa ([ADR-005](../../05-adr/ADR-005-buffer-de-envio.md)).
 - O enviador trata cada destino separadamente. Um ingestor lento ou fora do ar não segura o outro.
 - `ReservarLoteAsync` do buffer durável usa o mesmo padrão de lease dos fluxos, para várias instâncias não mandarem o mesmo lote ao mesmo tempo. Se mandarem, a idempotência do ingestor resolve ([RN61](../../01-requisitos/regras-de-negocio.md#rn61)).
@@ -396,6 +408,8 @@ classDiagram
   IProvedorDeChave ..> ChaveVersionada
   PseudonimizadorHmac ..> Pseudonimo
 ```
+
+<!-- svg: 02-arquitetura--c4--C4-codigo--7.svg --><sub>🔍 [Abrir o diagrama em tela cheia (SVG, com zoom)](../../diagramas/02-arquitetura--c4--C4-codigo--7.svg)</sub>
 
 - `NormalizadorDeDocumento` deixa só os dígitos do CPF (11) e os caracteres do CNPJ, inclusive o alfanumérico (14), em maiúsculas.
 - O material da chave nunca é logado e fica só em memória. Só a biblioteca lê a chave no cofre, e no ambiente local a chave é falsa ([ADR-006](../../05-adr/ADR-006-pseudonimo-hmac.md)).
