@@ -25,7 +25,7 @@ A severidade vira um dos três níveis da plataforma ([RN89](../01-requisitos/re
 | Nenhuma instância ativa | Sem sinal de vida por mais de 2 minutos | Crítica | `vermelho` |
 | Descarte | Qualquer descarte em 5 minutos ([RN66](../01-requisitos/regras-de-negocio.md#rn66)) | Crítica | `vermelho` |
 | Atraso de envio | p99 acima de 60 s ([RNF03](../01-requisitos/requisitos.md#rnf03)) | Alta | `amarelo` |
-| Evento parado no buffer | Mais de 1 hora ([RN64a](../01-requisitos/regras-de-negocio.md#rn64a)) | Crítica | `vermelho` |
+| Envio desistido | Prazo de envio de 15 minutos esgotado, com descarte `envio_falhou` ([RN63](../01-requisitos/regras-de-negocio.md#rn63), [RN64a](../01-requisitos/regras-de-negocio.md#rn64a)) | Crítica | `vermelho` |
 | Ingestor recusando | Recusa por validação em qualquer lote ([RN63](../01-requisitos/regras-de-negocio.md#rn63)) | Alta | `amarelo` |
 | Atraso da coleta | Vencido mais antigo acima de 60 minutos | Alta | `amarelo` |
 | 422 de parâmetro | Qualquer ocorrência ([RN54](../01-requisitos/regras-de-negocio.md#rn54)) | Média | `informativo` |

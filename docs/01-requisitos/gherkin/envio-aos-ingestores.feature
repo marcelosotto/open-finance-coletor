@@ -54,16 +54,35 @@ Funcionalidade: Enviar os eventos ao ingestor de cada Validador
     E deve sair um alerta
 
   # RN63
-  Esquema do Cenário: Falha transitória do ingestor é repetida
+  Esquema do Cenário: Falha transitória ou resposta não esperada é repetida por até 15 minutos
     Quando o ingestor responde <falha>
-    Então a biblioteca deve repetir o lote com espera exponencial a partir de 1 s, teto de 60 s e variação
-    E o lote deve continuar no buffer até o aceite
+    Então a biblioteca deve logar o erro
+    E deve repetir o lote com espera exponencial a partir de 1 s, teto de 60 s e variação
+    E o lote deve continuar no buffer até o aceite ou por no máximo 15 minutos
 
     Exemplos:
       | falha                 |
       | 503 sem "Retry-After" |
       | 500                   |
       | falha de rede         |
+      | 404                   |
+      | 403                   |
+
+  # RN63, RN16
+  Cenário: Depois de 15 minutos, a biblioteca desiste e a coleta fica não finalizada
+    Dado uma página da coleta ativa no buffer durável
+    E o ingestor do Validador MQD fora do ar há 15 minutos
+    Quando o prazo de envio acaba
+    Então o evento deve sair do buffer e ir para o descarte com o motivo "envio_falhou"
+    E deve sair um alerta crítico
+    E a coleta daquele fluxo deve ficar como não finalizada, sem chamar a transmissora de novo nesse momento
+
+  # RN63
+  Cenário: Dentro do prazo, só o envio é repetido
+    Dado uma página da coleta ativa no buffer durável
+    Quando o ingestor do Validador MQD volta 5 minutos depois de cair
+    Então a página deve ser enviada a partir do buffer
+    E a transmissora não deve ser chamada de novo
 
   # UC09
   Esquema do Cenário: O lote fecha pelo que vier primeiro
@@ -94,7 +113,7 @@ Funcionalidade: Enviar os eventos ao ingestor de cada Validador
   # UC09
   Cenário: Credencial inválida pausa o destino sem perder eventos
     Quando o ingestor do Validador PCM responde 401
-    Então os eventos devem continuar no buffer
+    Então os eventos devem continuar no buffer, dentro do prazo de envio
     E o envio ao Validador PCM deve pausar, com alerta crítico
     E a credencial deve ser testada de novo em 5 minutos
     Mas o envio ao Validador MQD deve seguir
@@ -136,9 +155,11 @@ Funcionalidade: Enviar os eventos ao ingestor de cada Validador
       | recusado_ingestor    |
       | lote_invalido        |
       | evento_grande_demais |
+      | envio_falhou         |
 
-  # RN64a
-  Cenário: Evento parado há mais de 1 hora gera alerta crítico
-    Dado que um evento "chamada.capturada" está no buffer durável desde 1 hora e 1 minuto atrás
-    Quando o Coletor avalia a saúde
-    Então deve existir um alerta crítico de atraso de envio
+  # RN64a, RN63
+  Cenário: Nenhum evento fica no buffer além do prazo de envio
+    Dado que um evento "chamada.capturada" está no buffer desde 15 minutos e 1 segundo atrás, sem aceite
+    Quando o Coletor avalia o buffer
+    Então o evento não deve estar mais no buffer
+    E deve existir um alerta crítico de envio desistido

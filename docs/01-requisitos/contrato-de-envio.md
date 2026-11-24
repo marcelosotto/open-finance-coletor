@@ -49,7 +49,7 @@ Os Validadores só validam e avisam.
   - **429** ou **503**, com `Retry-After`: o ingestor está sobrecarregado ou o log está fora do ar.
 - **Fechamento do lote:** 5.000 eventos, 5 MB ou 1 s, o que vier primeiro. Os três valores são configuráveis ([UC09](casos-de-uso/README.md#uc09)).
 - **Destinos independentes:** a biblioteca tem uma fila por destino. Um ingestor lento ou fora do ar não segura o outro.
-- **Retry:** em 429, 503, 5xx ou falha de rede, a biblioteca reenvia o lote com espera exponencial a partir de 1 s, teto de 60 s e variação aleatória, sem limite de tentativas ([RN63](regras-de-negocio.md#rn63)). Com `Retry-After`, espera pelo menos o tempo pedido. Um evento recusado por validação é descartado, com alerta, e não é reenviado.
+- **Retry:** em 429, 503, 5xx, falha de rede ou resposta não esperada, a biblioteca loga o erro e reenvia o lote com espera exponencial a partir de 1 s, teto de 60 s e variação aleatória, por no máximo 15 minutos (configurável). Passado o prazo, desiste: os eventos são descartados com o motivo `envio_falhou`, com alerta crítico ([RN63](regras-de-negocio.md#rn63)). Com `Retry-After`, espera pelo menos o tempo pedido. Um evento recusado por validação é descartado, com alerta, e não é reenviado.
 - **Backpressure:** ver [RN64](regras-de-negocio.md#rn64). A chamada observada nunca espera o envio ([PR04](../00-visao-geral/premissas.md#pr04)).
 - **Corpo grande:** uma página de 1.000 transações tem perto de 480 KB e cabe num lote. Um corpo maior que o lote vai sozinho. Acima de um teto absoluto configurável, o corpo não é enviado, e o evento sai com `bodySkipReason` ([RN74](regras-de-negocio.md#rn74)). A biblioteca sempre envia `body` e nunca `bodyRef`. Se o corpo passar do limite de mensagem do log, o claim check (`bodyRef`) é feito dentro do ingestor, e não na biblioteca.
 
@@ -158,7 +158,7 @@ Cartão, investimentos e operações de crédito não têm `accountHash`: a spec
 - Uma resposta `GET` 2XX gera um evento para cada ingestor. Os dois eventos têm `eventId` diferentes, porque o `eventType` é diferente, e o mesmo `fapiInteractionId`, que liga os dois.
 
 ## Garantias
-- **Pelo menos uma vez** a partir do buffer. O destino deduplica pelo `eventId`.
+- **Pelo menos uma vez** a partir do buffer, dentro do prazo de envio de 15 minutos. Depois do prazo, o evento é descartado e contado ([RN63](regras-de-negocio.md#rn63)). O destino deduplica pelo `eventId`.
 - **Durabilidade** só na coleta ativa. Nos sistemas da instituição, o buffer fica em memória para não pesar na chamada ([PR04](../00-visao-geral/premissas.md#pr04)).
 - **Sem ordem global.** A ordem só vale dentro de uma paginação ([RN65](regras-de-negocio.md#rn65)). O Validador PCM ordena pelo `timestamp`.
 - **Atraso:** 99% dos eventos chegam ao ingestor em até 60 s ([RNF03](requisitos.md#rnf03)). O Validador PCM compara a medição com o que o fornecedor de Open Finance reporta, e o prazo do reporte oficial é 08:00 de D+1. Um evento que chega depois disso perde valor ([RN64a](regras-de-negocio.md#rn64a)).
@@ -168,7 +168,7 @@ Cartão, investimentos e operações de crédito não têm `accountHash`: a spec
 ## Retenção
 > **Proposta aprovada, pendente do jurídico** ([Q03](../07-gerenciamento/perguntas.md#q03), [Q09](../07-gerenciamento/perguntas.md#q09)).
 
-- **No produtor:** nada depois do aceite do ingestor.
+- **No produtor:** nenhum evento depois do aceite do ingestor. Na coleta ativa, só o registro do aceite, sem dado do evento, até a coleta terminar ([RN62](regras-de-negocio.md#rn62)).
 - **No log de cada ingestor:**
   - 30 dias de metadados;
   - no Validador MQD, o corpo bruto fica 7 dias, com acesso restrito.
