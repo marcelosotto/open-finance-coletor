@@ -61,6 +61,19 @@ Os Validadores só validam e avisam.
 
 Ver [ADR-005](../05-adr/ADR-005-buffer-de-envio.md).
 
+## <a id="contexto-da-captura"></a>Contexto da captura
+A biblioteca não tem como saber, pela requisição HTTP, quem é a contraparte nem de quem é o dado. O sistema que a usa informa esses valores na própria chamada ([RN03a](regras-de-negocio.md#rn03a)):
+
+| Valor | Papel | De onde vem |
+|---|---|---|
+| `clientOrgId`, `clientSSId` | `CLIENT` | Configuração do sistema: são da própria instituição |
+| `serverOrgId` | `CLIENT` | Contexto da chamada. Sem ele, o mapa de host para `organisationId` da configuração |
+| `serverOrgId` | `SERVER` | Configuração da API: é a própria instituição |
+| `clientOrgId` | `SERVER` | Contexto, tirado do token que a API validou |
+| Documento, conta, `consentId`, `resourceId` | Os dois | Contexto, quando o sistema os conhece |
+
+Sem a contraparte, o registro não vira evento: vai para o descarte com o motivo `contexto_incompleto`, contado e alertado.
+
 ## Envelope comum
 | Campo | Tipo | Obrigatório | Descrição |
 |---|---|---|---|

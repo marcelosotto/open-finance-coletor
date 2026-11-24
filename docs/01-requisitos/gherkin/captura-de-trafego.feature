@@ -40,6 +40,32 @@ Funcionalidade: Capturar o tráfego Open Finance nas duas pontas
     Então ele deve trazer método, URL, status, instantes de envio e de fim em UTC com milissegundos, tamanho, query string e "consentId"
     E deve trazer o "x-fapi-interaction-id" enviado e o recebido
 
+  # RN03a
+  Esquema do Cenário: A contraparte vem do contexto ou do mapa de hosts
+    Dado que a Instituição A chama o Banco Estável <contexto>
+    Quando a chamada termina
+    Então o evento "chamada.capturada" deve trazer o "serverOrgId" do Banco Estável
+
+    Exemplos:
+      | contexto                                                     |
+      | com o "serverOrgId" do Banco Estável no contexto da captura  |
+      | sem contexto, e o host do Banco Estável no mapa da configuração |
+
+  # RN03a, RN66
+  Cenário: Sem a contraparte, o registro vai para o descarte contado
+    Dado que a Instituição A chama um host que não está no mapa da configuração, sem contexto da captura
+    Quando a chamada termina
+    Então nenhum evento deve sair
+    E a métrica de descarte com o motivo "contexto_incompleto" deve somar 1
+    E deve sair um alerta
+
+  # RN03a
+  Cenário: No lado SERVER, quem chamou vem do token validado pela API
+    Dado que o Banco Alfa chama a API de contas da Instituição A com um token válido
+    E a API põe no contexto da captura o "organisationId" do Banco Alfa
+    Quando a resposta termina
+    Então o evento "chamada.capturada" deve trazer o "clientOrgId" do Banco Alfa e o "serverOrgId" da Instituição A
+
   # RN04 (a identificação em si está em catalogo.feature)
   Cenário: URL fora do catálogo também é entregue
     Dado que a Instituição A chama "/open-banking/accounts/v99/accounts"

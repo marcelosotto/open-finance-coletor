@@ -14,7 +14,7 @@ A cota mensal vale por endpoint, objeto, cliente e receptora. A receptora é a i
   - a coleta ativa usa no máximo **20%** da cota mensal, contando as repetições;
   - a coleta para quando o consumo total da instituição, dela e dos produtos, chega a **70%** da cota.
 - Uma reserva que não termina em 2XX é devolvida.
-- **Consumo dos produtos (proposta):** a biblioteca, no papel `CLIENT`, soma por minuto as respostas 2XX de endpoints com limite operacional. Ela envia essa contagem ao Coletor, por transmissora × endpoint × objeto × pseudônimo, num endpoint da API de operação. O envio é em segundo plano, e uma contagem perdida não para nada.
+- **Consumo dos produtos (proposta, entra na spec 005):** a biblioteca, no papel `CLIENT`, soma por minuto as respostas 2XX de endpoints com limite operacional. Ela envia essa contagem ao Coletor, por transmissora × endpoint × objeto × pseudônimo, num endpoint da API de operação. O envio é em segundo plano, e uma contagem perdida não para nada.
 
 ## Por que não é desvio da regra oficial
 A regra oficial é um teto, e usar menos que ele não a contraria. A fração do TPM e os dois tetos da cota são decisões de produto ([PR03](../00-visao-geral/premissas.md#pr03)).
