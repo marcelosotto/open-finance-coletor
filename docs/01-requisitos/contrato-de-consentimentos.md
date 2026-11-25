@@ -82,7 +82,8 @@ O `tipo` ajuda a ler o log, mas o Coletor decide pelo objeto: o que vale é o `e
 - Traz os consentimentos em todos os estados, para o Coletor ver os `REJECTED`.
 - A ordem é estável, por `consentId`, para a paginação não pular nem repetir item.
 - `tamanho` vai de 1 a 1000, com padrão 500. Fora disso, a resposta é 400 em `application/problem+json`.
-- Sem próxima página, `links.next` fica ausente. O Coletor segue o `links.next` como veio.
+- Sem próxima página, `links.next` fica ausente. O Coletor segue o `links.next` como veio. Um `links.next` relativo, como o do Simulator, vale a partir do endereço da lista.
+- Um consentimento vencido pode vir como `REJECTED`, como no `GET /consents` oficial. O Coletor trata os dois casos do mesmo jeito: bloqueia os fluxos.
 - Em produção, a autenticação é a de serviço da plataforma ([Q20](../07-gerenciamento/perguntas.md#q20)). No ambiente local, a base é a administração do Simulator (`/admin/proxy`), sem autenticação.
 
 ## O que o Coletor faz com cada versão
