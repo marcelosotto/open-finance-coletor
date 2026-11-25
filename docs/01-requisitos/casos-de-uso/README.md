@@ -161,7 +161,7 @@ Todos começam como **Rascunho**.
 - **Pré-condição:** o agendador da spec 004 pegou o fluxo por claim, com lease ([UC04](#uc04)).
 - **Fluxo principal:**
   1. Calcula a janela pela data coberta ([RN13](../regras-de-negocio.md#rn13)).
-  2. Pega o token do proxy, pedido ao fornecedor e guardado só em memória até vencer ([RN19](../regras-de-negocio.md#rn19)).
+  2. Pega o token do proxy: um só para todos os consentimentos, reutilizado até perto de vencer e renovado pelo refresh, só em memória ([RN19](../regras-de-negocio.md#rn19)).
   3. Reserva a cota, dentro dos tetos de 20% e 70%. O consumo total soma o da coleta e o dos produtos, contado pelo gateway ([RN34](../regras-de-negocio.md#rn34), [RN35](../regras-de-negocio.md#rn35)).
   4. Pede a ficha de TPM ([RN30](../regras-de-negocio.md#rn30)).
   5. Chama o proxy no formato `{consentId}/{rota do Open Finance}`, com o par de datas e `page-size=1000`. A chamada é capturada com a origem `coleta` ([RN10](../regras-de-negocio.md#rn10)).
