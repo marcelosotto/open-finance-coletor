@@ -102,6 +102,36 @@ Funcionalidade: Agendar e coletar ativamente os fluxos dos consentimentos
     Quando roda a conferência periódica com o sistema de consentimentos
     Então os fluxos dele devem ficar bloqueados
 
+  # RN18a
+  Cenário: A conferência cria o consentimento cujo evento de criação se perdeu
+    Dado que o evento de criação do consentimento de João se perdeu
+    Quando roda a conferência periódica com o sistema de consentimentos
+    Então o consentimento de João deve estar no Coletor, só com o pseudônimo do documento
+
+  # RN18a
+  Cenário: Consentimento que sumiu da lista é tratado como revogado
+    Dado que a lista completa do sistema de consentimentos não traz o consentimento de Mariana
+    Quando roda a conferência periódica
+    Então os fluxos dele devem ficar bloqueados
+
+  # RN18a
+  Cenário: Lista que falhou no meio não bloqueia ninguém
+    Dado que o sistema de consentimentos caiu na segunda página da lista
+    Quando roda a conferência periódica
+    Então nenhum fluxo deve ser bloqueado
+    E a falha deve ser contada e alertada
+
+  # RN18a
+  Cenário: Evento mais antigo não desfaz o mais novo
+    Dado que o Coletor já gravou a revogação do consentimento de Mariana
+    Quando chega atrasado o evento de autorização, com atualizadoEm anterior
+    Então os fluxos dele devem continuar bloqueados
+
+  # RN18a
+  Cenário: Evento repetido não cria fluxo em dobro
+    Quando o evento de autorização do consentimento de Mariana chega duas vezes
+    Então deve existir um só fluxo de transações para a conta dela
+
   # RN19
   Cenário: O Coletor não guarda refresh token
     Quando o Coletor precisa chamar o Banco Estável
