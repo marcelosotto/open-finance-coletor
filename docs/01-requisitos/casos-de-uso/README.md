@@ -87,26 +87,29 @@ Todos começam como **Rascunho**.
 ## Captura de tráfego
 
 ### <a id="uc01"></a>UC01 — Capturar uma chamada como receptora
-- **Status:** Rascunho
-- **Ator:** Sistema chamador
-- **Objetivo:** registrar uma chamada que a instituição fez a outra participante, sem afetar a chamada.
-- **Pré-condição:** a biblioteca de captura está instalada no sistema chamador como handler do `HttpClient` ([ADR-003](../../05-adr/ADR-003-captura-por-biblioteca.md)).
-- **Fluxo principal:** 1. O sistema chama a transmissora. 2. A biblioteca copia os dados da chamada e enfileira, sem esperar. 3. Em segundo plano, retira credenciais ([RN73](../regras-de-negocio.md#rn73)), identifica o endpoint no catálogo ([RN04](../regras-de-negocio.md#rn04)), pseudonimiza o cliente ([RN71](../regras-de-negocio.md#rn71)) e monta os eventos. 4. Põe `chamada.capturada` na fila do Validador PCM e, se a chamada passar no filtro do MQD, `resposta.capturada` na fila do Validador MQD ([RN62](../regras-de-negocio.md#rn62), [RN74](../regras-de-negocio.md#rn74)). 5. Envia os lotes a cada ingestor. 6. Soma a resposta 2XX na contagem de cota dos produtos ([RN35](../regras-de-negocio.md#rn35)).
+- **Status:** Aprovado
+- **Ator:** Sistema da instituição que chama o Open Finance
+- **Objetivo:** registrar cada chamada que a instituição faz a outra participante, num ponto único, sem mudar a chamada.
+- **Pré-condição:** o sistema chama o **gateway de medição** do Coletor no lugar do proxy do fornecedor, no mesmo formato: `{endereço do gateway}/{consentId}/{rota do Open Finance}`, com o token em `Authorization` ([ADR-010](../../05-adr/ADR-010-gateway-de-medicao.md)). O `organisationId` e o `clientSSId` da instituição estão na configuração do Coletor.
+- **Fluxo principal:**
+  1. O sistema chama o gateway.
+  2. O gateway repassa a chamada ao proxy do fornecedor e devolve a resposta ao sistema, sem mudá-la. No caminho, só copia os dados e enfileira ([RN05](../regras-de-negocio.md#rn05)).
+  3. Em segundo plano, retira credenciais ([RN73](../regras-de-negocio.md#rn73)), identifica o endpoint pela rota ([RN04](../regras-de-negocio.md#rn04)), descobre o banco e o cliente pelo consentimento ([RN03a](../regras-de-negocio.md#rn03a)), pseudonimiza a conta quando a conhece ([RN76](../regras-de-negocio.md#rn76)) e monta os eventos.
+  4. Põe `chamada.capturada` na fila do Validador PCM e, se a chamada passar no filtro do MQD, `resposta.capturada` na fila do Validador MQD ([RN62](../regras-de-negocio.md#rn62), [RN74](../regras-de-negocio.md#rn74)).
+  5. Envia os lotes a cada ingestor ([UC09](#uc09)).
+- **Fluxo alternativo — consentimento desconhecido:** sem o banco, o registro vai para o descarte com o motivo `contexto_incompleto`, contado e alertado; a chamada segue normalmente ([RN03a](../regras-de-negocio.md#rn03a)).
 - **Fluxo alternativo — URL fora do catálogo:** o evento sai com `unknownEndpoint = true` ([RN04](../regras-de-negocio.md#rn04)).
-- **Fluxo alternativo — sem resposta:** o registro sai com `outcome` = `timeout` ou `connection-failure` ([RN06](../regras-de-negocio.md#rn06)).
-- **Exceções:** fila cheia → o registro é descartado e contado ([RN05](../regras-de-negocio.md#rn05)); um ingestor fora do ar não segura o outro.
-- **Pós-condição:** `chamada.capturada` foi aceita pelo ingestor do Validador PCM e, se a chamada passou no filtro, `resposta.capturada` foi aceita pelo do Validador MQD.
-- **Regras:** [RN01](../regras-de-negocio.md#rn01) a [RN09](../regras-de-negocio.md#rn09), [RN71](../regras-de-negocio.md#rn71) a [RN75](../regras-de-negocio.md#rn75).
-- **Exemplo:** o app da Instituição A busca o saldo de Mariana no Banco Estável. Em menos de um minuto, a medição está no ingestor do Validador PCM, sem corpo, e a resposta, com o corpo e o pseudônimo de Mariana, está no do Validador MQD.
+- **Fluxo alternativo — sem resposta do proxy:** timeout sai com `outcome` = `timeout` e status 408; erro de rede, com `connection-failure` e sem status ([RN06a](../regras-de-negocio.md#rn06a)). O gateway devolve ao sistema o mesmo erro que recebeu.
+- **Exceções:** fila cheia → a medição é descartada e contada, e a chamada segue ([RN05](../regras-de-negocio.md#rn05)); uma falha da medição nunca muda a resposta; um ingestor fora do ar não segura o outro.
+- **Pós-condição:** a resposta chegou ao sistema como o proxy a devolveu; `chamada.capturada` foi aceita pelo ingestor do Validador PCM ou foi contada como descarte, e o mesmo vale para `resposta.capturada` no Validador MQD, quando a chamada passou no filtro.
+- **Fora deste caso de uso:** a contagem das respostas 2XX dos produtos para a cota ([RN35](../regras-de-negocio.md#rn35)) entra com a coleta ativa, na spec 005.
+- **Regras:** [RN01](../regras-de-negocio.md#rn01) a [RN09](../regras-de-negocio.md#rn09), [RN03a](../regras-de-negocio.md#rn03a), [RN71](../regras-de-negocio.md#rn71) a [RN76](../regras-de-negocio.md#rn76) e [RN93](../regras-de-negocio.md#rn93).
+- **Exemplo:** o app da Instituição A busca o saldo de Mariana no Banco Estável chamando o gateway com o consentimento de Mariana. O Coletor repassa ao proxy, devolve o saldo ao app e, em menos de um minuto, a medição está no ingestor do Validador PCM, sem corpo, e a resposta, com o corpo e o pseudônimo de Mariana, está no do Validador MQD.
 
 ### <a id="uc02"></a>UC02 — Capturar uma chamada como transmissora
-- **Status:** Rascunho
-- **Ator:** API que responde
-- **Objetivo:** registrar uma chamada que outra participante fez à instituição.
-- **Pré-condição:** a biblioteca de captura está instalada na API como middleware ASP.NET Core.
-- **Fluxo principal:** 1. O Banco Alfa chama a Instituição A. 2. O middleware marca a chegada e, ao fim do envio da resposta, copia os dados com `role` = `SERVER`. 3. A biblioteca segue como em UC01, a partir do passo 3. Ela não soma cota, porque a cota é da receptora.
-- **Exceções:** fila cheia → descarta e conta, sem afetar a resposta.
-- **Regras:** [RN01](../regras-de-negocio.md#rn01) a [RN09](../regras-de-negocio.md#rn09).
+- **Status:** Adiado
+- **Motivo:** as chamadas que outras participantes fazem às APIs da instituição não passam pelo gateway de medição. O fornecedor de Open Finance já as reporta à PCM. Como medir esse lado fica pendente ([Q19](../../07-gerenciamento/perguntas.md#q19), [ADR-010](../../05-adr/ADR-010-gateway-de-medicao.md)).
+- **Regras:** [RN01](../regras-de-negocio.md#rn01).
 
 ## Coleta ativa
 
@@ -236,10 +239,14 @@ Todos começam como **Rascunho**.
 - **Regras:** [RN12](../regras-de-negocio.md#rn12), [RN17](../regras-de-negocio.md#rn17), [RN84](../regras-de-negocio.md#rn84), [RN92](../regras-de-negocio.md#rn92).
 
 ### <a id="uc13"></a>UC13 — Trocar a chave do pseudônimo
-- **Status:** Rascunho
-- **Ator:** Engenheiro
+- **Status:** Aprovado
+- **Ator:** Engenheiro, com o time de segurança
 - **Objetivo:** girar a chave do HMAC sem perder a ligação dos dados.
-- **Fluxo principal:** 1. O time de segurança gera a chave nova e a guarda no cofre, com versão nova. 2. A biblioteca passa a usar a versão nova nos próximos eventos ([RN72](../regras-de-negocio.md#rn72)). 3. Os Validadores ficam sabendo pelo campo de versão.
+- **Fluxo principal:**
+  1. O time de segurança gera a chave nova e a guarda no cofre, com versão nova, e marca a anterior como `so-busca`.
+  2. O componente de pseudônimo lê as versões (`ativa` e `so-busca`) na subida e a cada 5 minutos (configurável). O Coletor passa a usar a versão `ativa` nova nos pseudônimos calculados depois dessa leitura ([RN72](../regras-de-negocio.md#rn72), [RN77](../regras-de-negocio.md#rn77)).
+  3. Os Validadores ficam sabendo pelo campo de versão. Durante a troca, instâncias diferentes podem usar versões diferentes por até 5 minutos, e cada evento diz qual usou.
+- **Origem da chave:** do cofre, quando o time de infra o definir ([Q15](../../07-gerenciamento/perguntas.md#q15)). Até lá, da configuração do Coletor, como segredo. No ambiente local, a chave é falsa e fixa. O que fazer se ela estiver indisponível fica pendente ([Q17](../../07-gerenciamento/perguntas.md#q17)).
 - **Fluxo alternativo — versão antiga:** a versão anterior passa a `so-busca` e continua aceita pelo BFF até o fim da retenção ([RN77](../regras-de-negocio.md#rn77)).
 - **Observação:** ligar pseudônimos de versões diferentes é tarefa do Validador, se ele precisar. No ambiente local, a chave é falsa e fixa.
 - **Regras:** [RN71](../regras-de-negocio.md#rn71), [RN72](../regras-de-negocio.md#rn72), [RN76](../regras-de-negocio.md#rn76), [RN77](../regras-de-negocio.md#rn77).

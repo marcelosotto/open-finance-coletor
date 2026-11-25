@@ -1,0 +1,24 @@
+{
+  "fonte": "Dados fictícios do Coletor para o ambiente local e os testes, no formato combinado com o Simulator (spec 003). Nenhum dado real.",
+  "consentimentos": [
+    {
+      "consentId": "c-mariana-estavel",
+      "serverOrgId": "bbbbbbbb-2222-4222-8222-222222222222",
+      "endpointUriPrefix": "https://api.bancoestavel.exemplo",
+      "documento": "900.123.456-78",
+      "contas": [
+        { "accountId": "acc-1", "compeCode": "001", "branchCode": "6272", "number": "0094088392", "checkDigit": "4" },
+        { "accountId": "acc-2", "compeCode": "001", "branchCode": "6272", "number": "0011223344", "checkDigit": "x" }
+      ]
+    },
+    {
+      "consentId": "c-aurora-alfa",
+      "serverOrgId": "dddddddd-4444-4444-8444-444444444444",
+      "endpointUriPrefix": "https://openbanking.bancoalfa.exemplo/api",
+      "documento": "12.ABC.345/01DE-35",
+      "contas": [
+        { "accountId": "acc-aurora", "compeCode": "341", "number": "12345678", "checkDigit": "9" }
+      ]
+    }
+  ]
+}

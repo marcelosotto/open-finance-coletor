@@ -3,6 +3,8 @@
 **Status:** Proposto
 **Data:** 2026-11-22
 
+> **Revisto pelo [ADR-010](ADR-010-gateway-de-medicao.md) (24/11/2026):** o buffer em memória passa a ficar no gateway de medição do Coletor, e não nos sistemas da instituição. O buffer durável da coleta ativa não muda.
+
 ## Contexto
 Na POC, a saída ia para canais em memória que descartavam o excedente quando enchiam, e uma queda de instância perdia o que estava no canal.
 

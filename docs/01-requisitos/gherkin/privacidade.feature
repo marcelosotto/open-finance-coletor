@@ -11,23 +11,24 @@ Funcionalidade: Proteger o dado pessoal desde a captura
     Dado que o ingestor aceitou um evento da coleta ativa
     Então o evento não deve estar mais no buffer durável
 
-  # RN47, RN70
+  # RN47, RN70. Depende da base de transações: entra com a spec 005.
+  @spec-005
   Cenário: A base de transações respeita a retenção
     Dado que o prazo de retenção da base de transações passou para um mês
     Então a partição daquele mês deve ter sido apagada
 
   # RN71
-  Esquema do Cenário: O documento vira um pseudônimo igual nas duas pontas
-    Dado o documento "<documento>" de "<cliente>"
-    Quando ele aparece numa chamada <ponta>
+  Esquema do Cenário: O documento vira um pseudônimo igual em todo caminho
+    Dado o documento "<documento>" de "<cliente>" no consentimento
+    Quando sai o evento de uma chamada <caminho>
     Então o evento deve trazer o HMAC-SHA256 do documento normalizado
     E nunca o documento em claro
 
     Exemplos:
-      | cliente              | documento          | ponta                 |
-      | Mariana Alves        | 900.123.456-78     | como receptora        |
-      | Mariana Alves        | 90012345678        | como transmissora     |
-      | Indústria Aurora Ltda | 12.ABC.345/01DE-35 | da coleta ativa       |
+      | cliente               | documento          | caminho                    |
+      | Mariana Alves         | 900.123.456-78     | de um app pelo gateway     |
+      | Mariana Alves         | 90012345678        | de outro sistema pelo gateway |
+      | Indústria Aurora Ltda | 12.ABC.345/01DE-35 | da coleta ativa            |
 
   # RN71
   Cenário: Formatação diferente dá o mesmo pseudônimo
@@ -37,7 +38,7 @@ Funcionalidade: Proteger o dado pessoal desde a captura
   # RN76
   Esquema do Cenário: A conta vira um pseudônimo com a mesma chave
     Dado a conta de Mariana no Banco Estável com compeCode "<compe>", branchCode "<agencia>", number "<numero>" e checkDigit "<digito>"
-    Quando a biblioteca calcula o "accountHash"
+    Quando o Coletor calcula o "accountHash"
     Então ele deve ser o HMAC-SHA256 de "<texto>"
     E o evento nunca deve trazer a conta em claro
 
@@ -54,12 +55,12 @@ Funcionalidade: Proteger o dado pessoal desde a captura
 
   # RN76
   Cenário: Sem conhecer a conta, o campo fica vazio
-    Dado que a biblioteca no papel "CLIENT" acabou de subir
+    Dado que o gateway acabou de subir
     Quando o produto chama "/accounts/v2/accounts/{accountId}/balances" sem ter listado as contas
     Então o evento "chamada.capturada" deve sair com "accountHash" vazio
 
   # RN76
-  Cenário: A lista de contas ensina a biblioteca
+  Cenário: A lista de contas ensina o gateway
     Dado que o produto recebeu 200 em "/accounts/v2/accounts" com a conta "acc-1" de Mariana
     Quando o produto chama "/accounts/v2/accounts/acc-1/transactions"
     Então o evento deve trazer o "accountHash" da conta "acc-1"
@@ -69,7 +70,7 @@ Funcionalidade: Proteger o dado pessoal desde a captura
     Dado que a chave passou da versão 1 para a 2, e a versão 1 ficou "so-busca"
     Quando o componente de pseudônimo lista as versões válidas
     Então a lista deve ter a versão 2 "ativa" e a versão 1 "so-busca"
-    E a biblioteca deve calcular os eventos novos só com a versão 2
+    E o Coletor deve calcular os eventos novos só com a versão 2
 
   # RN72
   Cenário: A troca da chave não reescreve o passado
@@ -80,13 +81,13 @@ Funcionalidade: Proteger o dado pessoal desde a captura
   # RN71
   Cenário: No ambiente local a chave é falsa
     Dado que o Coletor roda com docker compose
-    Então a biblioteca deve usar a chave falsa e fixa do ambiente local
+    Então o Coletor deve usar a chave falsa e fixa do ambiente local
     E nunca a chave do cofre de produção
 
   # RN73
   Esquema do Cenário: Credenciais nunca saem do processo
     Dado uma chamada com "<cabecalho>"
-    Quando a biblioteca monta os eventos
+    Quando o Coletor monta os eventos
     Então o registro não deve ter "<cabecalho>"
 
     Exemplos:

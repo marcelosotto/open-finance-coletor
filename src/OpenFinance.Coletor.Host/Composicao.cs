@@ -2,7 +2,9 @@ using System.ComponentModel.DataAnnotations;
 using Microsoft.Extensions.Options;
 using MongoDB.Driver;
 using OpenFinance.Coletor.Captura.Envio;
+using OpenFinance.Coletor.Captura.Gateway;
 using OpenFinance.Coletor.Catalogo;
+using OpenFinance.Coletor.Host.Gateway;
 using OpenFinance.Coletor.Infra.Envio;
 using OpenFinance.Coletor.Infra.Saude;
 using OpenFinance.Coletor.Operacao.Saude;
@@ -19,7 +21,10 @@ public sealed class ColetorOptions
 {
     public const string Secao = "Coletor";
 
-    /// <summary>Papéis deste processo: <c>coleta</c>, <c>operacao</c> ou os dois (research R9). Vazio liga os dois.</summary>
+    /// <summary>
+    /// Papéis deste processo: <c>coleta</c>, <c>operacao</c> e <c>gateway</c> (research R9 da spec 001, R1 da spec 003).
+    /// Vazio liga todos; o gateway, só com <c>Coletor:Gateway:Proxy:Url</c> configurado.
+    /// </summary>
     public IList<string> Papeis { get; init; } = [];
 
     [Required]
@@ -41,7 +46,7 @@ public sealed class ConexaoOptions
 /// <summary>Valida as opções além das anotações.</summary>
 internal sealed class ValidacaoDoColetor : IValidateOptions<ColetorOptions>
 {
-    private static readonly string[] PapeisValidos = ["coleta", "operacao"];
+    private static readonly string[] PapeisValidos = ["coleta", "operacao", "gateway"];
 
     public ValidateOptionsResult Validate(string? name, ColetorOptions options)
     {
@@ -58,7 +63,7 @@ internal sealed class ValidacaoDoColetor : IValidateOptions<ColetorOptions>
 
         falhas.AddRange(options.Papeis
             .Where(p => !PapeisValidos.Contains(p, StringComparer.OrdinalIgnoreCase))
-            .Select(p => $"Coletor:Papeis tem um papel desconhecido: {p}. Use coleta ou operacao."));
+            .Select(p => $"Coletor:Papeis tem um papel desconhecido: {p}. Use coleta, operacao ou gateway."));
         return falhas.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(falhas);
     }
 }
@@ -100,7 +105,9 @@ public static class Composicao
         servicos.AdicionarVerificacao<VerificacaoDoRedis>();
         servicos.AdicionarVerificacao<VerificacaoDoCatalogo>();
         servicos.AddProblemDetails();
-        AdicionarEnvio(builder);
+        var papeis = builder.Configuration.GetSection(ColetorOptions.Secao).Get<ColetorOptions>() ?? new ColetorOptions();
+        var gateway = ComposicaoDoGateway.Adicionar(builder, papeis);
+        AdicionarEnvio(builder, papeis, gateway);
 
         var otlp = !string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]);
         builder.Logging.AddOpenTelemetry(o =>
@@ -114,7 +121,7 @@ public static class Composicao
         var telemetria = servicos.AddOpenTelemetry()
             .ConfigureResource(r => r.AddService(NomeDoServico))
             .WithTracing(t => t.AddAspNetCoreInstrumentation())
-            .WithMetrics(m => m.AddAspNetCoreInstrumentation().AddMeter(MetricasDoEnvio.NomeDoMedidor));
+            .WithMetrics(m => m.AddAspNetCoreInstrumentation().AddMeter(MetricasDoEnvio.NomeDoMedidor, MetricasDoGateway.NomeDoMedidor));
         if (otlp)
         {
             telemetria.WithTracing(t => t.AddOtlpExporter()).WithMetrics(m => m.AddOtlpExporter());
@@ -123,17 +130,23 @@ public static class Composicao
         var app = builder.Build();
         app.UseExceptionHandler();
         app.MapearSaude();
+        if (gateway)
+        {
+            app.MapearGateway(app.Services.GetRequiredService<OpcoesDoGateway>());
+        }
+
         return app;
     }
 
     /// <summary>
     /// O envio aos ingestores (spec 002). No papel <c>coleta</c>, com o buffer durável no MongoDB
-    /// (ADR-005). Os dois destinos entram na prontidão (FR-025).
+    /// (ADR-005); só no papel <c>gateway</c>, com o buffer em memória. Os dois destinos entram na
+    /// prontidão (FR-025).
     /// </summary>
-    private static void AdicionarEnvio(WebApplicationBuilder builder)
+    private static void AdicionarEnvio(WebApplicationBuilder builder, ColetorOptions papeis, bool gateway)
     {
-        var papeis = builder.Configuration.GetSection(ColetorOptions.Secao).Get<ColetorOptions>() ?? new ColetorOptions();
-        if (!papeis.TemPapel("coleta"))
+        var coleta = papeis.TemPapel("coleta");
+        if (!coleta && !gateway)
         {
             return;
         }
@@ -141,10 +154,14 @@ public static class Composicao
         var envio = builder.Configuration.GetSection(OpcoesDoEnvio.Secao).Get<OpcoesDoEnvio>() ?? new OpcoesDoEnvio();
         var duravel = builder.Configuration.GetSection("Coletor:Mongo").Get<OpcoesDoBufferDuravel>() ?? new OpcoesDoBufferDuravel();
         var servicos = builder.Services;
-        servicos.AddSingleton(duravel);
-        servicos.AdicionarEnvioDeEventos(envio).UsarBufferDeEnvio<BufferDuravelMongo>();
-        servicos.AddSingleton<IRegistroDeAceites, RegistroDeAceites>();
-        servicos.AddSingleton<IAvisosDeDesistencia, AvisosDeDesistencia>();
+        servicos.AdicionarEnvioDeEventos(envio);
+        if (coleta)
+        {
+            servicos.AddSingleton(duravel);
+            servicos.UsarBufferDeEnvio<BufferDuravelMongo>();
+            servicos.AddSingleton<IRegistroDeAceites, RegistroDeAceites>();
+            servicos.AddSingleton<IAvisosDeDesistencia, AvisosDeDesistencia>();
+        }
         foreach (var destino in Enum.GetValues<Destino>())
         {
             servicos.AddSingleton<IVerificacaoDeProntidao>(sp => new VerificacaoDoDestino(destino, sp.GetRequiredService<IEstadoDoEnvio>()));

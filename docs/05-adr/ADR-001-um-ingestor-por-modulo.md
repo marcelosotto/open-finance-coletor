@@ -3,6 +3,8 @@
 **Status:** Proposto. A decisão é do usuário, de 22/11/2026, e a ADR aguarda a aprovação do staff de engenharia.
 **Data:** 2026-11-22
 
+> **Revisto pelo [ADR-010](ADR-010-gateway-de-medicao.md) (24/11/2026):** quem envia aos ingestores passa a ser o Coletor, pelo pipeline de medição que roda no gateway, e não uma biblioteca nos sistemas. A decisão de um ingestor por módulo não muda.
+
 ## Contexto
 O Coletor produz dados para dois módulos:
 - o **Validador MQD**, que recebe o corpo das respostas e o resumo das paginações;

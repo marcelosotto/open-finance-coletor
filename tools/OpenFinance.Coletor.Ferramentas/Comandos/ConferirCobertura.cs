@@ -21,7 +21,7 @@ internal static partial class ConferirCobertura
 
         var minimoDoDominio = double.Parse(opcoes.Valor("dominio", "100"), CultureInfo.InvariantCulture);
         var minimoTotal = double.Parse(opcoes.Valor("total", "80"), CultureInfo.InvariantCulture);
-        var filtro = Glob(opcoes.Valor("filtro-dominio", "OpenFinance.Coletor.Dominio.*;OpenFinance.Coletor.Catalogo.Dominio.*;OpenFinance.Coletor.Captura.Envio.Dominio.*;OpenFinance.Coletor.Contrato.Eventos.*;OpenFinance.Coletor.Contrato.IdDoEvento"));
+        var filtro = Glob(opcoes.Valor("filtro-dominio", "OpenFinance.Coletor.Dominio.*;OpenFinance.Coletor.Catalogo.Dominio.*;OpenFinance.Coletor.Captura.Envio.Dominio.*;OpenFinance.Coletor.Contrato.Eventos.*;OpenFinance.Coletor.Contrato.IdDoEvento;OpenFinance.Coletor.Captura.Gateway.Dominio.*;OpenFinance.Coletor.Pseudonimo.Dominio.*"));
 
         var linhas = new Dictionary<(string Arquivo, int Numero), Linha>();
         foreach (var relatorio in relatorios)

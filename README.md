@@ -1,7 +1,7 @@
 # Coletor Open Finance
 
 O Coletor faz três coisas:
-- captura todo o tráfego Open Finance da instituição, como receptora e como transmissora, com uma biblioteca nos sistemas que chamam e nas APIs que respondem;
+- mede todo o tráfego Open Finance que a instituição faz como receptora, como gateway de medição na frente do proxy do fornecedor ([ADR-010](docs/05-adr/ADR-010-gateway-de-medicao.md));
 - coleta ativamente os dados dos consentimentos vigentes, dentro dos limites oficiais;
 - envia tudo, num contrato de envio versionado, ao ingestor do **Validador MQD** (qualidade das respostas) e ao do **Validador PCM** (métricas de cada chamada).
 
@@ -15,7 +15,9 @@ A [spec 001](specs/001-fundacao-e-catalogo/spec.md) (fundação e catálogo) est
 - a leitura da chave do HMAC pelo BFF depende do time de segurança ([Q16](docs/07-gerenciamento/perguntas.md#q16)).
 
 ## Rodar local
-Pré-requisitos: .NET SDK 10 e Docker com Compose v2. O roteiro completo, com as provas de cada portão, está nos quickstarts da [spec 001](specs/001-fundacao-e-catalogo/quickstart.md) e da [spec 002](specs/002-contrato-e-envio/quickstart.md). O `docker compose` sobe também os ingestores falsos dos Validadores, nas portas 18190 (MQD) e 18191 (PCM).
+Pré-requisitos: .NET SDK 10 e Docker com Compose v2. O roteiro completo, com as provas de cada portão, está nos quickstarts da [spec 001](specs/001-fundacao-e-catalogo/quickstart.md), da [spec 002](specs/002-contrato-e-envio/quickstart.md) e da [spec 003](specs/003-gateway-de-medicao/quickstart.md). O `docker compose` sobe também os ingestores falsos dos Validadores, nas portas 18190 (MQD) e 18191 (PCM), e o proxy falso do fornecedor, na porta 18192.
+
+O gateway de medição ([ADR-010](docs/05-adr/ADR-010-gateway-de-medicao.md)) fica no perfil `coletor`, na porta 8180. Os sistemas chamam `/gateway/{consentId}/{rota do Open Finance}` com o token no `Authorization`, como chamariam o proxy. O gateway repassa ao proxy falso, devolve a resposta sem mudança e manda as medições aos ingestores falsos. Os consentimentos de teste ficam em `config/consentimentos-de-teste.json`, e a chave do pseudônimo é a falsa do ambiente local.
 
 ```powershell
 docker compose up -d --wait
@@ -31,8 +33,9 @@ dotnet test OpenFinance.Coletor.slnx
 
 | Pasta | Conteúdo |
 |---|---|
-| `src/` | Os projetos do [C4 — Código](docs/02-arquitetura/c4/C4-codigo.md). Nesta fase só `Catalogo`, `Operacao` (saúde), `Infra` (verificações) e `Host` têm código |
-| `tools/OpenFinance.Coletor.Ferramentas` | `specs baixar`, `specs verificar`, `specs diferencas`, `catalogo gerar`, `catalogo conferir` e `cobertura conferir` |
+| `src/` | Os projetos do [C4 — Código](docs/02-arquitetura/c4/C4-codigo.md): `Catalogo`, `Contrato`, `Captura` (envio e gateway), `Pseudonimo`, `Operacao` (saúde), `Infra` e `Host` |
+| `tools/OpenFinance.Coletor.Ferramentas` | `specs baixar`, `specs verificar`, `specs diferencas`, `catalogo gerar`, `catalogo conferir`, `cobertura conferir`, `envio carga` e `gateway carga` |
+| `tools/OpenFinance.Coletor.IngestorFalso` e `tools/OpenFinance.Coletor.ProxyFalso` | Os ingestores falsos dos Validadores e o proxy falso do fornecedor, para os testes e o ambiente local |
 | `tests/` | Unidade, integração (Testcontainers), arquitetura e aceitação (Reqnroll com os `.feature` de `docs/`) |
 | `specs.lock.json` e `config/tabela-de-endpoints.json` | As specs oficiais fixadas por commit e a tabela oficial F02, iguais às do Simulator |
 
@@ -51,7 +54,7 @@ dotnet test OpenFinance.Coletor.slnx
 | [openapi](openapi/coletor-operacao.yaml) | Contrato OpenAPI 3.1 da API de operação, chamada pelo BFF do back-office |
 
 ## Plataforma
-O Coletor é quem captura e envia. O Validador MQD e o Validador PCM têm cada um o seu ingestor e recebem os eventos direto da biblioteca. O Simulator faz o papel das transmissoras nos ambientes de teste. Tudo aparece no back-office da plataforma, dentro do portal interno da instituição, com um menu por módulo. As telas falam com um BFF único, que chama a [API de operação](docs/01-requisitos/api-de-operacao.md) do Coletor.
+O Coletor é quem captura e envia. O Validador MQD e o Validador PCM têm cada um o seu ingestor e recebem os eventos direto do Coletor. O Simulator faz o papel do proxy do fornecedor e das transmissoras nos ambientes de teste. Tudo aparece no back-office da plataforma, dentro do portal interno da instituição, com um menu por módulo. As telas falam com um BFF único, que chama a [API de operação](docs/01-requisitos/api-de-operacao.md) do Coletor.
 
 ## Spec Kit
 As specs seguem a [sequência de specs](docs/07-gerenciamento/sequencia-de-specs.md), no fluxo `/speckit-specify` → `/speckit-clarify` → `/speckit-plan` → `/speckit-tasks` → `/speckit-analyze` → `/speckit-implement`.

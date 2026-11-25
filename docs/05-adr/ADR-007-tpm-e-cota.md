@@ -3,6 +3,8 @@
 **Status:** Proposto. A prioridade dos produtos é decisão do usuário ([Q11](../07-gerenciamento/perguntas.md#q11)). O meio de contar o consumo dos produtos é proposta deste documento.
 **Data:** 2026-11-22
 
+> **Revisto pelo [ADR-010](ADR-010-gateway-de-medicao.md) (24/11/2026):** as chamadas dos produtos passam pelo gateway de medição, e o Coletor conta as respostas 2XX ele mesmo. Não há envio de contagem por uma biblioteca nem endpoint para recebê-la.
+
 ## Contexto
 O limite de tráfego oficial vale por endpoint e por origem ([RN30](../01-requisitos/regras-de-negocio.md#rn30)). A POC controlava o ritmo por transmissora × **classe**, o que juntava endpoints diferentes no mesmo balde.
 
@@ -14,7 +16,7 @@ A cota mensal vale por endpoint, objeto, cliente e receptora. A receptora é a i
   - a coleta ativa usa no máximo **20%** da cota mensal, contando as repetições;
   - a coleta para quando o consumo total da instituição, dela e dos produtos, chega a **70%** da cota.
 - Uma reserva que não termina em 2XX é devolvida.
-- **Consumo dos produtos (proposta):** a biblioteca, no papel `CLIENT`, soma por minuto as respostas 2XX de endpoints com limite operacional. Ela envia essa contagem ao Coletor, por transmissora × endpoint × objeto × pseudônimo, num endpoint da API de operação. O envio é em segundo plano, e uma contagem perdida não para nada.
+- **Consumo dos produtos (entra na spec 005):** o gateway de medição conta, em segundo plano, as respostas 2XX dos produtos em endpoints com limite operacional, por transmissora × endpoint × objeto × pseudônimo, e soma ao consumo da coleta no Redis. Uma contagem perdida não para nada.
 
 ## Por que não é desvio da regra oficial
 A regra oficial é um teto, e usar menos que ele não a contraria. A fração do TPM e os dois tetos da cota são decisões de produto ([PR03](../00-visao-geral/premissas.md#pr03)).

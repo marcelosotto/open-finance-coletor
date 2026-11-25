@@ -29,6 +29,7 @@ public class FronteirasTests
     [Theory]
     [InlineData("Catalogo")]
     [InlineData("Captura")]
+    [InlineData("Pseudonimo")]
     public void A_biblioteca_nao_puxa_banco_nem_aspnet_nem_openapi(string projeto)
     {
         Conferir(projeto, Bancos);

@@ -12,6 +12,10 @@
     <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Consentimentos fictícios do ambiente local (spec 003); a spec 004 troca pelo registro real. -->
+    <None Include="../../config/consentimentos-de-teste.json" Link="config/consentimentos-de-teste.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="OpenFinance.Coletor.Testes.Unidade" />
     <InternalsVisibleTo Include="OpenFinance.Coletor.Testes.Integracao" />
     <InternalsVisibleTo Include="OpenFinance.Coletor.Testes.Aceitacao" />

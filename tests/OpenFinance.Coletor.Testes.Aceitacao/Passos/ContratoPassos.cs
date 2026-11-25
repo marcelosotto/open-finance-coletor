@@ -12,7 +12,7 @@ namespace OpenFinance.Coletor.Testes.Aceitacao.Passos;
 
 /// <summary>Passos de contrato-de-envio.feature (UC14, RN60, RN61, RN66).</summary>
 [Binding]
-public sealed class ContratoPassos(ContextoDoEnvio contexto)
+public sealed class ContratoPassos(ContextoDoEnvio contexto, ContextoDoGateway gateway)
 {
     private readonly List<JsonElement> _emitidos = [];
     private Evento? _preparado;
@@ -56,6 +56,14 @@ public sealed class ContratoPassos(ContextoDoEnvio contexto)
     [When("^sai o evento \"([^\"]*)\"$")]
     public void QuandoSaiOEvento(string tipo)
     {
+        if (gateway.RegistroDeDominio is not null)
+        {
+            // captura-de-trafego.feature (RN06): o evento sai do registro da chamada, pelo montador do gateway.
+            CapturaPassos.MontarDoRegistro(gateway);
+            Assert.Equal(tipo, gateway.EventoDoDominio!.Value.GetProperty("eventType").GetString());
+            return;
+        }
+
         var evento = _preparado ?? (tipo == TiposDeEvento.PaginacaoConcluida ? Exemplos.Paginacao("c-1") : null);
         Assert.NotNull(evento);
         Assert.Equal(tipo, evento.EventType);

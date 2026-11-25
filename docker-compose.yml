@@ -1,6 +1,6 @@
 # Ambiente local do Coletor (ADR-002, RNF11). Sobe com: docker compose up -d --wait
 # O perfil "coletor" acrescenta o Host: docker compose --profile coletor up -d --wait
-# Os ingestores falsos dos Validadores (spec 002) sobem junto. O Simulator entra na spec 005.
+# Os ingestores falsos dos Validadores (spec 002) e o proxy falso do fornecedor (spec 003) sobem junto. O Simulator entra no lugar do proxy falso quando aceitar o formato {consentId}/{rota}.
 # As portas no host têm padrões próprios do Coletor e podem ser trocadas por variável de ambiente.
 name: open-finance-coletor
 
@@ -95,6 +95,20 @@ services:
       timeout: 5s
       retries: 20
 
+  proxy-falso:
+    # Proxy falso do fornecedor de Open Finance (spec 003), até o Simulator aceitar {consentId}/{rota}.
+    build:
+      context: .
+      dockerfile: tools/OpenFinance.Coletor.ProxyFalso/Dockerfile
+    command: ["--prefixo", "/proxy", "--porta", "8080"]
+    ports:
+      - "${COLETOR_PORTA_PROXY:-18192}:8080"
+    healthcheck:
+      test: ["CMD", "dotnet", "OpenFinance.Coletor.ProxyFalso.dll", "--verificar", "http://localhost:8080/saude"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
   coletor:
     profiles: ["coletor"]
     build: .
@@ -105,7 +119,16 @@ services:
       Coletor__Redis__Conexao: redis:6379
       Coletor__Envio__Destinos__ValidadorMqd__Url: http://ingestor-mqd:8080
       Coletor__Envio__Destinos__ValidadorPcm__Url: http://ingestor-pcm:8080
+      Coletor__Gateway__Proxy__Url: http://proxy-falso:8080/proxy
+      # Identificadores e chave fictícios do ambiente local. Nunca usar fora dele.
+      Coletor__Gateway__ClientOrgId: aaaaaaaa-1111-4111-8111-111111111111
+      Coletor__Gateway__ClientSSId: cccccccc-3333-4333-8333-333333333333
+      Coletor__Pseudonimo__Versoes__0__Versao: local-1
+      Coletor__Pseudonimo__Versoes__0__Estado: ativa
+      Coletor__Pseudonimo__Versoes__0__Chave: Y29sZXRvci1jaGF2ZS1mYWxzYS1kby1hbWJpZW50ZS1sb2NhbA==
     depends_on:
+      proxy-falso:
+        condition: service_healthy
       mongodb:
         condition: service_healthy
       redis:

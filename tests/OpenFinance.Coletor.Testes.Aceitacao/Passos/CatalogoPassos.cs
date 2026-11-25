@@ -1,9 +1,10 @@
+extern alias ferramentas;
+using ferramentas::OpenFinance.Coletor.Ferramentas;
+using ferramentas::OpenFinance.Coletor.Ferramentas.Comandos;
 using OpenFinance.Coletor.Catalogo;
 using OpenFinance.Coletor.Catalogo.Dominio;
 using OpenFinance.Coletor.Catalogo.Leitura;
 using OpenFinance.Coletor.Catalogo.Travamento;
-using OpenFinance.Coletor.Ferramentas;
-using OpenFinance.Coletor.Ferramentas.Comandos;
 using Reqnroll;
 
 namespace OpenFinance.Coletor.Testes.Aceitacao.Passos;

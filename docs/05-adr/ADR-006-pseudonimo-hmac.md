@@ -3,6 +3,8 @@
 **Status:** Proposto. A decisão é do usuário, de 22/11/2026, e a ADR aguarda a aprovação do staff de engenharia e de conformidade. O [ADR-009](ADR-009-componente-de-pseudonimo.md) propõe que o BFF do back-office também leia a chave, pelo componente de pseudônimo; essa revisão depende do time de segurança.
 **Data:** 2026-11-22
 
+> **Revisto pelo [ADR-010](ADR-010-gateway-de-medicao.md) (24/11/2026):** não há mais biblioteca nos sistemas. Só o componente de pseudônimo lê a chave, dentro do Coletor (e, se aprovado, no BFF). O documento chega já como pseudônimo pelo registro de consentimentos.
+
 ## Contexto
 Na POC, o coletor calculava um SHA-256 com um sal fixo no arquivo de configuração, e o pipeline de telemetria aplicava um HMAC por cima. Por isso, o mesmo cliente tinha pseudônimos diferentes na coleta e no tráfego, e a busca por cliente falhava. Além disso, um SHA-256 com sal conhecido permite descobrir o CPF por força bruta.
 

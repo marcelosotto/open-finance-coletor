@@ -7,7 +7,7 @@ Relacionados: [regras de saúde](../01-requisitos/regras-de-negocio.md#saúde-e-
 ## Painel de saúde
 - **Semáforo** com o motivo em destaque, que nomeia o pior caso, por exemplo "Banco Lento com 2h de atraso (e mais 1 banco)" ([RN82](../01-requisitos/regras-de-negocio.md#rn82)).
 - **Tabela por transmissora:** vencidos, atraso, coletas na última hora, 429, 423 e 529, taxa de erro, quarentena e bloqueados ([RN81](../01-requisitos/regras-de-negocio.md#rn81)). A linha tem a cor do semáforo.
-- **Captura:** registros por segundo por papel e por sistema, URLs fora do catálogo, versão da biblioteca em cada sistema e descartes da biblioteca por motivo.
+- **Captura:** chamadas por segundo pelo gateway, atraso acrescentado (p99), respostas do proxy por status, URLs fora do catálogo, consentimentos desconhecidos e descartes por motivo.
 - **Envio:** ritmo de aceite e recusas por ingestor. No buffer durável da coleta: tamanho, idade do evento mais antigo e descartes por motivo.
 - **Base de transações:** registros gravados por hora e falhas de gravação.
 - **Instâncias:** ativas e paradas, com a hora do último ciclo ([RN80](../01-requisitos/regras-de-negocio.md#rn80)).
@@ -57,12 +57,26 @@ O envio (spec 002) publica o medidor `OpenFinance.Coletor.Envio`, exportado pelo
 | Métrica | Tipo | Dimensões |
 |---|---|---|
 | `coletor.envio.aceitos` | contador | `destino`, `event_type` |
-| `coletor.envio.descartes` | contador | `destino`, `motivo` (`fila_cheia`, `buffer_cheio`, `recusado_ingestor`, `lote_invalido`, `evento_grande_demais`, `envio_falhou`) |
+| `coletor.envio.descartes` | contador | `destino`, `motivo` (`fila_cheia`, `buffer_cheio`, `recusado_ingestor`, `lote_invalido`, `evento_grande_demais`, `envio_falhou`, `contexto_incompleto`) |
 | `coletor.envio.tentativas` | contador | `destino`, `resultado` (status HTTP ou `rede`) |
 | `coletor.envio.atraso` | histograma, em segundos, do `producedAt` ao aceite | `destino` |
 | `coletor.envio.buffer` | medidor, eventos no buffer | `destino` |
 
 Até a spec 007, os alertas são logs com nome próprio: `Envio.Descarte` (erro), `Envio.Desistencia` e `Envio.CredencialRecusada` (críticos) e `Envio.RespostaNaoEsperada` (erro). O descarte por fila cheia sai no primeiro e, depois, no máximo a cada 10 s, com a soma do período.
+
+## Métricas e alertas do gateway
+O gateway (spec 003) publica o medidor `OpenFinance.Coletor.Gateway`:
+
+| Métrica | Tipo | Dimensões |
+|---|---|---|
+| `coletor.gateway.chamadas` | contador | `resultado` (status do proxy, `timeout` ou `rede`) |
+| `coletor.gateway.descartes` | contador | `motivo` (`fila_cheia`, `contexto_incompleto`) |
+| `coletor.gateway.falhas_na_medicao` | contador | `etapa` (`registro` ou `processamento`) |
+| `coletor.gateway.fila` | medidor, registros esperando o processamento | — |
+
+Os descartes do gateway também somam em `coletor.envio.descartes`, no destino `ValidadorPcm`. Os logs com nome próprio são `Gateway.FalhaNaMedicao` (erro: a medição de uma chamada falhou e a resposta ao sistema não mudou), `Envio.Descarte` (erro, com o motivo `fila_cheia` ou `contexto_incompleto`), `Pseudonimo.VersoesTrocadas` (informação) e `Pseudonimo.VersoesRecusadas` (erro: a configuração nova da chave foi recusada e a anterior continua valendo). Nenhum log leva cabeçalho, URL com query, corpo nem documento.
+
+O filtro do MQD fica na seção `Coletor:FiltroMqd` e muda sem reiniciar. A versão em uso aparece em `/saude/pronto`, na dependência `Filtro do MQD: {versão}`.
 
 ## Saúde do processo e portão de merge
 - `/saude/vivo` responde 200 enquanto o processo está de pé. `/saude/pronto` responde 200 só com o MongoDB, o Redis, o catálogo e os dois destinos do envio prontos (um destino fica fora sem URL configurada ou pausado por 401); senão, 503 em `application/problem+json`, com o estado de cada dependência ([RN85](../01-requisitos/regras-de-negocio.md#rn85)). As duas rotas ficam sem autenticação, para a orquestração.

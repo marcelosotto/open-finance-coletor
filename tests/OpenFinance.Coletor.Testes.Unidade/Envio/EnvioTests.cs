@@ -91,7 +91,7 @@ public class OpcoesDoEnvioTests
     public void Os_textos_dos_motivos_e_destinos_sao_os_do_contrato()
     {
         Assert.Equal(
-            ["fila_cheia", "buffer_cheio", "recusado_ingestor", "lote_invalido", "evento_grande_demais", "envio_falhou"],
+            ["fila_cheia", "buffer_cheio", "recusado_ingestor", "lote_invalido", "evento_grande_demais", "envio_falhou", "contexto_incompleto"],
             Enum.GetValues<MotivoDeDescarte>().Select(m => m.Texto()));
         Assert.Equal("ValidadorMqd", Destino.ValidadorMqd.Texto());
         Assert.Equal("ValidadorPcm", Destino.ValidadorPcm.Texto());

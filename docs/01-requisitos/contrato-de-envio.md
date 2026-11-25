@@ -5,10 +5,11 @@
 
 Relacionados: [regras de negócio](regras-de-negocio.md) · [referências](../00-visao-geral/referencias.md) · [modelo de dados](../04-dados/modelo-de-dados.md) · [confronto com a POC](confronto-com-a-poc.md)
 
-**Quem produz:** a **biblioteca de captura** do Coletor ([ADR-003](../05-adr/ADR-003-captura-por-biblioteca.md)). Ela roda em três lugares:
-- nos sistemas da instituição que chamam outras participantes (`CLIENT`);
-- nas APIs da instituição que respondem a outras participantes (`SERVER`);
-- na coleta ativa do próprio Coletor (`CLIENT`, origem `coleta`).
+**Quem produz:** o **Coletor**, como gateway de medição na frente do proxy do fornecedor de Open Finance ([ADR-010](../05-adr/ADR-010-gateway-de-medicao.md)). Ele mede em dois lugares:
+- nas chamadas que os sistemas da instituição fazem a outras participantes, passando pelo gateway (`CLIENT`, origem `trafego`);
+- na coleta ativa do próprio Coletor, que passa pelo mesmo caminho (`CLIENT`, origem `coleta`).
+
+As chamadas que outras participantes fazem às APIs da instituição (`SERVER`) ficam fora da primeira versão ([Q19](../07-gerenciamento/perguntas.md#q19)). Neste documento, "a biblioteca" é o pipeline de medição e envio do Coletor (projetos `Captura` e `Contrato`), que roda dentro do gateway.
 
 **Quem recebe:** o **ingestor do Validador MQD** e o **ingestor do Validador PCM**. Cada módulo tem o seu ingestor, a sua fila, o seu validador e o seu armazenamento. Um campo só existe para o destino se estiver neste documento ([PR05](../00-visao-geral/premissas.md#pr05)).
 
@@ -56,10 +57,24 @@ Os Validadores só validam e avisam.
 ### Onde o evento espera o envio
 | Onde a biblioteca roda | Buffer | Garantia |
 |---|---|---|
-| Sistemas que chamam e APIs que respondem | Em memória, com limite, uma fila por destino | Se a fila encher, o evento é descartado e contado. Se o processo cair, o que estava no buffer se perde, e essa perda não tem contagem exata ([R14](../07-gerenciamento/riscos.md)). |
+| Gateway de medição (tráfego dos sistemas) | Em memória, com limite, uma fila por destino | Se a fila encher, o evento é descartado e contado, e a chamada segue. Se uma instância cair, o que estava no buffer dela se perde, e essa perda não tem contagem exata ([R14](../07-gerenciamento/riscos.md)). |
 | Coleta ativa | Durável, no MongoDB do Coletor | Uma queda não perde o evento. A data coberta só avança quando o evento é aceito pelos dois ingestores ([RN16](regras-de-negocio.md#rn16)). |
 
 Ver [ADR-005](../05-adr/ADR-005-buffer-de-envio.md).
+
+## <a id="contexto-da-captura"></a>Contexto da captura
+A chamada chega ao gateway como `{endereço do gateway}/{consentId}/{rota do Open Finance}`, com o token em `Authorization`. Ela não diz sozinha quem é o banco nem de quem é o dado, e o Coletor tira os dois do consentimento ([RN03a](regras-de-negocio.md#rn03a)):
+
+| Valor | De onde vem |
+|---|---|
+| `clientOrgId`, `clientSSId` | Configuração do Coletor: são da própria instituição |
+| `consentId` | Da URL |
+| `endpoint`, `apiVersion`, `path` | Da rota na URL, pelo catálogo ([RN04](regras-de-negocio.md#rn04)) |
+| `serverOrgId`, `endpointUriPrefix`, `documentHash` | Do registro de consentimentos do Coletor, pelo `consentId` ([UC03](casos-de-uso/README.md#uc03)). O `endpointUriPrefix` é o endereço do banco chamado, como no reporte oficial, e nunca o do proxy |
+| `accountHash` | Do recurso do consentimento ou das respostas de contas que passam pelo gateway |
+| `resourceId` | Da rota, quando ela traz o identificador do recurso |
+
+Sem o banco (consentimento desconhecido), o registro não vira evento: vai para o descarte com o motivo `contexto_incompleto`, contado e alertado. O token é repassado ao proxy e nunca é guardado nem logado.
 
 ## Envelope comum
 | Campo | Tipo | Obrigatório | Descrição |
@@ -69,7 +84,7 @@ Ver [ADR-005](../05-adr/ADR-005-buffer-de-envio.md).
 | `schemaVersion` | SemVer | Sim | Versão deste contrato |
 | `source` | `trafego` \| `coleta` \| `carga` | Sim | Tráfego de outro sistema, coleta ativa ou teste de carga |
 | `environment` | texto | Sim | Marca do ambiente ([RN09](regras-de-negocio.md#rn09)) |
-| `producer` | texto | Sim | Sistema que usa a biblioteca, versão da biblioteca e instância |
+| `producer` | texto | Sim | Quem produziu o evento (o Coletor), a versão e a instância |
 | `producedAt` | data-hora UTC com ms | Sim | Quando a biblioteca gerou o evento |
 
 ## <a id="chamada-capturada"></a>`chamada.capturada` (Validador PCM)
@@ -144,9 +159,9 @@ O texto que entra no HMAC é `conta|{compeCode}|{branchCode}|{number}|{checkDigi
 
 **Exemplo:** `compeCode` `001`, `branchCode` `6272`, `number` `0094088392`, `checkDigit` `4` viram `conta|001|6272|94088392|4`.
 
-**Como a biblioteca conhece a conta:**
-- **`SERVER`:** a API que responde informa a conta no contexto da captura, como já faz com o documento. A biblioteca calcula o HMAC em segundo plano e descarta a conta.
-- **`CLIENT`, no tráfego dos produtos:** a biblioteca lê as respostas 2XX de `GET /accounts/v2/accounts` e `GET /accounts/v2/accounts/{accountId}`, que ela já copia, e guarda em memória o par `accountId` → `accountHash`, com TTL de 24 h e teto de entradas. As chamadas seguintes com aquele `accountId` no caminho levam o `accountHash`. Sem o par (processo novo ou conta nunca listada), o campo fica vazio.
+**Como o Coletor conhece a conta:**
+- **Pelo consentimento:** o recurso da família Contas no registro de consentimentos já traz o `accountHash`.
+- **No tráfego dos produtos:** o gateway lê as respostas 2XX de `GET /accounts/v2/accounts` e `GET /accounts/v2/accounts/{accountId}`, que já passam por ele, e guarda em memória o par `accountId` → `accountHash`, com TTL de 24 h e teto de entradas. As chamadas seguintes com aquele `accountId` no caminho levam o `accountHash`. Sem o par (processo novo ou conta nunca listada), o campo fica vazio.
 - **`CLIENT`, na coleta ativa:** o worker guarda o `accountHash` no recurso do consentimento. Sem ele, o worker faz uma única chamada `GET /accounts/v2/accounts/{accountId}` ao criar o fluxo, dentro da cota da coleta ([RN34](regras-de-negocio.md#rn34)).
 
 Cartão, investimentos e operações de crédito não têm `accountHash`: a spec não traz esses campos para eles.
@@ -210,7 +225,7 @@ O Validador MQD já aplicou as decisões (commit `354df2b`). Ver [conferência c
 | D5 | Chave de idempotência | `eventId` UUID nos três módulos | ✅ Resolvido |
 | D6 | Instantes | `timestamp`, `processTimespan` já calculado e `timeToFirstByte`, com os mesmos nomes do contrato de entrada do Validador PCM. `processTimespan` segue a release 2026D: até o último byte nos dois papéis ([F19](../00-visao-geral/referencias.md#f19)). A medida até o primeiro byte vai em `timeToFirstByte` | ✅ Resolvido |
 | D7 | Timeout | `statusCode` 408, com `outcome` = `timeout` | ✅ Resolvido |
-| D8 | Quem produz a medição `SERVER` | A biblioteca, como middleware nas APIs que respondem. É o mesmo jeito de medir nas duas pontas. O sistema de reporte não é a fonte. | ✅ Resolvido ([ADR-003](../05-adr/ADR-003-captura-por-biblioteca.md)) |
+| D8 | Quem produz a medição `SERVER` | Fora da primeira versão: as chamadas recebidas não passam pelo gateway de medição ([ADR-010](../05-adr/ADR-010-gateway-de-medicao.md)) | ⏳ Pendente ([Q19](../07-gerenciamento/perguntas.md#q19)) |
 | D9 | Respostas do ingestor | 202 com recusas por posição; 400, 413, 429 e 503 | ✅ Resolvido |
 | D10 | Lote | Até 5.000 eventos ou 5 MB, gzip | ✅ Resolvido |
 | D11 | Corpo grande | A biblioteca envia sempre `body`. O claim check com `bodyRef`, se for preciso, fica dentro do ingestor do Validador MQD. Acima do teto absoluto, o evento sai sem corpo e com `bodySkipReason` | ✅ Resolvido |

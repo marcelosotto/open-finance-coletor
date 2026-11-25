@@ -68,6 +68,21 @@ public sealed class GanchosDoEnvio(ContextoDoEnvio contexto, IUnitTestRuntimePro
     [BeforeScenario("spec-005")]
     public void AdiadoParaA005() => testes.TestIgnore("Adiado: depende da coleta ativa da spec 005.");
 
+    [BeforeScenario("spec-004")]
+    public void AdiadoParaA004() => testes.TestIgnore("Adiado: depende do registro real de consentimentos da spec 004.");
+
+    [BeforeScenario("spec-008")]
+    public void AdiadoParaA008() => testes.TestIgnore("Adiado: depende da API de operação da spec 008.");
+
+    [BeforeScenario("pendente-q19")]
+    public void PendenteQ19() => testes.TestIgnore("Pendente: o lado SERVER não passa pelo gateway (Q19).");
+
+    [BeforeScenario("pendente-lista-pcm")]
+    public void PendenteListaPcm() => testes.TestIgnore("Pendente: falta a captura da lista de endpoints aceitos pela PCM (RN93).");
+
+    [BeforeScenario("medido-pela-carga")]
+    public void MedidoPelaCarga() => testes.TestIgnore("Medido pela carga do gateway (quickstart da spec 003, SC-001), não no CI: tempo de relógio no CI é instável.");
+
     [AfterScenario]
     public async Task Encerrar() => await contexto.DisposeAsync();
 }

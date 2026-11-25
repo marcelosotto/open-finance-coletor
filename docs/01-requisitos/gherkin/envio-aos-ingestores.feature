@@ -6,8 +6,7 @@ Funcionalidade: Enviar os eventos ao ingestor de cada Validador
   Quero receber cada evento pelo menos uma vez
   Para não perder nenhuma chamada sem saber
 
-  # RN60. Depende da captura e do filtro do MQD: entra com a spec 003. A spec 002 cobre o destino de cada tipo de evento.
-  @spec-003
+  # RN60
   Esquema do Cenário: Cada chamada vira os eventos certos, cada um no seu destino
     Dado uma chamada <chamada>
     Então o Validador PCM deve receber <pcm>
@@ -19,6 +18,11 @@ Funcionalidade: Enviar os eventos ao ingestor de cada Validador
       | GET 500                                 | "chamada.capturada" | nada                                         |
       | GET 200 em URL fora do catálogo         | "chamada.capturada" | nada                                         |
       | POST 201 em /consents                   | "chamada.capturada" | nada                                         |
+
+    # A paginação completa depende da coleta ativa: entra com a spec 005.
+    @spec-005
+    Exemplos: Paginação da coleta ativa
+      | chamada                                 | pcm                 | mqd                                          |
       | GET que fecha uma paginação completa    | "chamada.capturada" | "resposta.capturada" e "paginacao.concluida" |
 
   # RN61
