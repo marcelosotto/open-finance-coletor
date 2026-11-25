@@ -98,7 +98,7 @@ description: "Lista de tarefas da spec 005: coleta e limites"
 - [X] T031 [P] Teste de memória: uma paginação de 100 páginas não aumenta a memória (SC-004)
 - [X] T032 [P] Atualizar `docs/08-operacao/README.md` com as métricas e os alertas da coleta, e o README
 - [X] T033 Rodar o pipeline no contêiner Linux e o `dotnet format`
-- [ ] T034 Rodar o quickstart com o Simulator, se o merge dele já tiver acontecido. **Pendente:** o branch do proxy do fornecedor ainda não foi mesclado no repositório do Simulator
+- [X] T034 Rodar o quickstart com o Simulator, se o merge dele já tiver acontecido. Rodou contra o Simulator com o organisationId em UUID: 3 consentimentos entraram pela conferência, os fluxos `recursos` e de transações terminaram em sucesso, a data coberta avançou, o PCM e o MQD receberam os eventos com a origem `coleta`, a cota ganhou uma chave por conta e a base de transações recebeu 2255 registros, sem documento, conta ou token em claro
 - [X] T035 Varrer o diff e as mensagens pelos termos proibidos antes de cada commit
 
 ## Dependencies
