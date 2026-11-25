@@ -125,7 +125,7 @@ Todos começam como **Rascunho**.
   4. O Coletor cria um fluxo por recurso e por fluxo ligado na configuração, nas famílias que o consentimento permite ([RN12](../regras-de-negocio.md#rn12)). O fluxo nasce vencido.
   5. Um evento de revogação, ou a expiração do consentimento, bloqueia os fluxos dele ([RN18](../regras-de-negocio.md#rn18)).
 - **Fluxo alternativo — recurso indisponível:** o fluxo nasce, mas fica fora da fila até a API de Recursos mostrar o recurso `AVAILABLE` ([RN11](../regras-de-negocio.md#rn11)).
-- **Fluxo alternativo — evento perdido:** a cada hora, uma só instância busca a lista inteira de consentimentos, página por página, e corrige a diferença: cria o que falta, atualiza o estado e bloqueia o que foi revogado. Um consentimento que o Coletor tem como ativo e que sumiu da lista é tratado como revogado ([RN18a](../regras-de-negocio.md#rn18a)).
+- **Fluxo alternativo — evento perdido:** a cada hora, uma só instância busca os consentimentos que mudaram desde a última conferência, página por página, e corrige a diferença: cria o que falta, atualiza o estado e bloqueia o que veio `REJECTED`. Uma vez por dia, ela lê a lista inteira. Um consentimento que o Coletor tem como ativo e que sumiu da lista inteira não é bloqueado: é contado e alertado ([RN18a](../regras-de-negocio.md#rn18a)).
 - **Fluxo alternativo — evento repetido ou fora de ordem:** o Coletor guarda só a versão mais nova de cada consentimento, pelo `atualizadoEm`, e não cria fluxo em dobro ([RN18a](../regras-de-negocio.md#rn18a)).
 - **Exceções:**
   - Sistema de consentimentos fora do ar na conferência → o Coletor conta, alerta e tenta na hora seguinte. Nada é bloqueado por falta de resposta.

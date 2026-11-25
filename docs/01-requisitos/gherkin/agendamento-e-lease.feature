@@ -109,10 +109,19 @@ Funcionalidade: Agendar e coletar ativamente os fluxos dos consentimentos
     Então o consentimento de João deve estar no Coletor, só com o pseudônimo do documento
 
   # RN18a
-  Cenário: Consentimento que sumiu da lista é tratado como revogado
-    Dado que a lista completa do sistema de consentimentos não traz o consentimento de Mariana
-    Quando roda a conferência periódica
-    Então os fluxos dele devem ficar bloqueados
+  Cenário: Consentimento que sumiu da lista inteira é alertado, sem bloqueio
+    Dado que a lista inteira do sistema de consentimentos não traz o consentimento ativo de Mariana
+    Quando roda a conferência diária
+    Então os fluxos dele devem continuar na fila
+    E a ausência deve ser contada e alertada com o consentId
+
+  # RN18a
+  Cenário: A conferência de hora em hora busca só o que mudou
+    Dado que a última conferência que deu certo começou às 09:00
+    E que só o consentimento de João mudou depois disso
+    Quando roda a conferência das 10:00
+    Então a lista deve ser pedida com atualizadoDesde 08:50
+    E só o consentimento de João deve ser regravado
 
   # RN18a
   Cenário: Lista que falhou no meio não bloqueia ninguém

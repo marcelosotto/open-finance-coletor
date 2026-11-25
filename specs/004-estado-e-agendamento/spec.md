@@ -17,6 +17,12 @@
 - **Cenários Gherkin:** [agendamento-e-lease.feature](../../docs/01-requisitos/gherkin/agendamento-e-lease.feature).
 - **Dependências:** a [spec 001](../001-fundacao-e-catalogo/spec.md) (MongoDB e ambiente local) e a [spec 003](../003-gateway-de-medicao/spec.md), cuja interface de registro de consentimentos passa a ter a implementação real.
 
+## Clarifications
+
+### Session 2026-11-25
+
+- Q: Como a conferência deve ler a lista de consentimentos, e o que o Coletor faz com um consentimento ativo que some dela? → A: De hora em hora, só o que mudou (`atualizadoDesde`, com 10 min de folga). A lista inteira, uma vez por dia, na subida com a base vazia e depois da troca da chave. Só `REJECTED` revoga; um ausente da lista inteira é contado e alertado, sem bloqueio.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - O Coletor mantém a base de consentimentos da instituição (Priority: P1) 🎯 MVP
@@ -31,12 +37,12 @@ Como engenheira de plataforma, quero que o Coletor tenha uma cópia mínima e at
 
 1. **Given** o evento de autorização do consentimento de Mariana, **When** o Coletor o recebe, **Then** a base traz o consentimento com o `serverOrgId`, o `endpointUriPrefix`, as permissões, a expiração e o `documentHash` de Mariana com a versão da chave, e nenhum documento em claro.
 2. **Given** o evento de criação do consentimento de João perdido, **When** roda a conferência, **Then** o consentimento de João aparece na base.
-3. **Given** o consentimento de Mariana ativo na base e ausente de uma lista completa, **When** roda a conferência, **Then** ele passa a revogado e os fluxos dele ficam bloqueados.
-4. **Given** a lista que falhou na segunda página, **When** roda a conferência, **Then** nada é bloqueado por ausência, e a falha é contada e alertada.
-5. **Given** a revogação de Mariana já gravada, **When** chega atrasado o evento de autorização com `atualizadoEm` anterior, **Then** nada muda.
+3. **Given** o consentimento de Mariana ativo na base e ausente da lista inteira, **When** roda a conferência diária, **Then** os fluxos dele continuam na fila, e a ausência é contada e alertada com o `consentId`.
+4. **Given** a lista que falhou na segunda página, **When** roda a conferência, **Then** a falha é contada e alertada, e a conferência seguinte pede o mesmo `atualizadoDesde`.5. **Given** a revogação de Mariana já gravada, **When** chega atrasado o evento de autorização com `atualizadoEm` anterior, **Then** nada muda.
 6. **Given** o mesmo evento entregue duas vezes, **When** o Coletor o processa, **Then** a base e os fluxos ficam como depois da primeira entrega.
 7. **Given** um evento fora do contrato, **When** ele chega, **Then** é descartado com o motivo `evento_invalido`, contado e alertado, e o consumo segue.
 8. **Given** duas instâncias no ar, **When** chega a hora da conferência, **Then** só uma delas chama a lista.
+9. **Given** a última conferência que deu certo começou às 09:00 e só o consentimento de João mudou depois, **When** roda a conferência das 10:00, **Then** a lista é pedida com `atualizadoDesde` 08:50 e só o consentimento de João é regravado.
 
 ---
 
@@ -113,8 +119,9 @@ Como engenheira de plataforma, quero que cada transmissora tenha o seu laço, pa
 
 ### Edge Cases
 
-- **Base vazia na subida:** a conferência roda logo, sem esperar a hora cheia. O mesmo vale se a última conferência terminou há mais de 1 hora.
-- **Troca da versão ativa da chave:** a base não guarda o documento em claro, então os pseudônimos novos só saem quando o consentimento volta da fonte. A conferência roda logo depois da troca. Até ela terminar, a base segue com a versão anterior, que continua `so-busca` ([RN77](../../docs/01-requisitos/regras-de-negocio.md#rn77)).
+- **Base vazia na subida:** a lista inteira é lida logo, sem esperar a hora cheia. Se a base tem dados e a última conferência que deu certo começou há mais de 1 hora, a conferência do que mudou roda logo.
+- **Consentimento que some da fonte:** não é bloqueado, porque só o `REJECTED` revoga. A ausência é alertada, e uma pessoa confere. Se ele estiver de fato revogado, a transmissora recusa a coleta, e a política de falha da spec 006 trata o caso.
+- **Troca da versão ativa da chave:** a base não guarda o documento em claro, então os pseudônimos novos só saem quando o consentimento volta da fonte. A lista inteira é lida logo depois da troca. Até ela terminar, a base segue com a versão anterior, que continua `so-busca` ([RN77](../../docs/01-requisitos/regras-de-negocio.md#rn77)).
 - **Tópico de eventos fora do ar:** o consumo tenta de novo, conta e alerta. A conferência cobre o que se perdeu.
 - **Revogação de um consentimento com fluxo em lease:** o fluxo fica bloqueado; a gravação do resultado da instância que trabalhava nele não o desbloqueia.
 - **Consentimento `AUTHORISED` de novo depois de `REJECTED`:** pela regra oficial, a rejeição é final. Uma versão mais nova em `AUTHORISED` com o mesmo `consentId` é tratada como evento fora do contrato e descartada.
@@ -131,9 +138,11 @@ Como engenheira de plataforma, quero que cada transmissora tenha o seu laço, pa
 - **FR-002**: Cada consentimento MUST ser gravado com `consentId`, `serverOrgId`, `endpointUriPrefix`, estado, permissões, expiração, `atualizadoEm`, `rejection`, `documentHash` com a versão da chave e, quando vierem, as contas com `accountHash` ([RN71](../../docs/01-requisitos/regras-de-negocio.md#rn71), [RN76](../../docs/01-requisitos/regras-de-negocio.md#rn76)). O documento e a conta em claro MUST NOT ser gravados nem logados.
 - **FR-003**: Vale só a versão mais nova de cada consentimento, pelo `atualizadoEm`. Uma versão igual ou mais antiga MUST NOT mudar nada ([RN18a](../../docs/01-requisitos/regras-de-negocio.md#rn18a)).
 - **FR-004**: Um evento fora do contrato MUST ser descartado com o motivo `evento_invalido`, contado e alertado, sem parar o consumo ([RN66](../../docs/01-requisitos/regras-de-negocio.md#rn66)).
-- **FR-005**: A conferência MUST rodar a cada hora (configurável), numa só instância por vez, e logo na subida quando a base estiver vazia ou a última conferência tiver mais de 1 hora. Ela MUST ler a lista inteira seguindo o `links.next` como veio.
-- **FR-006**: A conferência MUST criar o que falta e atualizar o que mudou, pela regra da FR-003. Só depois de uma lista **completa**, um consentimento ativo na base e ausente dela MUST passar a revogado. Uma lista que falhou no meio MUST NOT bloquear nada, e a falha MUST ser contada e alertada.
-- **FR-007**: A troca da versão ativa da chave MUST disparar uma conferência logo em seguida, que regrava os pseudônimos na versão nova.
+- **FR-005**: A conferência MUST rodar numa só instância por vez, seguindo o `links.next` como veio, de dois jeitos:
+  - **de hora em hora** (configurável): só o que mudou, com `atualizadoDesde` igual ao início da última conferência que deu certo menos 10 minutos (configurável). Também roda logo na subida quando a última conferência que deu certo tiver mais de 1 hora;
+  - **lista inteira**: uma vez por dia (horário configurável, padrão 03:00), logo na subida com a base vazia e depois da troca da chave (FR-007).
+- **FR-006**: A conferência MUST criar o que falta e atualizar o que mudou, pela regra da FR-003. Só o estado que veio da fonte revoga: um consentimento ativo na base e ausente da lista inteira MUST NOT ser bloqueado, e a ausência MUST ser contada e alertada com o `consentId`. Uma lista que falhou no meio MUST ser contada e alertada e MUST NOT avançar o início da última conferência que deu certo.
+- **FR-007**: A troca da versão ativa da chave MUST disparar a leitura da lista inteira logo em seguida, que regrava os pseudônimos na versão nova.
 - **FR-008**: A leitura do evento e da lista MUST ficar atrás de uma interface, para o formato real poder mudar sem mexer no resto ([ADR-011](../../docs/05-adr/ADR-011-contrato-de-consentimentos.md)).
 - **FR-009**: O registro de consentimentos do gateway (spec 003) MUST passar a ler esta base, com o cache que já tem. O arquivo de teste deixa de ser a fonte do Coletor no ambiente local.
 
@@ -172,6 +181,7 @@ Como engenheira de plataforma, quero que cada transmissora tenha o seu laço, pa
 - **Fluxo**: um recurso × um fluxo da configuração (ou o fluxo `recursos` do consentimento). Tem estado (`ativo`, `desligado`, `bloqueado`, `em_quarentena`), motivo, próximo vencimento, periodicidade e lease (instância, número e validade).
 - **Lease**: a posse temporária de um fluxo por uma instância, com o número que separa a posse atual das antigas.
 - **Configuração de fluxos**: fluxos ligados por família e periodicidade de cada um.
+- **Conferência**: o tipo (do que mudou ou lista inteira), o início, o fim, o resultado e o `atualizadoDesde` usado. O início da última que deu certo define o `atualizadoDesde` da seguinte.
 
 ## Success Criteria *(mandatory)*
 
@@ -180,7 +190,7 @@ Como engenheira de plataforma, quero que cada transmissora tenha o seu laço, pa
 - **SC-001**: Com 3 instâncias e 10.000 fluxos vencidos, 0 fluxos são trabalhados por duas instâncias ao mesmo tempo.
 - **SC-002**: Um fluxo cuja instância caiu volta a ser trabalhado em até 2 minutos e 10 segundos, e 100% das gravações atrasadas são recusadas.
 - **SC-003**: Uma revogação recebida por evento tira os fluxos do consentimento da fila em até 10 segundos; uma revogação cujo evento se perdeu, em até 1 hora e 10 minutos.
-- **SC-004**: Uma conferência de 100.000 consentimentos termina em até 5 minutos.
+- **SC-004**: Uma leitura da lista inteira com 600.000 consentimentos termina em até 30 minutos. Uma conferência de hora em hora com até 10.000 consentimentos mudados termina em até 1 minuto.
 - **SC-005**: Com o Banco Lento levando 10 s por fluxo, os fluxos vencidos do Banco Estável são pegos em até 10 segundos depois do vencimento.
 - **SC-006**: Um teste que percorre a base, os logs e os traces depois de eventos e conferências com documentos e contas conhecidos encontra 0 valores em claro.
 - **SC-007**: Uma mudança na configuração de fluxos vale em até 30 s em 100% das vezes, sem reiniciar.

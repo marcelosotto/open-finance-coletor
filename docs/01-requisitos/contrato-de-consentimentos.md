@@ -6,7 +6,7 @@ Relacionados: [UC03](casos-de-uso/README.md#uc03) · [RN18](regras-de-negocio.md
 
 O sistema de consentimentos fala com o Coletor de dois jeitos:
 - **por evento**, a cada mudança;
-- **pela lista**, que o Coletor lê de hora em hora para pegar um evento perdido.
+- **pela lista**, que o Coletor lê para pegar um evento perdido: de hora em hora, só o que mudou; uma vez por dia, inteira.
 
 Os dois usam o mesmo objeto de consentimento.
 
@@ -69,7 +69,7 @@ O `tipo` ajuda a ler o log, mas o Coletor decide pelo objeto: o que vale é o `e
 
 ## Lista
 
-`GET {base}/consentimentos?pagina=1&tamanho=500` → 200:
+`GET {base}/consentimentos?pagina=1&tamanho=500&atualizadoDesde=2026-11-25T08:50:00Z` → 200:
 
 ```json
 {
@@ -80,6 +80,8 @@ O `tipo` ajuda a ler o log, mas o Coletor decide pelo objeto: o que vale é o `e
 ```
 
 - Traz os consentimentos em todos os estados, para o Coletor ver os `REJECTED`.
+- `atualizadoDesde` é opcional, em ISO 8601 com fuso. Com ele, a lista traz só os consentimentos com `atualizadoEm` igual ou posterior. Sem ele, traz todos. Um valor inválido dá 400 em `application/problem+json`.
+- **Uso pelo Coletor:** de hora em hora, `atualizadoDesde` é o início da última conferência que deu certo menos 10 minutos (configurável), para cobrir relógios diferentes e gravações atrasadas. A lista inteira, sem o filtro, roda uma vez por dia, na subida com a base vazia e depois da troca da versão ativa da chave do pseudônimo ([RN18a](regras-de-negocio.md#rn18a)).
 - A ordem é estável, por `consentId`, para a paginação não pular nem repetir item.
 - `tamanho` vai de 1 a 1000, com padrão 500. Fora disso, a resposta é 400 em `application/problem+json`.
 - Sem próxima página, `links.next` fica ausente. O Coletor segue o `links.next` como veio. Um `links.next` relativo, como o do Simulator, vale a partir do endereço da lista.
@@ -93,6 +95,6 @@ O `tipo` ajuda a ler o log, mas o Coletor decide pelo objeto: o que vale é o `e
 | `REJECTED`, ou `expiraEm` no passado | Grava o estado e o `rejection` e bloqueia os fluxos do consentimento ([RN18](regras-de-negocio.md#rn18)) |
 | `AWAITING_AUTHORISATION` | Grava, sem fluxo |
 | `atualizadoEm` igual ou mais antigo que o gravado | Nada muda |
-| Ativo no Coletor e ausente de uma lista completa | Tratado como revogado ([RN18a](regras-de-negocio.md#rn18a)) |
+| Ativo no Coletor e ausente da lista inteira | Nada muda nos fluxos. A ausência é contada e alertada com o `consentId` ([RN18a](regras-de-negocio.md#rn18a)) |
 
-Uma lista que falhou no meio não conta como completa: o Coletor não bloqueia nada por ausência nessa rodada.
+Só o estado que veio da fonte revoga. Uma lista que falhou no meio é contada e alertada, e a conferência seguinte usa o mesmo `atualizadoDesde`, porque essa rodada não deu certo.
