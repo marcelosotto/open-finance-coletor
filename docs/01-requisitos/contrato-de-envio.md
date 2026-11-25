@@ -70,7 +70,7 @@ A chamada chega ao gateway como `{endereço do gateway}/{consentId}/{rota do Ope
 | `clientOrgId`, `clientSSId` | Configuração do Coletor: são da própria instituição |
 | `consentId` | Da URL |
 | `endpoint`, `apiVersion`, `path` | Da rota na URL, pelo catálogo ([RN04](regras-de-negocio.md#rn04)) |
-| `serverOrgId`, `documentHash` | Do registro de consentimentos do Coletor, pelo `consentId` ([UC03](casos-de-uso/README.md#uc03)) |
+| `serverOrgId`, `endpointUriPrefix`, `documentHash` | Do registro de consentimentos do Coletor, pelo `consentId` ([UC03](casos-de-uso/README.md#uc03)). O `endpointUriPrefix` é o endereço do banco chamado, como no reporte oficial, e nunca o do proxy |
 | `accountHash` | Do recurso do consentimento ou das respostas de contas que passam pelo gateway |
 | `resourceId` | Da rota, quando ela traz o identificador do recurso |
 

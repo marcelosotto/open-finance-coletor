@@ -130,7 +130,7 @@ Como time do Validador MQD, quero receber o corpo só das respostas que eu valid
 
 - **FR-001**: O Coletor MUST aceitar chamadas no formato `{endereço do gateway}/{consentId}/{rota do Open Finance}`, com qualquer método, query string, cabeçalhos e corpo, e repassá-las ao proxy do fornecedor configurado, no mesmo formato ([ADR-010](../../docs/05-adr/ADR-010-gateway-de-medicao.md)).
 - **FR-002**: A resposta do proxy MUST voltar ao sistema sem mudança de status, cabeçalhos (salvo os de salto) nem corpo, no mesmo ritmo em que chega.
-- **FR-003**: Sem resposta do proxy em 15 s, o Coletor MUST responder 504; com o proxy inacessível, 502. Uma URL sem consentimento ou sem rota MUST receber 400 em `problem+json`, sem chamar o proxy.
+- **FR-003**: Sem resposta do proxy em 15 s, o Coletor MUST responder 504; com o proxy inacessível, 502. Depois dos cabeçalhos, 15 s sem nenhum byte do corpo MUST encerrar a leitura, com o evento como `timeout`. Uma URL sem consentimento ou sem rota MUST receber 400 em `problem+json`, sem chamar o proxy.
 - **FR-004**: O endereço do proxy MUST vir da configuração. No ambiente local, é o Simulator.
 - **FR-005**: No caminho da chamada, o Coletor MUST só repassar, copiar e enfileirar. Consulta de consentimento, identificação, pseudônimo, filtro e montagem MUST rodar em segundo plano ([RN05](../../docs/01-requisitos/regras-de-negocio.md#rn05)).
 - **FR-006**: O gateway MUST acrescentar no máximo 10 ms no p99 da chamada e poder rodar em várias instâncias, sem estado no caminho da chamada ([RNF01](../../docs/01-requisitos/requisitos.md#rnf01), [RNF15](../../docs/01-requisitos/requisitos.md#rnf15)).

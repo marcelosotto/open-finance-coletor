@@ -20,6 +20,7 @@ Cada item traz a decisão, o motivo e as alternativas. O contexto técnico do pl
   - A requisição de entrada vira uma `HttpRequestMessage` para `{proxy}/{consentId}/{rota}{query}`, com o mesmo método, os cabeçalhos (salvo os de salto e o `Host`) e o corpo em streaming.
   - Os cabeçalhos de salto não passam, nos dois sentidos: `Connection`, `Keep-Alive`, `Proxy-Connection`, `TE`, `Trailer`, `Transfer-Encoding` e `Upgrade` (RFC 9110).
   - Timeout de 15 s até os cabeçalhos da resposta, com o relógio injetado. Estourou: 504. Falha de conexão: 502.
+  - Depois dos cabeçalhos, a leitura do corpo também é encerrada depois de 15 s sem nenhum byte do proxy. A resposta ao sistema é interrompida, e o evento sai como `timeout`.
 - **Motivo:** sem dependência nova (princípio IX). O repasse é simples: um destino, sem balanceamento nem reescrita de rota.
 - **Alternativas:** YARP, a biblioteca de proxy reverso da Microsoft (dependência nova e mais do que o necessário); um `DelegatingHandler` (não serve: o gateway é servidor de um lado e cliente do outro).
 
@@ -53,7 +54,7 @@ Cada item traz a decisão, o motivo e as alternativas. O contexto técnico do pl
 ## R6. O registro de consentimentos
 
 - **Decisão:**
-  - `IRegistroDeConsentimentos.ResolverAsync(consentId)` devolve `ConsentimentoResolvido?`, com `serverOrgId`, `documentHash`, `hmacKeyVersion` e as contas (`accountId` → `accountHash`).
+  - `IRegistroDeConsentimentos.ResolverAsync(consentId)` devolve `ConsentimentoResolvido?`, com `serverOrgId`, `endpointUriPrefix` (o endereço do banco, como a PCM oficial define; nunca o do proxy), `documentHash`, `hmacKeyVersion` e as contas (`accountId` → `accountHash`).
   - A implementação desta spec lê `config/consentimentos-de-teste.json`, no formato combinado com o Simulator, e pseudonimiza o documento e as contas na carga. O documento em claro não fica em memória depois disso.
   - Um cache em memória de 5 minutos fica na frente da consulta, para a spec 004 trocar a implementação sem mudar o custo.
 - **Motivo:** a spec decidiu que o banco e o cliente vêm do consentimento ([RN03a](../../docs/01-requisitos/regras-de-negocio.md#rn03a)). O arquivo vem do Simulator, que está sendo adaptado numa sessão paralela.
@@ -96,9 +97,8 @@ Cada item traz a decisão, o motivo e as alternativas. O contexto técnico do pl
 ## R12. Cenários Gherkin
 
 - **Decisão:** o projeto de aceitação liga `captura-de-trafego.feature` e `privacidade.feature`. Os cenários que dependem de outra spec ganham, em `docs/`, a tag da spec que os cobre, e o gancho da spec 002 passa a ignorá-las com o motivo:
-  - `@spec-004`: a busca e o registro real de consentimentos;
-  - `@spec-005`: a paginação da coleta ativa, a versão desligada para a coleta e a base de transações;
-  - `@spec-008`: a busca do back-office;
+  - `@spec-005`: a paginação da coleta ativa, a versão desligada para a coleta, a base de transações e o exemplo da paginação completa do esquema da RN60;
+  - `@spec-004` e `@spec-008`: nenhum cenário usa essas tags hoje; o gancho já as ignora para as próximas specs;
   - `@pendente-q19`: o lado `SERVER`;
   - `@pendente-lista-pcm`: a lista de endpoints aceitos pela PCM.
   - A tag `@spec-003` das features da spec 002 sai, e esses cenários passam a rodar.

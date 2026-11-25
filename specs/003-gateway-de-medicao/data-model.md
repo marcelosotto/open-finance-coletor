@@ -13,7 +13,7 @@ Montado no caminho da chamada. Nunca leva cabeçalho de credencial (RN73).
 | `captureId` | UUID v4 | Gerado na chegada; dá o `eventId` dos eventos ([R2 da spec 002](../002-contrato-e-envio/research.md#r2-eventid-em-uuid-v5)) |
 | `consentId` | texto | Da URL ([R5](research.md#r5-lendo-a-url-do-gateway)) |
 | `metodo`, `rota`, `query` | texto | Da URL. A `rota` começa por `/open-banking/`, ou é `/token` ou `/register` |
-| `endpointUriPrefix` | texto | O endereço do proxy configurado, até 200 caracteres |
+| `endpointUriPrefix` | texto | Do consentimento resolvido: o endereço do banco chamado, `https://{host}/{prefixo antes de /open-banking}`, como a PCM oficial define. Em `/token` e `/register`, a URL inteira do banco. Nunca o endereço do proxy |
 | `fapiEnviado`, `fapiRecebido` | texto | O `x-fapi-interaction-id` da requisição e o da resposta |
 | `timestamp`, `primeiroByte`, `ultimoByte` | instante | Antes do primeiro byte enviado ao proxy, no primeiro e no último byte recebidos dele |
 | `desfecho` | `response`, `timeout`, `connection-failure` | Do repasse ([RN06a](../../docs/01-requisitos/regras-de-negocio.md#rn06a)) |
@@ -29,6 +29,7 @@ Montado no caminho da chamada. Nunca leva cabeçalho de credencial (RN73).
 |---|---|---|
 | `consentId` | texto | Chave |
 | `serverOrgId` | UUID | O banco do consentimento |
+| `endpointUriPrefix` | texto, até 200 | O endereço do banco chamado, como no reporte oficial da PCM. Na spec 004, vem do Diretório; aqui, do arquivo de teste |
 | `documentHash` | 64 hex | Calculado na carga; o documento em claro é descartado |
 | `hmacKeyVersion` | texto | A versão usada no cálculo |
 | `contas` | `accountId` → `accountHash` | Calculadas na carga, pela normalização da RN76 |

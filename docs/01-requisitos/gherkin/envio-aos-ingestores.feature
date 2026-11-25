@@ -18,6 +18,11 @@ Funcionalidade: Enviar os eventos ao ingestor de cada Validador
       | GET 500                                 | "chamada.capturada" | nada                                         |
       | GET 200 em URL fora do catálogo         | "chamada.capturada" | nada                                         |
       | POST 201 em /consents                   | "chamada.capturada" | nada                                         |
+
+    # A paginação completa depende da coleta ativa: entra com a spec 005.
+    @spec-005
+    Exemplos: Paginação da coleta ativa
+      | chamada                                 | pcm                 | mqd                                          |
       | GET que fecha uma paginação completa    | "chamada.capturada" | "resposta.capturada" e "paginacao.concluida" |
 
   # RN61

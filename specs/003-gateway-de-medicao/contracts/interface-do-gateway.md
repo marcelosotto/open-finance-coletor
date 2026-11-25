@@ -19,6 +19,7 @@ Authorization: Bearer <token>
 |---|---|
 | O proxy respondeu | Exatamente o status, os cabeçalhos (salvo os de salto) e o corpo do proxy, no ritmo em que chegam |
 | O proxy não respondeu os cabeçalhos em 15 s | 504 em `problem+json` |
+| O proxy mandou os cabeçalhos e ficou 15 s sem mandar nenhum byte do corpo | A resposta é interrompida; o evento sai como `timeout` |
 | O proxy está inacessível | 502 em `problem+json` |
 | URL sem consentimento, sem rota ou com rota fora do formato | 400 em `problem+json`, sem chamar o proxy |
 
