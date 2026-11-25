@@ -87,8 +87,7 @@ Funcionalidade: Respeitar os limites oficiais da transmissora
 
   # RN35
   Cenário: O consumo dos produtos entra na conta
-    Dado que a biblioteca no app da Instituição A contou 10 respostas 2XX de "/accounts/{accountId}/balances" para a conta de Mariana no mês
-    E enviou a contagem ao Coletor
+    Dado que o gateway mediu 10 respostas 2XX de um app da Instituição A em "/accounts/{accountId}/balances" para a conta de Mariana no mês
     Quando o Coletor calcula a cota disponível desse endpoint, objeto e cliente
     Então deve somar as 10 respostas ao consumo total
 
@@ -112,8 +111,8 @@ Funcionalidade: Respeitar os limites oficiais da transmissora
   # RN38
   Cenário: 529 reduz o ritmo naquela transmissora
     Dado que o Banco Instável responde 529
-    Então o Coletor deve somar uma falha
-    E reduzir o ritmo no Banco Instável pelo tempo configurado
+    Então a coleta deve terminar com o desfecho "falha_transitoria"
+    E o Coletor deve reduzir o ritmo no Banco Instável pelo tempo configurado
 
   # RN39
   Cenário: O Coletor desiste depois do timeout oficial
