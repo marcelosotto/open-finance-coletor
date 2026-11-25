@@ -23,8 +23,6 @@ public sealed class OpcoesDaColetaAtiva
 
     public OpcoesDoAceite Aceite { get; set; } = new();
 
-    /// <summary>Versões desligadas para a coleta, como <c>accounts:v1</c> (RN92).</summary>
-    public IList<string> VersoesDesligadas { get; } = [];
 
     /// <summary>O timeout oficial de cada chamada (RN39).</summary>
     public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(15);

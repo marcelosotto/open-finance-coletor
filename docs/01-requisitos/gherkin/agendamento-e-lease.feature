@@ -37,6 +37,20 @@ Funcionalidade: Agendar e coletar ativamente os fluxos dos consentimentos
     Quando o engenheiro liga um fluxo novo na configuração
     Então o fluxo deve valer sem deploy
 
+  # UC12, RN84
+  Cenário: A mudança de configuração fica no histórico
+    Dado a configuração de fluxos na versão 1
+    Quando Rafael muda a periodicidade das faturas com a versão 1 e um motivo
+    Então a configuração deve ficar na versão 2
+    E o histórico deve ter usuário, data, motivo, antes e depois
+
+  # UC12
+  Cenário: Mudança com versão antiga é recusada
+    Dado a configuração de fluxos na versão 2
+    Quando alguém muda a configuração com a versão 1
+    Então a mudança deve ser recusada
+    E a configuração deve ficar na versão 2
+
   # RN13
   Esquema do Cenário: A janela sai da data coberta
     Dado que hoje é 2026-11-22

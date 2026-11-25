@@ -195,15 +195,76 @@ public sealed class ExecucaoDaColetaTests(ContainersFixture containers) : IAsync
         Assert.Equal(MesDaCota.InicioDoMesSeguinte(DateTimeOffset.UtcNow), resultado.ProximoVencimento);
     }
 
+    private const string RecusaDoProxy = """{"type":"urn:proxy:token-recusado","title":"Token do proxy recusado"}""";
+
     [Fact]
-    public async Task Um_401_do_proxy_pede_token_novo_uma_vez()
+    public async Task Um_401_do_proxy_pede_token_novo_uma_vez_e_nao_bloqueia()
     {
-        _ambiente.Banco.Falhar(1, new FalhaProgramada(401), new FalhaProgramada(401));
+        _ambiente.Banco.Falhar(1, new FalhaProgramada(401, Corpo: RecusaDoProxy), new FalhaProgramada(401, Corpo: RecusaDoProxy));
 
         var resultado = await _ambiente.Execucao.ExecutarAsync(_ambiente.Transacoes(), CancellationToken.None);
 
-        Assert.Equal(DesfechoDaColeta.NaoAutorizado, resultado.Desfecho);
+        Assert.Equal((DesfechoDaColeta.FalhaTransitoria, "token_do_proxy_recusado"), (resultado.Desfecho, resultado.CodigoDeErro));
         Assert.Equal(2, _ambiente.Banco.Recebidas.Count);
+    }
+
+    [Fact]
+    public async Task Um_401_do_proxy_seguido_de_sucesso_coleta()
+    {
+        _ambiente.Banco.Falhar(1, new FalhaProgramada(401, Corpo: RecusaDoProxy));
+
+        var resultado = await _ambiente.Execucao.ExecutarAsync(_ambiente.Transacoes(), CancellationToken.None);
+
+        Assert.Equal(DesfechoDaColeta.Sucesso, resultado.Desfecho);
+    }
+
+    [Fact]
+    public async Task Um_401_do_banco_no_envelope_do_open_finance_e_consentimento_sem_validade()
+    {
+        _ambiente.Banco.Falhar(1, new FalhaProgramada(401));
+
+        var resultado = await _ambiente.Execucao.ExecutarAsync(_ambiente.Transacoes(), CancellationToken.None);
+
+        Assert.Equal((DesfechoDaColeta.NaoAutorizado, "401"), (resultado.Desfecho, resultado.CodigoDeErro));
+        Assert.Single(_ambiente.Banco.Recebidas);
+    }
+
+    [Theory]
+    [InlineData("STATUS_RESOURCE_TEMPORARILY_UNAVAILABLE", DesfechoDaColeta.RecursoIndisponivelTemporario, "STATUS_RESOURCE_TEMPORARILY_UNAVAILABLE")]
+    [InlineData("STATUS_RESOURCE_PENDING_AUTHORISATION", DesfechoDaColeta.RecursoIndisponivelTemporario, "STATUS_RESOURCE_PENDING_AUTHORISATION")]
+    [InlineData("STATUS_RESOURCE_UNAVAILABLE", DesfechoDaColeta.RecursoIndisponivel, "STATUS_RESOURCE_UNAVAILABLE")]
+    [InlineData("FORBIDDEN", DesfechoDaColeta.FalhaTransitoria, "403")]
+    public async Task O_403_depende_do_estado_do_recurso(string codigo, string desfecho, string codigoGravado)
+    {
+        _ambiente.Banco.Falhar(1, new FalhaProgramada(403, Corpo: $$"""{"errors":[{"code":"{{codigo}}","title":"x","detail":"x"}]}"""));
+
+        var resultado = await _ambiente.Execucao.ExecutarAsync(_ambiente.Transacoes(), CancellationToken.None);
+
+        Assert.Equal((desfecho, codigoGravado), (resultado.Desfecho, resultado.CodigoDeErro));
+        Assert.Single(_ambiente.Banco.Recebidas);
+    }
+
+    [Theory]
+    [InlineData("PARAMETRO_INVALIDO")]
+    [InlineData("PARAMETRO_NAO_INFORMADO")]
+    public async Task O_422_de_parametro_e_defeito_nosso_e_alerta(string codigo)
+    {
+        _ambiente.Banco.Falhar(1, new FalhaProgramada(422, Corpo: $$"""{"errors":[{"code":"{{codigo}}","title":"x","detail":"x"}]}"""));
+
+        var resultado = await _ambiente.Execucao.ExecutarAsync(_ambiente.Transacoes(), CancellationToken.None);
+
+        Assert.Equal((DesfechoDaColeta.ParametroInvalido, codigo), (resultado.Desfecho, resultado.CodigoDeErro));
+        Assert.Equal(1, _ambiente.Coleta.Medidas.Soma("coletor.coleta.parametros_invalidos", ("codigo", codigo)));
+    }
+
+    [Fact]
+    public async Task Outro_status_e_falha_transitoria_com_o_codigo()
+    {
+        _ambiente.Banco.Falhar(1, new FalhaProgramada(404));
+
+        var resultado = await _ambiente.Execucao.ExecutarAsync(_ambiente.Transacoes(), CancellationToken.None);
+
+        Assert.Equal((DesfechoDaColeta.FalhaTransitoria, "404"), (resultado.Desfecho, resultado.CodigoDeErro));
     }
 
     [Fact]
@@ -223,7 +284,7 @@ public sealed class ExecucaoDaColetaTests(ContainersFixture containers) : IAsync
     [Fact]
     public async Task Uma_versao_desligada_nao_e_usada()
     {
-        _ambiente.Opcoes.VersoesDesligadas.Add("accounts:v2");
+        _ambiente.DesligarVersao("accounts:v2");
 
         var resultado = await _ambiente.Execucao.ExecutarAsync(_ambiente.Transacoes(), CancellationToken.None);
 

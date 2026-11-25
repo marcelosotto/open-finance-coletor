@@ -15,6 +15,12 @@ internal sealed class ExecucaoFalsa : IExecucaoDeFluxo
 
     public void Atrasar(string transmissora, TimeSpan atraso) => _atrasos[transmissora] = atraso;
 
+    /// <summary>O resultado devolvido em cada execução (padrão: sucesso).</summary>
+    public ResultadoDaExecucao Resultado { get; set; } = new("sucesso");
+
+    /// <summary>Roda no meio da execução, antes do resultado: para mudar o fluxo enquanto ele é coletado.</summary>
+    public Func<FluxoPego, Task>? Durante { get; set; }
+
     public async Task<ResultadoDaExecucao> ExecutarAsync(FluxoPego fluxo, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(fluxo);
@@ -24,7 +30,12 @@ internal sealed class ExecucaoFalsa : IExecucaoDeFluxo
             await Task.Delay(atraso, cancellationToken);
         }
 
+        if (Durante is { } durante)
+        {
+            await durante(fluxo);
+        }
+
         Execucoes.Enqueue((fluxo, inicio, DateTimeOffset.UtcNow));
-        return new ResultadoDaExecucao("sucesso");
+        return Resultado;
     }
 }

@@ -15,6 +15,9 @@ public static class MotivosDoFluxo
     public const string ConsentimentoRevogado = "consentimento_revogado";
     public const string ConsentimentoVencido = "consentimento_vencido";
     public const string FluxoDesligado = "fluxo_desligado";
+    public const string NaoAutorizado = "nao_autorizado";
+    public const string RecursoIndisponivel = "recurso_indisponivel";
+    public const string FalhasSeguidas = "falhas_seguidas";
 }
 
 /// <summary>

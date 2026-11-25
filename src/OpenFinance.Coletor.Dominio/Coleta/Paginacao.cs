@@ -92,8 +92,11 @@ public static class DesfechoDaColeta
     public const string PaginacaoRecusada = "paginacao_recusada";
     public const string NaoAutorizado = "nao_autorizado";
     public const string FalhaNoEnvio = "falha_no_envio";
+    public const string ParametroInvalido = "parametro_invalido";
+    public const string RecursoIndisponivelTemporario = "recurso_indisponivel_temporario";
+    public const string RecursoIndisponivel = "recurso_indisponivel";
 
-    /// <summary>O primeiro passo do backoff da RN50, até a spec 006.</summary>
+    /// <summary>A espera do <c>falha_no_envio</c> e o primeiro passo do backoff da RN50.</summary>
     public static readonly TimeSpan EsperaDeFalha = TimeSpan.FromMinutes(5);
 
     public static readonly TimeSpan RetryPadrao = TimeSpan.FromSeconds(60);

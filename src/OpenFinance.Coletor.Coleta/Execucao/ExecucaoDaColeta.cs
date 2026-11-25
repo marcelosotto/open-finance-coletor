@@ -48,7 +48,8 @@ public sealed partial class ExecucaoDaColeta(
     OpcoesDaColetaAtiva opcoes,
     MetricasDaColeta metricas,
     TimeProvider relogio,
-    ILogger<ExecucaoDaColeta> log) : IExecucaoDeFluxo
+    ILogger<ExecucaoDaColeta> log,
+    OpenFinance.Coletor.Coleta.Fluxos.IConfiguracaoDeFluxosAtual? configuracao = null) : IExecucaoDeFluxo
 {
     private static readonly OpcoesDoFiltroMqd FiltroDaColeta = new();
 
@@ -70,19 +71,19 @@ public sealed partial class ExecucaoDaColeta(
         var agora = relogio.GetUtcNow();
         if (RotasDaColeta.Para(fluxo.Familia, fluxo.Fluxo) is not { } rota)
         {
-            return Falha(DesfechoDaColeta.FalhaTransitoria, agora);
+            return Falha(DesfechoDaColeta.FalhaTransitoria, agora, codigo: "rota_desconhecida");
         }
 
         if (await consentimentos.ObterAsync(fluxo.ConsentId, cancellationToken).ConfigureAwait(false) is not { } consentimento
             || !consentimento.AtivoEm(agora))
         {
-            return Falha(DesfechoDaColeta.FalhaTransitoria, agora);
+            return Falha(DesfechoDaColeta.FalhaTransitoria, agora, codigo: "consentimento_inativo");
         }
 
         var janela = CalculoDaJanela.Calcular(rota, fluxo.DataCoberta, FusoDaColeta.Hoje(agora));
         if (Operacao(rota.Api, janela.Caminho) is not { } operacao)
         {
-            return Falha(DesfechoDaColeta.FalhaTransitoria, agora);
+            return Falha(DesfechoDaColeta.FalhaTransitoria, agora, codigo: "operacao_fora_do_catalogo");
         }
 
         var endpoint = operacao.Endpoint;
@@ -133,7 +134,7 @@ public sealed partial class ExecucaoDaColeta(
             if (relogio.GetUtcNow() - inicio > opcoes.Paginacao.Teto)
             {
                 await DevolverAsync(coleta).ConfigureAwait(false);
-                return Falha(DesfechoDaColeta.FalhaTransitoria, relogio.GetUtcNow(), coleta.CorrelationId);
+                return Falha(DesfechoDaColeta.FalhaTransitoria, relogio.GetUtcNow(), coleta.CorrelationId, "teto_da_paginacao");
             }
 
             var (resposta, desfecho) = await BuscarPaginaAsync(coleta, caminho, numero, cancellationToken).ConfigureAwait(false);
@@ -160,7 +161,7 @@ public sealed partial class ExecucaoDaColeta(
             if (coleta.Rota.Paginada && pagina.Next is not null && caminho is null)
             {
                 await DevolverAsync(coleta).ConfigureAwait(false);
-                return Falha(DesfechoDaColeta.FalhaTransitoria, relogio.GetUtcNow(), coleta.CorrelationId);
+                return Falha(DesfechoDaColeta.FalhaTransitoria, relogio.GetUtcNow(), coleta.CorrelationId, "next_fora_do_formato");
             }
         }
 
@@ -229,13 +230,23 @@ public sealed partial class ExecucaoDaColeta(
             {
                 case >= 200 and < 300:
                     return (new Pagina(resposta.Corpo, fapi), null);
+                case 401 when CodigosDeErro.TemEnvelopeDoOpenFinance(resposta.Corpo):
+                    // O 401 do banco vem no envelope do Open Finance: consentimento sem validade (RN52, research R4).
+                    await DevolverAsync(coleta).ConfigureAwait(false);
+                    return (null, Falha(DesfechoDaColeta.NaoAutorizado, relogio.GetUtcNow(), coleta.CorrelationId, "401"));
                 case 401 when !tokenRecusado:
                     tokenRecusado = true;
                     await token.InvalidarAsync(valor, cancellationToken).ConfigureAwait(false);
                     continue;
                 case 401:
+                    // O proxy recusou o token renovado: não é o consentimento, então não bloqueia (UC05).
                     await DevolverAsync(coleta).ConfigureAwait(false);
-                    return (null, Falha(DesfechoDaColeta.NaoAutorizado, relogio.GetUtcNow(), coleta.CorrelationId));
+                    metricas.TokenRecusado();
+                    TokenRecusado(log, coleta.Fluxo.Transmissora);
+                    return (null, Falha(DesfechoDaColeta.FalhaTransitoria, relogio.GetUtcNow(), coleta.CorrelationId, "token_do_proxy_recusado"));
+                case 403:
+                    await DevolverAsync(coleta).ConfigureAwait(false);
+                    return (null, Falha403(CodigosDeErro.Ler(resposta.Corpo), relogio.GetUtcNow(), coleta.CorrelationId));
                 case 423:
                     await DevolverAsync(coleta).ConfigureAwait(false);
                     return (null, Falha(DesfechoDaColeta.LimiteMensal, relogio.GetUtcNow(), coleta.CorrelationId));
@@ -250,7 +261,13 @@ public sealed partial class ExecucaoDaColeta(
                     continue;
                 case 422 when ChaveDePaginacaoRecusada(resposta.Corpo):
                     await DevolverAsync(coleta).ConfigureAwait(false);
-                    return (null, Falha(DesfechoDaColeta.PaginacaoRecusada, relogio.GetUtcNow(), coleta.CorrelationId));
+                    return (null, Falha(DesfechoDaColeta.PaginacaoRecusada, relogio.GetUtcNow(), coleta.CorrelationId, "PAGINATION_KEY"));
+                case 422 when CodigosDeErro.ParametroDo422(CodigosDeErro.Ler(resposta.Corpo)) is { } parametro:
+                    // Defeito do Coletor ou do catálogo: conta falha e alerta o time (RN54).
+                    await DevolverAsync(coleta).ConfigureAwait(false);
+                    metricas.ParametroInvalido(coleta.Endpoint, parametro);
+                    ParametroRecusado(log, coleta.Endpoint, parametro);
+                    return (null, Falha(DesfechoDaColeta.ParametroInvalido, relogio.GetUtcNow(), coleta.CorrelationId, parametro));
                 case 529:
                     await trafego.FrearAsync(coleta.Fluxo.Transmissora, cancellationToken).ConfigureAwait(false);
                     break;
@@ -259,14 +276,18 @@ public sealed partial class ExecucaoDaColeta(
                     break;
                 default:
                     await DevolverAsync(coleta).ConfigureAwait(false);
-                    return (null, Falha(DesfechoDaColeta.FalhaTransitoria, relogio.GetUtcNow(), coleta.CorrelationId));
+                    return (null, Falha(DesfechoDaColeta.FalhaTransitoria, relogio.GetUtcNow(), coleta.CorrelationId, status.Value.ToString(CultureInfo.InvariantCulture)));
             }
 
             // 5xx, 529, timeout ou rede: a mesma URL, até o número de repetições, com espera crescente (RN44).
             if (repeticoes >= opcoes.Paginacao.Repeticoes)
             {
                 await DevolverAsync(coleta).ConfigureAwait(false);
-                return (null, Falha(resposta.Timeout ? DesfechoDaColeta.Timeout : DesfechoDaColeta.FalhaTransitoria, relogio.GetUtcNow(), coleta.CorrelationId));
+                return (null, Falha(
+                    resposta.Timeout ? DesfechoDaColeta.Timeout : DesfechoDaColeta.FalhaTransitoria,
+                    relogio.GetUtcNow(),
+                    coleta.CorrelationId,
+                    resposta.Timeout ? "timeout" : status?.ToString(CultureInfo.InvariantCulture) ?? "rede"));
             }
 
             var espera = opcoes.Paginacao.EsperaInicial * Math.Pow(2, repeticoes);
@@ -378,7 +399,7 @@ public sealed partial class ExecucaoDaColeta(
         foreach (var operacao in catalogo.Operacoes)
         {
             if (operacao.Api != api || operacao.Caminho != caminho || operacao.Metodo != "GET"
-                || opcoes.VersoesDesligadas.Contains($"{api}:{operacao.VersaoNaUrl}", StringComparer.OrdinalIgnoreCase))
+                || configuracao?.Atual.VersaoDesligada(api, operacao.VersaoNaUrl) == true)
             {
                 continue;
             }
@@ -469,8 +490,22 @@ public sealed partial class ExecucaoDaColeta(
     private static int NumeroDaVersao(string versao) =>
         int.TryParse(versao.TrimStart('v', 'V'), NumberStyles.None, CultureInfo.InvariantCulture, out var numero) ? numero : 0;
 
-    private static ResultadoDaExecucao Falha(string desfecho, DateTimeOffset agora, string? correlationId = null) =>
-        new(desfecho, DesfechoDaColeta.ProximoVencimento(desfecho, agora), CorrelationId: correlationId);
+    private static ResultadoDaExecucao Falha(string desfecho, DateTimeOffset agora, string? correlationId = null, string? codigo = null) =>
+        new(desfecho, DesfechoDaColeta.ProximoVencimento(desfecho, agora), CorrelationId: correlationId, CodigoDeErro: codigo ?? desfecho);
+
+    /// <summary>O desfecho do 403 pelo código do recurso (RN53), com o código que decidiu. Sem código conhecido, falha transitória.</summary>
+    private static ResultadoDaExecucao Falha403(IReadOnlyList<string> codigos, DateTimeOffset agora, string correlationId)
+    {
+        for (var i = 0; i < codigos.Count; i++)
+        {
+            if (CodigosDeErro.DesfechoDo403([codigos[i]]) is { } desfecho)
+            {
+                return Falha(desfecho, agora, correlationId, codigos[i]);
+            }
+        }
+
+        return Falha(DesfechoDaColeta.FalhaTransitoria, agora, correlationId, "403");
+    }
 
     /// <summary>Uma reserva que ainda não virou consumo é devolvida (RN34). Depois da 2XX, não faz nada.</summary>
     private async Task DevolverAsync(Coleta coleta)
@@ -481,6 +516,12 @@ public sealed partial class ExecucaoDaColeta(
             await cota.DevolverAsync(chave, CancellationToken.None).ConfigureAwait(false);
         }
     }
+
+    [LoggerMessage(EventId = 5003, EventName = "Coleta.TokenRecusado", Level = LogLevel.Error, Message = "O proxy recusou o token do proxy duas vezes na coleta da transmissora {Transmissora}; confira a credencial do proxy")]
+    private static partial void TokenRecusado(ILogger logger, string transmissora);
+
+    [LoggerMessage(EventId = 5004, EventName = "Coleta.ParametroRecusado", Level = LogLevel.Error, Message = "A transmissora recusou um parâmetro da coleta em {Endpoint} ({Codigo}): defeito do Coletor ou do catálogo (RN54)")]
+    private static partial void ParametroRecusado(ILogger logger, string endpoint, string codigo);
 
     [LoggerMessage(EventId = 5001, EventName = "Coleta.SemSucesso", Level = LogLevel.Information, Message = "Coleta do fluxo {Fluxo} terminou com {Desfecho}")]
     private static partial void ColetaSemSucesso(ILogger logger, string fluxo, string desfecho);

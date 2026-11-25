@@ -24,6 +24,12 @@ public sealed class MetricasDaColeta : IDisposable
     private readonly Counter<long> _reservas;
     private readonly Counter<long> _consumoDosProdutos;
     private readonly Counter<long> _paginasNaBase;
+    private readonly Counter<long> _quarentenas;
+    private readonly Counter<long> _bloqueios;
+    private readonly Counter<long> _parametrosInvalidos;
+    private readonly Counter<long> _tokenRecusado;
+    private readonly Counter<long> _reativacoes;
+    private readonly Counter<long> _configuracoes;
     private readonly bool _dono;
     private Func<IEnumerable<Measurement<long>>> _porEstado = () => [];
     private Func<IEnumerable<Measurement<long>>> _vencidos = () => [];
@@ -48,6 +54,12 @@ public sealed class MetricasDaColeta : IDisposable
         _reservas = _medidor.CreateCounter<long>("coletor.coleta.reservas", description: "Reservas de cota, por resultado (aceita, teto).");
         _consumoDosProdutos = _medidor.CreateCounter<long>("coletor.coleta.consumo_dos_produtos", description: "Respostas 2XX dos produtos contadas na cota, por resultado (contada, perdida).");
         _paginasNaBase = _medidor.CreateCounter<long>("coletor.coleta.base_de_transacoes", description: "Páginas gravadas na base de transações, por resultado (gravada, falha).");
+        _quarentenas = _medidor.CreateCounter<long>("coletor.coleta.quarentenas", description: "Fluxos que entraram em quarentena pela quinta falha seguida, por transmissora (RN51).");
+        _bloqueios = _medidor.CreateCounter<long>("coletor.coleta.bloqueios", description: "Fluxos bloqueados pela coleta, por motivo (RN52, RN53).");
+        _parametrosInvalidos = _medidor.CreateCounter<long>("coletor.coleta.parametros_invalidos", description: "422 de parâmetro: defeito do Coletor ou do catálogo, por endpoint e código (RN54).");
+        _tokenRecusado = _medidor.CreateCounter<long>("coletor.coleta.token_recusado", description: "Coletas encerradas porque o proxy recusou o token duas vezes.");
+        _reativacoes = _medidor.CreateCounter<long>("coletor.fluxos.reativacoes", description: "Fluxos reativados ou recusados na reativação, por resultado (RN55).");
+        _configuracoes = _medidor.CreateCounter<long>("coletor.fluxos.configuracoes", description: "Mudanças da configuração de fluxos, por resultado (gravada, recusada, versao_antiga).");
         _medidor.CreateObservableGauge("coletor.consentimentos.por_estado", () => _porEstado(), description: "Consentimentos na base, por estado.");
         _medidor.CreateObservableGauge("coletor.fluxos.vencidos", () => _vencidos(), description: "Fluxos na fila e vencidos, por transmissora.");
     }
@@ -90,6 +102,19 @@ public sealed class MetricasDaColeta : IDisposable
     public void Reserva(string resultado) => _reservas.Add(1, new KeyValuePair<string, object?>("resultado", resultado));
 
     public void ConsumoDosProdutos(string resultado) => _consumoDosProdutos.Add(1, new KeyValuePair<string, object?>("resultado", resultado));
+
+    public void Quarentena(string transmissora) => _quarentenas.Add(1, new KeyValuePair<string, object?>("transmissora", transmissora));
+
+    public void Bloqueio(string motivo) => _bloqueios.Add(1, new KeyValuePair<string, object?>("motivo", motivo));
+
+    public void ParametroInvalido(string endpoint, string codigo) =>
+        _parametrosInvalidos.Add(1, new KeyValuePair<string, object?>("endpoint", endpoint), new KeyValuePair<string, object?>("codigo", codigo));
+
+    public void TokenRecusado() => _tokenRecusado.Add(1);
+
+    public void Reativacao(string resultado) => _reativacoes.Add(1, new KeyValuePair<string, object?>("resultado", resultado));
+
+    public void Configuracao(string resultado) => _configuracoes.Add(1, new KeyValuePair<string, object?>("resultado", resultado));
 
     public void PaginaNaBase(string resultado) => _paginasNaBase.Add(1, new KeyValuePair<string, object?>("resultado", resultado));
 

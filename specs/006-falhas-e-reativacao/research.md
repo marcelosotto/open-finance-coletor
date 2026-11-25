@@ -44,6 +44,7 @@
 
 - **Decision:** `GET /open-banking/consents/{versão}/consents/{consentId}` pelo proxy, com o token do proxy e a ficha de TPM do endpoint, sem cota (o catálogo não dá limite mensal a esse endpoint). Lê `data.status`. Sem resposta, com erro ou status diferente de `AUTHORISED`, recusa.
 - **Rationale:** [RN55](../../docs/01-requisitos/regras-de-negocio.md#rn55); o mesmo caminho da coleta, então o Simulator e o banco falso já atendem.
+- **Limite desta spec:** a conferência não gera `chamada.capturada`. É uma chamada da operação, rara, feita antes da reativação; a captura dela entra com a API do back-office (spec 008), que é por onde a reativação passa a vir.
 
 ## R8. A ferramenta de operação
 

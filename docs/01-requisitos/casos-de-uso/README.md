@@ -171,7 +171,7 @@ Todos começam como **Rascunho**.
 - **Fluxo alternativo — sem cota:** a coleta chegou a 20% ou a instituição chegou a 70% → não chama e agenda para o mês seguinte ([RN34](../regras-de-negocio.md#rn34), [RN37](../regras-de-negocio.md#rn37)).
 - **Fluxo alternativo — foto:** pagamentos de empréstimo, sem datas nem paginação ([RN14](../regras-de-negocio.md#rn14)).
 - **Fluxo alternativo — token do proxy recusado:** o proxy responde 401 → o Coletor pede um token novo uma vez e repete; se for recusado de novo, encerra a coleta com falha e alerta.
-- **Exceções:** ver [UC07](#uc07). Até a spec 006, um desfecho de falha só grava o desfecho e deixa o fluxo vencer de novo pela periodicidade.
+- **Exceções:** ver [UC07](#uc07): cada desfecho tem a reação da tabela de desfechos, com o backoff, a quarentena e o bloqueio.
 - **Fora deste caso de uso:** a política de falha, o backoff e a quarentena são da spec 006 ([UC07](#uc07)).
 - **Regras:** [RN10](../regras-de-negocio.md#rn10) a [RN19](../regras-de-negocio.md#rn19), [RN30](../regras-de-negocio.md#rn30) a [RN39](../regras-de-negocio.md#rn39).
 - **Exemplo:** o fluxo de transações da conta de Mariana, coberto até ontem, vai por `/transactions-current` de ontem até hoje. O Coletor chama `{proxy}/urn:bancoestavel:MARIANA01/open-banking/accounts/v2/accounts/{accountId}/transactions-current?fromBookingDate=...&toBookingDate=...&page-size=1000` com o token do proxy, e o proxy chama o Banco Estável com o token do consentimento.
