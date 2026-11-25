@@ -20,7 +20,7 @@ dotnet test
 
 ## 2. Cobertura do domínio
 
-O CI roda o comando `cobertura conferir` da ferramenta sobre os relatórios do `dotnet test`, com o filtro de domínio acrescido de `OpenFinance.Coletor.Dominio.*`.
+O CI roda o comando `cobertura conferir` da ferramenta sobre os relatórios do `dotnet test`, com o filtro de domínio, que já inclui `OpenFinance.Coletor.Dominio.*`.
 
 **Esperado:** 100% no domínio e 80% no total.
 
