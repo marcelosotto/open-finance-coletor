@@ -113,22 +113,46 @@ Os logs com nome próprio do agendador e dos fluxos são:
 - `Agendamento.GravacaoRecusada` e `Agendamento.LeasePerdido` (aviso): uma instância perdeu a posse de um fluxo; outra o pegou;
 - `Agendamento.ExecucaoFalhou` e `Agendamento.CicloFalhou` (erro): o lease vence e o fluxo volta à fila;
 - `Agendamento.SemExecucao` (aviso): o processo subiu sem a execução de fluxo, que é da spec 005, e o agendador não roda;
-- `Fluxos.Ligado` (informação), `Fluxos.ConfiguracaoRecusada` e `Fluxos.ReconciliacaoFalhou` (erro): a configuração de fluxos em `Coletor:Fluxos` muda sem reiniciar; uma configuração nova inválida é recusada e a anterior continua;
+- `Fluxos.Ligado` e `Fluxos.ConfiguracaoAplicada` (informação), `Fluxos.ConfiguracaoRecusada` e `Fluxos.ReconciliacaoFalhou` (erro), `Fluxos.LeituraDaConfiguracaoFalhou` (aviso): a configuração de fluxos vive no MongoDB, na seção `fluxos` da coleção `configuracao`, com versão e histórico (spec 006). `Coletor:Fluxos` é só o valor inicial, gravado como versão 1 na primeira subida. Cada instância relê a seção a cada `Coletor:Fluxos:Releitura` (30 s); uma versão inválida é recusada e a anterior continua;
 - `Pseudonimo.ListaInteiraPedida` (informação): a base tem pseudônimos de outra versão da chave, e a lista inteira foi pedida para regravá-los.
 
 A coleta ativa (spec 005) soma ao mesmo medidor:
 
 | Métrica | Tipo | Dimensões |
 |---|---|---|
-| `coletor.coleta.coletas` | contador, coletas terminadas | `desfecho` (`sucesso`, `sem_cota`, `limite_mensal`, `aguardando_retry`, `falha_transitoria`, `timeout`, `paginacao_recusada`, `nao_autorizado`, `falha_no_envio`), `familia` |
+| `coletor.coleta.coletas` | contador, coletas terminadas | `desfecho` (`sucesso`, `sem_cota`, `limite_mensal`, `aguardando_retry`, `falha_transitoria`, `timeout`, `paginacao_recusada`, `parametro_invalido`, `recurso_indisponivel_temporario`, `recurso_indisponivel`, `nao_autorizado`, `falha_no_envio`), `familia` |
 | `coletor.coleta.requisicoes` | contador, requisições ao proxy | `resultado` (status, `timeout` ou `rede`) |
 | `coletor.coleta.esperas_de_ficha` | contador, esperas pelo minuto seguinte por falta de ficha de TPM | — |
 | `coletor.coleta.reservas` | contador, reservas de cota | `resultado` (`aceita`, `teto`) |
 | `coletor.coleta.base_de_transacoes` | contador, páginas na base de transações | `resultado` (`gravada`, `falha`) |
 
+As falhas e a reativação (spec 006) somam ao mesmo medidor:
+
+| Métrica | Tipo | Dimensões |
+|---|---|---|
+| `coletor.coleta.quarentenas` | contador, fluxos que entraram em quarentena na quinta falha seguida ([RN51](../01-requisitos/regras-de-negocio.md#rn51)) | `transmissora` |
+| `coletor.coleta.bloqueios` | contador, fluxos bloqueados pela coleta | `motivo` (`nao_autorizado`, `recurso_indisponivel`) |
+| `coletor.coleta.parametros_invalidos` | contador, 422 de parâmetro: defeito do Coletor ou do catálogo ([RN54](../01-requisitos/regras-de-negocio.md#rn54)) | `endpoint`, `codigo` |
+| `coletor.coleta.token_recusado` | contador, coletas em que o proxy recusou o token duas vezes | — |
+| `coletor.fluxos.reativacoes` | contador, fluxos na reativação | `resultado` (`reativado`, `nao_reativavel`, `consentimento_revogado`, `consentimento_nao_autorizado`, `sem_resposta`, `pedido_recusado`) |
+| `coletor.fluxos.configuracoes` | contador, mudanças da configuração de fluxos | `resultado` (`gravada`, `recusada`, `versao_antiga`) |
+
+Cada fluxo guarda `falhasSeguidas`, `ultimoCodigoDeErro` e o `motivo` do bloqueio ou da quarentena. A reativação grava na coleção `auditoria`, e a mudança de configuração, na `historico`, com usuário, data, motivo, antes, depois e `correlationId`. Os logs são `Fluxos.EmQuarentena` e `Fluxos.Bloqueado` (aviso), `Coleta.TokenRecusado` e `Coleta.ParametroRecusado` (erro) e `Fluxos.Reativado` (informação).
+
+Até a API do back-office (spec 008), a operação usa a ferramenta, com a mesma configuração do Coletor (`Coletor__Mongo__Conexao`, `Coletor__Coleta__Proxy__*`, `Coletor__Redis__Conexao`) ou por opção:
+
+```powershell
+dotnet run --project tools/OpenFinance.Coletor.Ferramentas -- fluxos listar --estado em_quarentena
+dotnet run --project tools/OpenFinance.Coletor.Ferramentas -- fluxos reativar --transmissora <id> --estado em_quarentena --usuario otavio --motivo "janela fora do ar encerrada"
+dotnet run --project tools/OpenFinance.Coletor.Ferramentas -- fluxos configuracao
+dotnet run --project tools/OpenFinance.Coletor.Ferramentas -- fluxos configurar --arquivo config.json --versao 3 --usuario rafael --motivo "desliga a v2 das faturas"
+```
+
+Sem `--proxy`, os fluxos bloqueados não são reativados, porque o consentimento não pode ser conferido na transmissora ([RN55](../01-requisitos/regras-de-negocio.md#rn55)).
+
 O gateway conta o consumo dos produtos na cota da instituição e, numa falha, soma em `coletor.gateway.falhas_na_medicao{etapa="cota"}`. Os logs com nome próprio são `Coleta.SemSucesso` (informação, com o fluxo e o desfecho) e `Coleta.BaseDeTransacoesFalhou` (erro). Nenhum log leva o token do proxy.
 
-Alertas sugeridos até a spec 007: qualquer `coletor.consentimentos.conferencia.falhas` em duas rodadas seguidas; `coletor.consentimentos.ausentes` acima de zero; `coletor.consentimentos.versoes` com `evento_invalido`; `coletor.fluxos.gravacoes_recusadas` crescendo; `coletor.fluxos.vencidos` de uma transmissora parado em alta; `coletor.coleta.coletas` com `nao_autorizado` (o token do proxy) ou com `falha_no_envio`; `coletor.coleta.esperas_de_ficha` crescendo sem parar.
+Alertas sugeridos até a spec 007: qualquer `coletor.consentimentos.conferencia.falhas` em duas rodadas seguidas; `coletor.consentimentos.ausentes` acima de zero; `coletor.consentimentos.versoes` com `evento_invalido`; `coletor.fluxos.gravacoes_recusadas` crescendo; `coletor.fluxos.vencidos` de uma transmissora parado em alta; `coletor.coleta.coletas` com `falha_no_envio`; `coletor.coleta.esperas_de_ficha` crescendo sem parar; qualquer `coletor.coleta.parametros_invalidos` (defeito nosso, alerta o time na hora); qualquer `coletor.coleta.token_recusado` (credencial do proxy); `coletor.coleta.quarentenas` de uma transmissora acima do normal; `coletor.coleta.bloqueios` com `nao_autorizado` em muitos fluxos de uma transmissora.
 
 ## Saúde do processo e portão de merge
 - `/saude/vivo` responde 200 enquanto o processo está de pé. `/saude/pronto` responde 200 só com o MongoDB, o Redis, o catálogo e os dois destinos do envio prontos (um destino fica fora sem URL configurada ou pausado por 401); senão, 503 em `application/problem+json`, com o estado de cada dependência ([RN85](../01-requisitos/regras-de-negocio.md#rn85)). As duas rotas ficam sem autenticação, para a orquestração.

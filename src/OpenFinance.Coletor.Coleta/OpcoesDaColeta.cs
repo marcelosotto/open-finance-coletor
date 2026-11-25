@@ -184,14 +184,21 @@ public sealed class OpcoesDosFluxos
 
     public string PeriodicidadeDeRecursos { get; set; } = OpenFinance.Coletor.Dominio.Fluxos.Familias.FluxoDeRecursos.PeriodicidadePadrao;
 
+    /// <summary>As versões desligadas para a coleta, como <c>accounts:v1</c> (RN92).</summary>
+    public IList<string> VersoesDesligadas { get; } = [];
+
+    /// <summary>De quanto em quanto tempo cada instância relê a configuração no MongoDB (RNF12, spec 006).</summary>
+    public TimeSpan Releitura { get; set; } = TimeSpan.FromSeconds(30);
+
     /// <summary>A configuração do domínio. Valide com <see cref="OpenFinance.Coletor.Dominio.Fluxos.ConfiguracaoDeFluxos.Validar"/>.</summary>
     public OpenFinance.Coletor.Dominio.Fluxos.ConfiguracaoDeFluxos Configuracao() =>
         Ligados is null
-            ? OpenFinance.Coletor.Dominio.Fluxos.ConfiguracaoDeFluxos.Padrao() with { PeriodicidadeDeRecursos = PeriodicidadeDeRecursos }
+            ? OpenFinance.Coletor.Dominio.Fluxos.ConfiguracaoDeFluxos.Padrao() with { PeriodicidadeDeRecursos = PeriodicidadeDeRecursos, VersoesDesligadas = [.. VersoesDesligadas] }
             : new OpenFinance.Coletor.Dominio.Fluxos.ConfiguracaoDeFluxos
             {
                 Ligados = [.. Ligados.Select(l => new OpenFinance.Coletor.Dominio.Fluxos.FluxoLigado(l.Familia, l.Fluxo, l.Periodicidade))],
                 PeriodicidadeDeRecursos = PeriodicidadeDeRecursos,
+                VersoesDesligadas = [.. VersoesDesligadas],
             };
 }
 

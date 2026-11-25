@@ -10,6 +10,9 @@ public static class ColecoesDaColeta
     public const string Fluxos = "fluxos";
     public const string Conferencias = "conferencias";
     public const string Travas = "travas";
+    public const string Auditoria = "auditoria";
+    public const string Configuracao = "configuracao";
+    public const string Historico = "historico";
 }
 
 /// <summary>Cria os índices das coleções da coleta. É idempotente: roda em toda subida do papel <c>coleta</c>.</summary>
@@ -56,6 +59,18 @@ public static class Indices
                     new CreateIndexOptions { Name = "retencao", ExpireAfter = RetencaoDasConferencias }),
             ],
             cancellationToken).ConfigureAwait(false);
+
+        await CriarDaOperacaoAsync(banco, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Os índices da operação: auditoria e histórico (spec 006).</summary>
+    public static async Task CriarDaOperacaoAsync(IMongoDatabase banco, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(banco);
+        await banco.GetCollection<BsonDocument>(ColecoesDaColeta.Auditoria).Indexes
+            .CreateOneAsync(Indice("{ fluxoId: 1, em: -1 }", "fluxo"), cancellationToken: cancellationToken).ConfigureAwait(false);
+        await banco.GetCollection<BsonDocument>(ColecoesDaColeta.Historico).Indexes
+            .CreateOneAsync(Indice("{ secao: 1, em: -1 }", "secao"), cancellationToken: cancellationToken).ConfigureAwait(false);
     }
 
     private static CreateIndexModel<BsonDocument> Indice(string chaves, string nome) =>

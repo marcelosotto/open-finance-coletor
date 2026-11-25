@@ -142,7 +142,8 @@ internal sealed class AmbienteDaColetaAtiva : IAsyncDisposable
             Opcoes,
             coleta.Metricas,
             TimeProvider.System,
-            logs.CreateLogger<ExecucaoDaColeta>());
+            logs.CreateLogger<ExecucaoDaColeta>(),
+            coleta.Configuracao);
     }
 
     public static ICatalogo Catalogo { get; } = CatalogoEmbutido.Carregar();
@@ -183,6 +184,10 @@ internal sealed class AmbienteDaColetaAtiva : IAsyncDisposable
         await coleta.Processador.ProcessarItemAsync(Fixtures.Json(mariana), CancellationToken.None);
         return new AmbienteDaColetaAtiva(coleta, banco, redis, logs ?? NullLoggerFactory.Instance) { Transmissora = transmissora };
     }
+
+    /// <summary>Desliga a versão da API para a coleta, pela configuração de fluxos (RN92).</summary>
+    public void DesligarVersao(string versao) =>
+        Coleta.Configuracao.Atual = Coleta.Configuracao.Atual with { VersoesDesligadas = [.. Coleta.Configuracao.Atual.VersoesDesligadas, versao] };
 
     /// <summary>O fluxo de transações da conta de Mariana, pego por claim, com a data coberta dada.</summary>
     public FluxoPego Transacoes(DateOnly? dataCoberta = null, string familia = Familias.Contas, string fluxo = "transacoes", string resourceId = "conta-mariana-1") =>

@@ -23,6 +23,10 @@ namespace OpenFinance.Coletor.Ferramentas
               gateway carga       [--chamadas-por-segundo 200] [--duracao 00:05:00] [--gateway <url com prefixo>] [--proxy <url com prefixo>] [--consentimento <id>]
               consentimentos exemplo  [--saida <eventos.json>]
               consentimentos publicar --arquivo <eventos.json> [--servidores localhost:19192] [--topico consentimentos] [--pular N]
+              fluxos listar       [--transmissora <id>] [--familia <f>] [--estado em_quarentena|bloqueado] [--mongo <conexão>]
+              fluxos reativar     [--transmissora <id>] [--familia <f>] [--estado ...] [--fluxos id1,id2] --usuario <u> --motivo <m> [--mongo ...] [--proxy <url>] [--token <t>] [--redis <conexão>]
+              fluxos configuracao [--mongo <conexão>]
+              fluxos configurar   --arquivo <config.json> --versao <n> --usuario <u> --motivo <m> [--mongo <conexão>]
             """;
 
         public static async Task<int> Executar(string[] args, TextWriter saida, HttpMessageHandler? handler = null)
@@ -43,6 +47,10 @@ namespace OpenFinance.Coletor.Ferramentas
                     "gateway carga" => await CargaDoGateway.Executar(opcoes, saida).ConfigureAwait(false),
                     "consentimentos exemplo" => await ConsentimentosExemplo.Executar(opcoes, saida).ConfigureAwait(false),
                     "consentimentos publicar" => await ConsentimentosPublicar.Executar(opcoes, saida).ConfigureAwait(false),
+                    "fluxos listar" => await Fluxos.Listar(opcoes, saida).ConfigureAwait(false),
+                    "fluxos reativar" => await Fluxos.Reativar(opcoes, saida).ConfigureAwait(false),
+                    "fluxos configuracao" => await Fluxos.Configuracao(opcoes, saida).ConfigureAwait(false),
+                    "fluxos configurar" => await Fluxos.Configurar(opcoes, saida).ConfigureAwait(false),
                     _ => await MostrarAjuda(saida).ConfigureAwait(false),
                 };
             }

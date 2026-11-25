@@ -248,8 +248,11 @@ public sealed class CotaEPaginacaoPassos(ContextoDaColetaAtiva contexto)
     }
 
     [Then("a contagem de falhas não deve mudar")]
-    public void FalhasNaoMudam() =>
+    public void FalhasNaoMudam()
+    {
         Assert.Contains(contexto.Ultimo.Desfecho, new[] { DesfechoDaColeta.AguardandoRetry, DesfechoDaColeta.LimiteMensal });
+        Assert.False(PoliticaDeDesfecho.ContaFalha(contexto.Ultimo.Desfecho));
+    }
 
     [Given(@"^que o Banco Restritivo responde 423 em (\d{4}-\d{2}-\d{2})$")]
     public async Task Responde423(string data)

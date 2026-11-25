@@ -60,9 +60,10 @@ erDiagram
     date dataCoberta
     date dataCobertaAnterior
     datetime proximoVencimento
-    int falhasSeguidas
+    int falhasSeguidas "sobe na falha transitória; zera no sucesso e na reativação"
     string ultimoDesfecho
     string ultimoCodigoDeErro
+    string motivo "do bloqueio ou da quarentena: consentimento_revogado, nao_autorizado, recurso_indisponivel, falhas_seguidas"
     datetime ultimaColetaEm
     string leaseDono
     datetime leaseAte
@@ -100,12 +101,15 @@ erDiagram
     datetime em
   }
   CONFIGURACAO {
-    string chave PK "fluxo, periodicidade, versão desligada, limites"
-    json valor
+    string chave PK "seção: fluxos (spec 006); as outras na spec 008"
+    long versao "cresce a cada mudança; base do ETag"
+    json valor "na seção fluxos: ligados, periodicidadeDeRecursos e versoesDesligadas"
+    datetime atualizadoEm
   }
   HISTORICO {
     objectId id PK
     string chave FK
+    long versao
     string usuario
     string perfil
     string motivo

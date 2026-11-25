@@ -19,6 +19,24 @@ public sealed record ConfiguracaoDeFluxos
 
     public string PeriodicidadeDeRecursos { get; init; } = Familias.FluxoDeRecursos.PeriodicidadePadrao;
 
+    /// <summary>As versões de endpoint desligadas para a coleta ativa, como <c>accounts:v1</c> (RN92). O gateway não muda.</summary>
+    public IReadOnlyList<string> VersoesDesligadas { get; init; } = [];
+
+    /// <summary>Se a versão da API está desligada para a coleta (RN92).</summary>
+    public bool VersaoDesligada(string api, string versaoNaUrl)
+    {
+        var chave = $"{api}:{versaoNaUrl}";
+        for (var i = 0; i < VersoesDesligadas.Count; i++)
+        {
+            if (string.Equals(VersoesDesligadas[i], chave, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>A tabela da RN12, toda ligada, com as periodicidades padrão.</summary>
     public static ConfiguracaoDeFluxos Padrao()
     {
@@ -79,7 +97,34 @@ public sealed record ConfiguracaoDeFluxos
             falhas.Add("a periodicidade do fluxo recursos é inválida: use P{n}D ou P{n}M.");
         }
 
+        for (var i = 0; i < VersoesDesligadas.Count; i++)
+        {
+            if (!FormatoDaVersao(VersoesDesligadas[i]))
+            {
+                falhas.Add($"a versão desligada {VersoesDesligadas[i]} é inválida: use api:vN, como accounts:v1 (RN92).");
+            }
+        }
+
         return falhas;
+    }
+
+    private static bool FormatoDaVersao(string? texto)
+    {
+        var separador = texto?.IndexOf(':', StringComparison.Ordinal) ?? -1;
+        if (separador <= 0 || separador + 2 >= texto!.Length || texto[separador + 1] != 'v')
+        {
+            return false;
+        }
+
+        for (var i = separador + 2; i < texto.Length; i++)
+        {
+            if (!char.IsAsciiDigit(texto[i]))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 }
 

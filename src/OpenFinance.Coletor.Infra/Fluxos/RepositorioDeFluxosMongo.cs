@@ -2,6 +2,7 @@ using MongoDB.Bson;
 using MongoDB.Driver;
 using OpenFinance.Coletor.Coleta.Agendamento;
 using OpenFinance.Coletor.Coleta.Fluxos;
+using OpenFinance.Coletor.Coleta.Operacao;
 using OpenFinance.Coletor.Dominio.Agendamento;
 using OpenFinance.Coletor.Dominio.Consentimentos;
 using OpenFinance.Coletor.Dominio.Fluxos;
@@ -13,12 +14,12 @@ namespace OpenFinance.Coletor.Infra.Fluxos;
 /// Os fluxos no MongoDB, um documento por recurso × fluxo (research R4). Cada fluxo guarda uma cópia do estado do
 /// consentimento e do recurso, para o claim decidir só pelo índice.
 /// </summary>
-public sealed class RepositorioDeFluxosMongo(IMongoDatabase banco) : IRepositorioDeFluxos
+public sealed class RepositorioDeFluxosMongo(IMongoDatabase banco) : IRepositorioDeFluxos, IFluxosDaOperacao
 {
     /// <summary>Na coleção <c>travas</c>: os fluxos ligados cuja criação já percorreu os recursos conhecidos.</summary>
     public const string LigadosAplicados = "fluxos-ligados-aplicados";
 
-    private static readonly string[] Bloqueaveis = [EstadosDoFluxo.Ativo, EstadosDoFluxo.Desligado];
+    private static readonly string[] Bloqueaveis = [EstadosDoFluxo.Ativo, EstadosDoFluxo.Desligado, EstadosDoFluxo.EmQuarentena];
 
     private readonly IMongoCollection<BsonDocument> _travas = banco.WithWriteConcern(WriteConcern.WMajority).GetCollection<BsonDocument>(ColecoesDaColeta.Travas);
 
@@ -195,7 +196,8 @@ public sealed class RepositorioDeFluxosMongo(IMongoDatabase banco) : IRepositori
                 documento["periodicidade"].AsString,
                 dono,
                 documento["leaseNumero"].ToInt64(),
-                documento.GetValue("dataCoberta", BsonNull.Value) is { IsValidDateTime: true } coberta ? DateOnly.FromDateTime(coberta.ToUniversalTime()) : null));
+                documento.GetValue("dataCoberta", BsonNull.Value) is { IsValidDateTime: true } coberta ? DateOnly.FromDateTime(coberta.ToUniversalTime()) : null,
+                documento.GetValue("falhasSeguidas", 0).ToInt32()));
         }
 
         return pegos;
@@ -224,26 +226,54 @@ public sealed class RepositorioDeFluxosMongo(IMongoDatabase banco) : IRepositori
     {
         ArgumentNullException.ThrowIfNull(fluxo);
         ArgumentNullException.ThrowIfNull(resultado);
-        var proximo = resultado.ProximoVencimento ?? Vencimento.Proximo(agora, fluxo.Periodicidade);
-        var mudancas = new List<UpdateDefinition<BsonDocument>>
+
+        // Um só $set por pipeline, com a cerca do lease no filtro: o estado novo pode depender do estado atual (R2).
+        var mudancas = new BsonDocument
         {
-            Atualizar.Set("leaseAte", BsonNull.Value),
-            Atualizar.Set("leaseDono", BsonNull.Value),
-            Atualizar.Set("proximoVencimento", new BsonDateTime(proximo.UtcDateTime)),
-            Atualizar.Set("ultimaExecucaoEm", new BsonDateTime(agora.UtcDateTime)),
-            Atualizar.Set("ultimoDesfecho", resultado.Desfecho),
+            ["leaseAte"] = BsonNull.Value,
+            ["leaseDono"] = BsonNull.Value,
+            ["ultimaExecucaoEm"] = new BsonDateTime(agora.UtcDateTime),
+            ["ultimoDesfecho"] = Literal(resultado.Desfecho),
         };
+        var reacao = resultado.Reacao;
+        if (reacao?.EstadoNovo is null)
+        {
+            var proximo = (reacao is null ? resultado.ProximoVencimento : reacao.ProximoVencimento) ?? Vencimento.Proximo(agora, fluxo.Periodicidade);
+            mudancas["proximoVencimento"] = new BsonDateTime(proximo.UtcDateTime);
+        }
+
+        if (reacao is not null)
+        {
+            mudancas["falhasSeguidas"] = reacao.FalhasSeguidas;
+            mudancas["ultimoCodigoDeErro"] = resultado.CodigoDeErro is { } codigo ? Literal(codigo) : BsonNull.Value;
+            switch (reacao.EstadoNovo)
+            {
+                case EstadosDoFluxo.Bloqueado:
+                    // O bloqueio vence o desligado e a quarentena (data model da spec 004).
+                    mudancas["estado"] = EstadosDoFluxo.Bloqueado;
+                    mudancas["motivo"] = Literal(reacao.Motivo!);
+                    break;
+                case EstadosDoFluxo.EmQuarentena:
+                    // Só o fluxo ativo entra em quarentena; o desligado continua desligado, com a contagem (FR-003).
+                    var ativo = new BsonDocument("$eq", new BsonArray { "$estado", EstadosDoFluxo.Ativo });
+                    mudancas["estado"] = new BsonDocument("$cond", new BsonArray { ativo, EstadosDoFluxo.EmQuarentena, "$estado" });
+                    mudancas["motivo"] = new BsonDocument("$cond", new BsonArray { ativo, Literal(reacao.Motivo!), "$motivo" });
+                    break;
+            }
+        }
+
         if (resultado.DataCoberta is { } coberta)
         {
-            mudancas.Add(Atualizar.Set("dataCoberta", new BsonDateTime(coberta.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc))));
+            mudancas["dataCoberta"] = new BsonDateTime(coberta.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
         }
 
         if (resultado.CorrelationId is { } correlationId)
         {
-            mudancas.Add(Atualizar.Set("ultimoCorrelationId", correlationId));
+            mudancas["ultimoCorrelationId"] = Literal(correlationId);
         }
 
-        var gravacao = await _colecao.UpdateOneAsync(Posse(fluxo), Atualizar.Combine(mudancas), cancellationToken: cancellationToken).ConfigureAwait(false);
+        var pipeline = new EmptyPipelineDefinition<BsonDocument>().AppendStage<BsonDocument, BsonDocument, BsonDocument>(new BsonDocument("$set", mudancas));
+        var gravacao = await _colecao.UpdateOneAsync(Posse(fluxo), Atualizar.Pipeline(pipeline), cancellationToken: cancellationToken).ConfigureAwait(false);
         return gravacao.MatchedCount == 1;
     }
 
@@ -269,11 +299,76 @@ public sealed class RepositorioDeFluxosMongo(IMongoDatabase banco) : IRepositori
         return await cursor.ToListAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    public async Task<IReadOnlyList<FluxoDaOperacao>> ListarAsync(FiltroDeFluxos filtro, int teto, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(filtro);
+        // Com ids e sem estado, vêm em qualquer estado: o fluxo ativo aparece como não reativável (FR-011).
+        var condicao = Filtro.Empty;
+        if (filtro.Ids is { Count: > 0 } ids)
+        {
+            condicao &= Filtro.In("_id", ids);
+        }
+
+        if (filtro.Estado is { Length: > 0 } estado)
+        {
+            condicao &= Filtro.Eq("estado", estado);
+        }
+        else if (filtro.Ids is not { Count: > 0 })
+        {
+            condicao &= Filtro.In("estado", [EstadosDoFluxo.EmQuarentena, EstadosDoFluxo.Bloqueado]);
+        }
+
+        if (filtro.Transmissora is { Length: > 0 } transmissora)
+        {
+            condicao &= Filtro.Eq("transmissora", transmissora);
+        }
+
+        if (filtro.Familia is { Length: > 0 } familia)
+        {
+            condicao &= Filtro.Eq("familia", familia);
+        }
+
+        var documentos = await _colecao.Find(condicao).Sort(Builders<BsonDocument>.Sort.Ascending("_id")).Limit(teto).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return documentos.ConvertAll(d => new FluxoDaOperacao(
+            d["_id"].AsString,
+            d["transmissora"].AsString,
+            d["consentId"].AsString,
+            d["familia"].AsString,
+            d["fluxo"].AsString,
+            d["estado"].AsString,
+            Texto(d, "motivo"),
+            d.GetValue("falhasSeguidas", 0).ToInt32(),
+            Texto(d, "ultimoCodigoDeErro"),
+            Texto(d, "ultimoDesfecho")));
+    }
+
+    public async Task<bool> ReativarAsync(string id, string estadoEsperado, string estadoNovo, DateTimeOffset agora, CancellationToken cancellationToken)
+    {
+        var resultado = await _colecao.UpdateOneAsync(
+            Filtro.Eq("_id", id) & Filtro.Eq("estado", estadoEsperado),
+            Atualizar.Combine(
+                Atualizar.Set("estado", estadoNovo),
+                Atualizar.Set<BsonValue>("motivo", estadoNovo == EstadosDoFluxo.Desligado ? new BsonString(MotivosDoFluxo.FluxoDesligado) : BsonNull.Value),
+                Atualizar.Set("falhasSeguidas", 0),
+                Atualizar.Set("ultimoCodigoDeErro", BsonNull.Value),
+                Atualizar.Set("proximoVencimento", new BsonDateTime(agora.UtcDateTime)),
+                Atualizar.Set("leaseDono", BsonNull.Value),
+                Atualizar.Set("leaseAte", BsonNull.Value)),
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+        return resultado.ModifiedCount == 1;
+    }
+
+    private static string? Texto(BsonDocument documento, string campo) =>
+        documento.GetValue(campo, BsonNull.Value) is { IsString: true } valor ? valor.AsString : null;
+
     private static FilterDefinition<BsonDocument> Posse(FluxoPego fluxo) =>
         Filtro.Eq("_id", fluxo.Id) & Filtro.Eq("leaseDono", fluxo.LeaseDono) & Filtro.Eq("leaseNumero", fluxo.LeaseNumero);
 
     private static FilterDefinition<BsonDocument> DoFluxo(string familia, string fluxo) =>
         Filtro.Eq("familia", familia) & Filtro.Eq("fluxo", fluxo);
+
+    /// <summary>Um texto no pipeline, sem ser lido como campo (<c>$...</c>).</summary>
+    private static BsonDocument Literal(string valor) => new("$literal", valor);
 
     private static UpdateDefinition<BsonDocument> Bloquear(string motivo) =>
         Atualizar.Combine(Atualizar.Set("estado", EstadosDoFluxo.Bloqueado), Atualizar.Set("motivo", motivo));

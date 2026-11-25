@@ -203,7 +203,7 @@ public sealed class ColetaAtivaPassos(ContextoDaColetaAtiva contexto, ContextoDo
     public async Task VersaoDesligada(string versao, string caminho)
     {
         Assert.Equal("/accounts/{accountId}/transactions", caminho);
-        (await contexto.AmbienteAsync()).Opcoes.VersoesDesligadas.Add($"accounts:{versao}");
+        (await contexto.AmbienteAsync()).DesligarVersao($"accounts:{versao}");
     }
 
     [When("um sistema da Instituição A chama essa versão no Banco Estável")]

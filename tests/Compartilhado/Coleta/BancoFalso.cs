@@ -43,6 +43,9 @@ internal sealed class BancoFalso : IAsyncDisposable
     /// <summary>Os recursos que a API de Recursos devolve.</summary>
     public List<(string Tipo, string ResourceId, string Status)> Recursos { get; } = [];
 
+    /// <summary>O <c>data.status</c> do <c>GET /consents/{consentId}</c> (RN55). Nulo: o banco responde 500.</summary>
+    public string? EstadoDoConsentimento { get; set; } = "AUTHORISED";
+
     /// <summary>Sem <c>meta.totalRecords</c>, como um contrato que não o declara.</summary>
     public bool SemTotalDeclarado { get; set; }
 
@@ -96,6 +99,13 @@ internal sealed class BancoFalso : IAsyncDisposable
         if (!autorizacao.StartsWith("Bearer ", StringComparison.Ordinal) || (TokenAceito is not null && autorizacao != "Bearer " + TokenAceito))
         {
             return Results.Problem(title: "Token do proxy recusado", statusCode: 401);
+        }
+
+        if (rota.Contains("/consents/", StringComparison.Ordinal))
+        {
+            return EstadoDoConsentimento is { } estado
+                ? Results.Text($$$"""{"data":{"consentId":"{{{Uri.UnescapeDataString(consentId)}}}","status":"{{{estado}}}"},"links":{"self":"x"},"meta":{}}""", "application/json")
+                : Results.Text("""{"errors":[{"code":"ERRO_500","title":"Falha","detail":"Falha"}]}""", "application/json", statusCode: 500);
         }
 
         var pagina = int.TryParse(consulta["page"], CultureInfo.InvariantCulture, out var p) ? p : 1;

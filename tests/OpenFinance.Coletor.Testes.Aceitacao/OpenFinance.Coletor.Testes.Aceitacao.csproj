@@ -40,6 +40,7 @@
     <ReqnrollFeatureFiles Include="..\..\docs\01-requisitos\gherkin\agendamento-e-lease.feature" Link="Features\agendamento-e-lease.feature" />
     <ReqnrollFeatureFiles Include="..\..\docs\01-requisitos\gherkin\cota-e-limites.feature" Link="Features\cota-e-limites.feature" />
     <ReqnrollFeatureFiles Include="..\..\docs\01-requisitos\gherkin\paginacao.feature" Link="Features\paginacao.feature" />
+    <ReqnrollFeatureFiles Include="..\..\docs\01-requisitos\gherkin\falhas-e-quarentena.feature" Link="Features\falhas-e-quarentena.feature" />
     <None Include="reqnroll.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>

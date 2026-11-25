@@ -181,4 +181,32 @@ public class PlanoDeFluxosTests
         Assert.Throws<ArgumentNullException>(() => PlanoDeFluxos.Calcular(Consentimento(), null, null!));
         Assert.Throws<ArgumentNullException>(() => Familias.Permitida("contas", null!));
     }
+
+    [Theory]
+    [InlineData("accounts:v1", true)]
+    [InlineData("credit-cards-accounts:v12", true)]
+    [InlineData("accounts", false)]
+    [InlineData(":v1", false)]
+    [InlineData("accounts:v", false)]
+    [InlineData("accounts:1", false)]
+    [InlineData("accounts:vx", false)]
+    [InlineData("accounts:v1a", false)]
+    [InlineData(null, false)]
+    public void A_versao_desligada_segue_o_formato_api_vN(string? versao, bool valida)
+    {
+        var configuracao = Padrao with { VersoesDesligadas = [versao!] };
+
+        Assert.Equal(valida, configuracao.Validar().Count == 0);
+    }
+
+    [Fact]
+    public void A_versao_desligada_e_reconhecida_sem_diferenca_de_caixa()
+    {
+        var configuracao = Padrao with { VersoesDesligadas = ["Accounts:V1", "credit-cards-accounts:v2"] };
+
+        Assert.True(configuracao.VersaoDesligada("accounts", "v1"));
+        Assert.True(configuracao.VersaoDesligada("credit-cards-accounts", "v2"));
+        Assert.False(configuracao.VersaoDesligada("accounts", "v2"));
+        Assert.False(Padrao.VersaoDesligada("accounts", "v1"));
+    }
 }

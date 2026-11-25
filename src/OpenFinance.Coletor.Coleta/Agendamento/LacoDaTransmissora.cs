@@ -2,13 +2,16 @@ using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;
 using OpenFinance.Coletor.Coleta.Fluxos;
 using OpenFinance.Coletor.Dominio.Agendamento;
+using OpenFinance.Coletor.Dominio.Coleta;
+using OpenFinance.Coletor.Dominio.Fluxos;
 
 namespace OpenFinance.Coletor.Coleta.Agendamento;
 
 /// <summary>
 /// O laço de uma transmissora nesta instância (RN20 a RN22, research R7): claim de até N fluxos, execução com
 /// concorrência limitada, renovação dos leases enquanto trabalha e gravação do resultado com a cerca do número.
-/// Sem fluxo vencido, espera o intervalo curto. Uma transmissora lenta só ocupa o próprio laço.
+/// Sem fluxo vencido, espera o intervalo curto. Uma transmissora lenta só ocupa o próprio laço. Antes de gravar, a
+/// política de desfecho decide a contagem de falhas, o backoff, a quarentena e o bloqueio (spec 006, UC07).
 /// </summary>
 public sealed partial class LacoDaTransmissora(
     string transmissora,
@@ -18,8 +21,11 @@ public sealed partial class LacoDaTransmissora(
     IdentidadeDaInstancia instancia,
     MetricasDaColeta metricas,
     TimeProvider relogio,
-    ILogger log)
+    ILogger log,
+    Random? sorteio = null)
 {
+    private readonly Random _sorteio = sorteio ?? Random.Shared;
+
     public string Transmissora => transmissora;
 
     public async Task RodarAsync(CancellationToken cancellationToken)
@@ -106,10 +112,22 @@ public sealed partial class LacoDaTransmissora(
             try
             {
                 var resultado = await execucao.ExecutarAsync(fluxo, posse.Token).ConfigureAwait(false);
-                if (!await fluxos.GravarResultadoAsync(fluxo, resultado, relogio.GetUtcNow(), cancellationToken).ConfigureAwait(false))
+                var agora = relogio.GetUtcNow();
+                var reacao = PoliticaDeDesfecho.Aplicar(resultado.Desfecho, fluxo.FalhasSeguidas, agora, resultado.ProximoVencimento, (_sorteio.NextDouble() * 2) - 1);
+                if (!await fluxos.GravarResultadoAsync(fluxo, resultado with { Reacao = reacao }, agora, cancellationToken).ConfigureAwait(false))
                 {
                     metricas.GravacaoRecusada(transmissora);
                     GravacaoRecusada(log, fluxo.Id, fluxo.LeaseNumero);
+                }
+                else if (reacao.EstadoNovo == EstadosDoFluxo.EmQuarentena)
+                {
+                    metricas.Quarentena(transmissora);
+                    EmQuarentena(log, fluxo.Id, reacao.FalhasSeguidas, resultado.CodigoDeErro ?? resultado.Desfecho);
+                }
+                else if (reacao.EstadoNovo == EstadosDoFluxo.Bloqueado)
+                {
+                    metricas.Bloqueio(reacao.Motivo!);
+                    Bloqueado(log, fluxo.Id, reacao.Motivo!);
                 }
             }
             finally
@@ -191,6 +209,12 @@ public sealed partial class LacoDaTransmissora(
 
     [LoggerMessage(EventId = 4060, EventName = "Agendamento.GravacaoRecusada", Level = LogLevel.Warning, Message = "Gravação do fluxo {Fluxo} recusada: o lease {Numero} não é mais desta instância (RN21)")]
     private static partial void GravacaoRecusada(ILogger logger, string fluxo, long numero);
+
+    [LoggerMessage(EventId = 4064, EventName = "Fluxos.EmQuarentena", Level = LogLevel.Warning, Message = "Fluxo {Fluxo} em quarentena depois de {Falhas} falhas seguidas (a última: {Erro}); só volta por reativação (RN51)")]
+    private static partial void EmQuarentena(ILogger logger, string fluxo, int falhas, string erro);
+
+    [LoggerMessage(EventId = 4065, EventName = "Fluxos.Bloqueado", Level = LogLevel.Warning, Message = "Fluxo {Fluxo} bloqueado ({Motivo}); só volta por reativação (RN52, RN53)")]
+    private static partial void Bloqueado(ILogger logger, string fluxo, string motivo);
 
     [LoggerMessage(EventId = 4061, EventName = "Agendamento.LeasePerdido", Level = LogLevel.Warning, Message = "Lease do fluxo {Fluxo} perdido na renovação; a execução para")]
     private static partial void LeasePerdido(ILogger logger, string fluxo);
