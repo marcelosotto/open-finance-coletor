@@ -42,13 +42,14 @@ Os Validadores só validam e avisam.
 - **Transporte:** HTTP com JSON gzip, em lotes. gRPC entra só se o teste de carga mostrar que é preciso ([Q04](../07-gerenciamento/perguntas.md#q04)).
 - **Autenticação:** token de serviço ou mTLS interno, como o ingestor exigir.
 - **Respostas esperadas:**
-  - **202:** o lote está gravado no log do ingestor. O corpo da resposta lista, por posição, os eventos recusados e o motivo de cada um (aceite parcial).
-  - **400:** o lote inteiro é inválido.
-  - **401:** a credencial está ausente ou é inválida. A biblioteca não repete o envio e gera alerta.
-  - **413:** o lote passou do limite.
+  - **202:** o lote está gravado no log do ingestor. O corpo da resposta lista, por posição, os eventos recusados e o motivo de cada um (aceite parcial), no formato `{"rejected": [{"index": 0, "reason": "..."}]}`, com a posição a partir de 0. Sem `rejected`, o lote foi aceito inteiro.
+  - **400:** o lote inteiro é inválido. A biblioteca descarta o lote com o motivo `lote_invalido`, gera alerta e não repete o envio. Se o corpo do 400 trouxer a lista dos recusados por posição, a biblioteca trata como aceite parcial: descarta só os recusados, e os outros contam como aceitos ([D19](#divergencias)).
+  - **401:** a credencial está ausente ou é inválida. A biblioteca não repete o lote: os eventos ficam no buffer, o envio para aquele destino pausa, e sai um alerta crítico. A credencial é testada de novo a cada 5 minutos (configurável).
+  - **413:** o lote passou do limite. A biblioteca divide o lote ao meio e reenvia. Um evento que sozinho ainda recebe 413 é descartado com o motivo `evento_grande_demais`.
   - **429** ou **503**, com `Retry-After`: o ingestor está sobrecarregado ou o log está fora do ar.
+- **Fechamento do lote:** 5.000 eventos, 5 MB ou 1 s, o que vier primeiro. Os três valores são configuráveis ([UC09](casos-de-uso/README.md#uc09)).
 - **Destinos independentes:** a biblioteca tem uma fila por destino. Um ingestor lento ou fora do ar não segura o outro.
-- **Retry:** em 429, 503, 5xx ou falha de rede, a biblioteca reenvia o lote com backoff e variação ([RN63](regras-de-negocio.md#rn63)). Um evento recusado por validação é descartado, com alerta, e não é reenviado.
+- **Retry:** em 429, 503, 5xx, falha de rede ou resposta não esperada, a biblioteca loga o erro e reenvia o lote com espera exponencial a partir de 1 s, teto de 60 s e variação aleatória, por no máximo 15 minutos (configurável). Passado o prazo, desiste: os eventos são descartados com o motivo `envio_falhou`, com alerta crítico ([RN63](regras-de-negocio.md#rn63)). Com `Retry-After`, espera pelo menos o tempo pedido. Um evento recusado por validação é descartado, com alerta, e não é reenviado.
 - **Backpressure:** ver [RN64](regras-de-negocio.md#rn64). A chamada observada nunca espera o envio ([PR04](../00-visao-geral/premissas.md#pr04)).
 - **Corpo grande:** uma página de 1.000 transações tem perto de 480 KB e cabe num lote. Um corpo maior que o lote vai sozinho. Acima de um teto absoluto configurável, o corpo não é enviado, e o evento sai com `bodySkipReason` ([RN74](regras-de-negocio.md#rn74)). A biblioteca sempre envia `body` e nunca `bodyRef`. Se o corpo passar do limite de mensagem do log, o claim check (`bodyRef`) é feito dentro do ingestor, e não na biblioteca.
 
@@ -153,11 +154,12 @@ Cartão, investimentos e operações de crédito não têm `accountHash`: a spec
 ## <a id="chave-de-idempotência"></a>Chave de idempotência
 - A biblioteca dá a cada chamada um `captureId` (UUID v4). O mesmo valor vai em todo reenvio.
 - `eventId` = UUID v5 de `eventType` + `captureId`. Para `paginacao.concluida`, UUID v5 de `eventType` + `correlationId`.
+- O namespace do UUID v5 é `0338b241-8e4e-4b16-9f35-0eed76751e51`. O nome é o texto UTF-8 `{eventType}:{captureId}`, com o `captureId` em minúsculas e com hífens, ou `paginacao.concluida:{correlationId}`.
 - O mesmo fato tem o mesmo `eventId` em qualquer reenvio. Os dois ingestores deduplicam por ele.
 - Uma resposta `GET` 2XX gera um evento para cada ingestor. Os dois eventos têm `eventId` diferentes, porque o `eventType` é diferente, e o mesmo `fapiInteractionId`, que liga os dois.
 
 ## Garantias
-- **Pelo menos uma vez** a partir do buffer. O destino deduplica pelo `eventId`.
+- **Pelo menos uma vez** a partir do buffer, dentro do prazo de envio de 15 minutos. Depois do prazo, o evento é descartado e contado ([RN63](regras-de-negocio.md#rn63)). O destino deduplica pelo `eventId`.
 - **Durabilidade** só na coleta ativa. Nos sistemas da instituição, o buffer fica em memória para não pesar na chamada ([PR04](../00-visao-geral/premissas.md#pr04)).
 - **Sem ordem global.** A ordem só vale dentro de uma paginação ([RN65](regras-de-negocio.md#rn65)). O Validador PCM ordena pelo `timestamp`.
 - **Atraso:** 99% dos eventos chegam ao ingestor em até 60 s ([RNF03](requisitos.md#rnf03)). O Validador PCM compara a medição com o que o fornecedor de Open Finance reporta, e o prazo do reporte oficial é 08:00 de D+1. Um evento que chega depois disso perde valor ([RN64a](regras-de-negocio.md#rn64a)).
@@ -167,7 +169,7 @@ Cartão, investimentos e operações de crédito não têm `accountHash`: a spec
 ## Retenção
 > **Proposta aprovada, pendente do jurídico** ([Q03](../07-gerenciamento/perguntas.md#q03), [Q09](../07-gerenciamento/perguntas.md#q09)).
 
-- **No produtor:** nada depois do aceite do ingestor.
+- **No produtor:** nenhum evento depois do aceite do ingestor. Na coleta ativa, só o registro do aceite, sem dado do evento, até a coleta terminar ([RN62](regras-de-negocio.md#rn62)).
 - **No log de cada ingestor:**
   - 30 dias de metadados;
   - no Validador MQD, o corpo bruto fica 7 dias, com acesso restrito.
@@ -178,11 +180,13 @@ Cartão, investimentos e operações de crédito não têm `accountHash`: a spec
 - **A conferir pelo jurídico:** a regra oficial manda guardar por 5 anos os registros dos mecanismos de acompanhamento e controle ([RN70](regras-de-negocio.md#rn70), [F16](../00-visao-geral/referencias.md#f16)). Os prazos acima precisam ser conciliados com essa regra.
 
 ## Versionamento
-- SemVer em `schemaVersion`. Campo novo e opcional é MINOR. Remover um campo ou mudar o sentido dele é MAJOR.
+- SemVer em `schemaVersion`. PATCH é correção de texto ou de exemplo, sem mudança no JSON Schema. Campo novo e opcional é MINOR. Remover um campo ou mudar o sentido dele é MAJOR.
+- Toda versão nova é combinada com os times dos dois Validadores antes de ser publicada.
 - Todo ingestor aceita um evento com campo opcional que ele não conhece e ignora o campo. É isso que permite a mudança MINOR sem combinar a data.
-- Uma versão MAJOR convive com a anterior durante a transição combinada, e cada ingestor aceita as duas ([UC14](casos-de-uso/README.md#uc14)).
+- Uma versão MAJOR convive com a anterior durante a transição, e cada ingestor aceita as duas. A transição é combinada caso a caso, dura no mínimo 30 dias e tem a data de fim escrita aqui ([UC14](casos-de-uso/README.md#uc14)).
+- O contrato vira 1.0.0 quando os dois ingestores estiverem em produção. Até lá, campo novo e opcional sobe o MINOR. Uma mudança que quebra também sobe o MINOR em 0.x: ela é combinada com os dois times, mas não tem a transição de 30 dias, porque ainda não há ingestor em produção.
 - A biblioteca é versionada junto com o contrato. Um sistema que não atualizou a biblioteca continua a enviar a versão anterior até o fim da transição.
-- O JSON Schema de cada evento é publicado junto com este documento. O CI da biblioteca valida todo evento contra ele.
+- O JSON Schema de cada evento é publicado no repositório do Coletor, um arquivo por evento e por versão, em `contratos/envio/{versão}/`: `envelope`, os três eventos e `resposta-do-ingestor`. O CI da biblioteca valida todo evento contra ele.
 
 ## O que não está neste contrato
 - O lote enviado à PCM oficial e a resposta dela: quem envia é o fornecedor de Open Finance.
@@ -217,6 +221,7 @@ O Validador MQD já aplicou as decisões (commit `354df2b`). Ver [conferência c
 | D16 | MQD só em `GET` | A biblioteca filtra: só vai ao Validador MQD o `GET` 2XX com corpo, por filtro configurável. O Validador PCM recebe todas as chamadas. | ✅ Resolvido |
 | D17 | Nomes e valores iguais aos do Validador PCM | Pela decisão de nomes iguais nos três módulos: `errorCodes` (nome oficial, dentro de `additionalInfo`) no lugar de `errorCode`; `documentHash` e `hmacKeyVersion` no lugar de `customerPseudonym` e `pseudonymKeyVersion`; `receivedFapiInteractionId` no lugar de `fapiInteractionIdResponse` e `fapiInteractionIdGenerated`; `outcome` com `response`, `timeout`, `connection-failure` e `cancelled-before-send`; `statusOrigin` com `counterparty` e `intermediary`. Entra `path`, sem query string. `attempt` já existia. No tráfego dos produtos, `attempt` é sempre 1, porque a biblioteca não vê as repetições do sistema | ✅ Resolvido. `errorCodes`, `consentId`, `grantType` e `personType` vão dentro de `additionalInfo`, como no reporte oficial, e o contrato de entrada do Validador PCM já os trata assim (commit `e07ee7a`) |
 | D18 | Pseudônimo da conta | Pedido C-01 do back-office: `accountHash` opcional em `chamada.capturada` e `resposta.capturada`, com a mesma chave e a mesma `hmacKeyVersion` do `documentHash`. Mudança MINOR (0.5.0): o ingestor que ainda não conhece o campo aceita o evento e o ignora ([versionamento](#versionamento)). O Validador MQD e o Validador PCM precisam decidir se gravam o campo | ✅ Resolvido no Coletor. ⏳ Aviso aos dois Validadores |
+| D19 | Código do aceite parcial | O contrato de entrada do Validador PCM usa 400 com a lista dos recusados por posição para o aceite parcial. Este contrato e o do Validador MQD usam 202 com a lista, e 400 para o lote inteiro inválido. A biblioteca lê o corpo de todo 400: com a lista, é aceite parcial; sem a lista, o lote inteiro vai para o descarte. Assim ela funciona com os dois ingestores e não conta como perda o que o ingestor gravou. O pedido para o Validador PCM usar o 202 vai junto com o aviso da 0.5.0 | ✅ Resolvido no Coletor. ⏳ Pedido ao Validador PCM |
 
 ### <a id="conferencia-mqd"></a>Conferência com o contrato de entrada do Validador MQD
 Fonte: o `contrato-de-entrada.md` do Validador MQD, no commit `354df2b`, lido em 22/11/2026. A lista de diferenças dele foi feita contra o contrato 0.1.0.

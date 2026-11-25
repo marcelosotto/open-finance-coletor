@@ -23,7 +23,7 @@ flowchart TB
   cap --> con & cat & pse
   col --> pse
   ops --> dom
-  inf --> dom
+  inf --> dom & cap
 ```
 
 | Projeto | Regra de dependência |
@@ -33,7 +33,7 @@ flowchart TB
 | `Captura` | É a biblioteca que roda dentro dos sistemas da instituição. Depende só de `Contrato` e `Catalogo`. Não pode puxar MongoDB, Redis, ClickHouse nem o domínio da coleta. O buffer durável entra por uma interface que a coleta ativa implementa ([ADR-005](../../05-adr/ADR-005-buffer-de-envio.md)). |
 | `Pseudonimo` | Único código que lê a chave do HMAC. Não depende de nenhum outro projeto do Coletor, para o BFF poder usá-lo sozinho ([ADR-009](../../05-adr/ADR-009-componente-de-pseudonimo.md)). |
 | `Operacao` | Implementa a [API de operação](../../01-requisitos/api-de-operacao.md). Os filtros de cabeçalho, `ETag` e `problem+json` ficam aqui, fora do domínio. |
-| `Infra` | Implementa as portas declaradas no domínio e o buffer durável. |
+| `Infra` | Implementa as portas declaradas no domínio e o buffer durável. Referencia `Captura` só para implementar `IBufferDeEnvio`; o contrário é proibido. |
 
 ## Captura
 

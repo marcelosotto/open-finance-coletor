@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:open-finance-coletor:envio:0.5.0:resposta.capturada",
+  "title": "resposta.capturada (Validador MQD), contrato de envio 0.5.0",
+  "description": "Uma resposta que passou no filtro do MQD, com o corpo inteiro. Sem corpo só com bodySkipReason (RN74).",
+  "allOf": [
+    { "$ref": "urn:open-finance-coletor:envio:0.5.0:envelope" },
+    { "$ref": "urn:open-finance-coletor:envio:0.5.0:envelope#/$defs/pseudonimos" }
+  ],
+  "type": "object",
+  "required": [
+    "role", "fapiInteractionId", "receivedFapiInteractionId", "clientOrgId", "serverOrgId", "endpoint",
+    "apiVersion", "family", "frequencyClass", "httpMethod", "statusCode", "timestamp", "query", "page", "bodyBytes"
+  ],
+  "properties": {
+    "eventType": { "const": "resposta.capturada" },
+    "role": { "$ref": "urn:open-finance-coletor:envio:0.5.0:envelope#/$defs/role" },
+    "fapiInteractionId": { "$ref": "urn:open-finance-coletor:envio:0.5.0:envelope#/$defs/uuid" },
+    "receivedFapiInteractionId": { "$ref": "urn:open-finance-coletor:envio:0.5.0:envelope#/$defs/uuidOuVazio" },
+    "correlationId": { "type": "string", "maxLength": 100 },
+    "clientOrgId": { "$ref": "urn:open-finance-coletor:envio:0.5.0:envelope#/$defs/uuid" },
+    "serverOrgId": { "$ref": "urn:open-finance-coletor:envio:0.5.0:envelope#/$defs/uuid" },
+    "endpoint": { "type": "string" },
+    "apiVersion": { "type": "string" },
+    "family": { "type": "string" },
+    "frequencyClass": { "type": "string" },
+    "httpMethod": { "$ref": "urn:open-finance-coletor:envio:0.5.0:envelope#/$defs/metodo" },
+    "statusCode": { "$ref": "urn:open-finance-coletor:envio:0.5.0:envelope#/$defs/statusCode" },
+    "timestamp": { "$ref": "urn:open-finance-coletor:envio:0.5.0:envelope#/$defs/instante" },
+    "query": { "type": "string" },
+    "consentId": { "type": "string" },
+    "resourceId": { "type": "string" },
+    "page": { "type": "integer", "minimum": 1 },
+    "body": {},
+    "bodyBytes": { "type": "integer", "minimum": 0 },
+    "bodySkipReason": { "enum": ["corpo_grande_demais", ""] }
+  },
+  "if": {
+    "required": ["bodySkipReason"],
+    "properties": { "bodySkipReason": { "const": "corpo_grande_demais" } }
+  },
+  "then": { "not": { "required": ["body"] } },
+  "else": { "required": ["body"] }
+}

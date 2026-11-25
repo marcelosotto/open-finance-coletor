@@ -60,7 +60,16 @@ jobs:
         run: dotnet test OpenFinance.Coletor.slnx --no-build --collect:"XPlat Code Coverage"
 
       - name: Cobertura (100% no domínio, 80% no total)
-        run: dotnet run --project tools/OpenFinance.Coletor.Ferramentas --no-build -- cobertura conferir --relatorios "tests/**/coverage.cobertura.xml"
+        run: dotnet run --project tools/OpenFinance.Coletor.Ferramentas --no-build -- cobertura conferir --relatorios "tests/**/coverage.cobertura.xml" --filtro-dominio "OpenFinance.Coletor.Dominio.*;OpenFinance.Coletor.Catalogo.Dominio.*;OpenFinance.Coletor.Captura.Envio.Dominio.*;OpenFinance.Coletor.Contrato.Eventos.*;OpenFinance.Coletor.Contrato.IdDoEvento"
+
+      - name: Cenários Gherkin adiados para specs seguintes
+        run: |
+          s003=$(grep -rh -A1 "@spec-003" docs/01-requisitos/gherkin/*.feature | grep -cE "Cenário|Esquema do Cenário" || true)
+          s005=$(grep -rh -A1 "@spec-005" docs/01-requisitos/gherkin/*.feature | grep -cE "Cenário|Esquema do Cenário" || true)
+          echo "Cenários adiados: $s003 (spec 003), $s005 (spec 005). Eles aparecem como ignorados no resultado dos testes." | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Imagem
         run: docker build .
+
+      - name: Imagem do ingestor falso
+        run: docker build -f tools/OpenFinance.Coletor.IngestorFalso/Dockerfile .

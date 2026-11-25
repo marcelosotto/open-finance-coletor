@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:open-finance-coletor:envio:0.5.0:paginacao.concluida",
+  "title": "paginacao.concluida (Validador MQD), contrato de envio 0.5.0",
+  "description": "Resumo de uma paginação completa da coleta ativa (RN46). Sai depois da última página (RN65).",
+  "allOf": [{ "$ref": "urn:open-finance-coletor:envio:0.5.0:envelope" }],
+  "type": "object",
+  "required": ["correlationId", "role", "serverOrgId", "endpoint", "apiVersion", "family", "firstFapiInteractionId", "pages"],
+  "properties": {
+    "eventType": { "const": "paginacao.concluida" },
+    "correlationId": { "type": "string", "minLength": 1, "maxLength": 100 },
+    "role": { "const": "CLIENT" },
+    "serverOrgId": { "$ref": "urn:open-finance-coletor:envio:0.5.0:envelope#/$defs/uuid" },
+    "endpoint": { "type": "string" },
+    "apiVersion": { "type": "string" },
+    "family": { "type": "string" },
+    "firstFapiInteractionId": { "$ref": "urn:open-finance-coletor:envio:0.5.0:envelope#/$defs/uuid" },
+    "pages": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["page", "fapiInteractionId", "records", "totalRecordsDeclared", "totalPagesDeclared", "recordIds"],
+        "properties": {
+          "page": { "type": "integer", "minimum": 1 },
+          "fapiInteractionId": { "$ref": "urn:open-finance-coletor:envio:0.5.0:envelope#/$defs/uuid" },
+          "records": { "type": "integer", "minimum": 0 },
+          "totalRecordsDeclared": { "type": ["integer", "null"], "minimum": 0 },
+          "totalPagesDeclared": { "type": ["integer", "null"], "minimum": 0 },
+          "recordIds": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    }
+  }
+}

@@ -1,5 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <!-- Os JSON Schema publicados (research R3): uma só cópia, em contratos/envio/. -->
+    <EmbeddedResource Include="..\..\contratos\envio\0.5.0\*.schema.json" Link="Esquemas\0.5.0\%(Filename)%(Extension)" LogicalName="Esquemas/0.5.0/%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="OpenFinance.Coletor.Captura" />
+    <InternalsVisibleTo Include="OpenFinance.Coletor.IngestorFalso" />
     <InternalsVisibleTo Include="OpenFinance.Coletor.Testes.Unidade" />
     <InternalsVisibleTo Include="OpenFinance.Coletor.Testes.Integracao" />
     <InternalsVisibleTo Include="OpenFinance.Coletor.Testes.Aceitacao" />

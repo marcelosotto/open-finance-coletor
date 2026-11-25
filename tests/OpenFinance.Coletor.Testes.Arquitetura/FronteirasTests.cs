@@ -52,6 +52,22 @@ public class FronteirasTests
         Conferir("Operacao", ["MongoDB", "StackExchange.Redis", "ClickHouse"]);
     }
 
+    [Theory]
+    [InlineData("Contrato")]
+    [InlineData("Captura")]
+    public void A_biblioteca_e_o_contrato_nao_puxam_o_validador_de_esquema(string projeto)
+    {
+        Conferir(projeto, ["Json.Schema", "MongoDB"]);
+    }
+
+    [Fact]
+    public void A_infra_pode_usar_a_captura_mas_a_captura_nao_usa_a_infra()
+    {
+        var infra = Types.InAssembly(Carregar("Infra")).That().HaveName("BufferDuravelMongo").Should().HaveDependencyOn(Prefixo + "Captura.Envio").GetResult();
+        Assert.True(infra.IsSuccessful, "o buffer durável deve implementar a interface da captura.");
+        Conferir("Captura", [Prefixo + "Infra"]);
+    }
+
     [Fact]
     public void A_regra_aponta_o_tipo_que_viola()
     {

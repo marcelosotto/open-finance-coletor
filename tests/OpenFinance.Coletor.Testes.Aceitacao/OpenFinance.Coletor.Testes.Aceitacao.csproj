@@ -7,7 +7,11 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\OpenFinance.Coletor.Catalogo\OpenFinance.Coletor.Catalogo.csproj" />
+    <ProjectReference Include="..\..\src\OpenFinance.Coletor.Contrato\OpenFinance.Coletor.Contrato.csproj" />
+    <ProjectReference Include="..\..\src\OpenFinance.Coletor.Captura\OpenFinance.Coletor.Captura.csproj" />
+    <ProjectReference Include="..\..\src\OpenFinance.Coletor.Infra\OpenFinance.Coletor.Infra.csproj" />
     <ProjectReference Include="..\..\tools\OpenFinance.Coletor.Ferramentas\OpenFinance.Coletor.Ferramentas.csproj" />
+    <ProjectReference Include="..\..\tools\OpenFinance.Coletor.IngestorFalso\OpenFinance.Coletor.IngestorFalso.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
@@ -15,9 +19,16 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="coverlet.collector" />
     <PackageReference Include="Reqnroll.xunit.v3" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="Testcontainers.MongoDb" />
   </ItemGroup>
   <ItemGroup>
     <ReqnrollFeatureFiles Include="..\..\docs\01-requisitos\gherkin\catalogo.feature" Link="Features\catalogo.feature" />
+    <ReqnrollFeatureFiles Include="..\..\docs\01-requisitos\gherkin\contrato-de-envio.feature" Link="Features\contrato-de-envio.feature" />
+    <ReqnrollFeatureFiles Include="..\..\docs\01-requisitos\gherkin\envio-aos-ingestores.feature" Link="Features\envio-aos-ingestores.feature" />
     <None Include="reqnroll.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Compartilhado/*.cs" Link="Compartilhado/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

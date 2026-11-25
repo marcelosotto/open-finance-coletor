@@ -8,14 +8,14 @@ O Coletor faz três coisas:
 O objetivo é encontrar não conformidades antes do regulador.
 
 ## Situação
-A [spec 001](specs/001-fundacao-e-catalogo/spec.md) (fundação e catálogo) está implementada: a solução .NET 10, o ambiente local, o CI e o catálogo de endpoints. O resto da documentação continua em **rascunho**. As [perguntas](docs/07-gerenciamento/perguntas.md) foram respondidas, com quatro exceções:
+A [spec 001](specs/001-fundacao-e-catalogo/spec.md) (fundação e catálogo) está implementada: a solução .NET 10, o ambiente local, o CI e o catálogo de endpoints. A [spec 002](specs/002-contrato-e-envio/spec.md) (contrato e envio) também: os eventos do contrato 0.5.0 com JSON Schema em `contratos/envio/`, o envio aos ingestores com o buffer em memória e o durável, e um ingestor falso para os testes e o ambiente local. O resto da documentação continua em **rascunho**. As [perguntas](docs/07-gerenciamento/perguntas.md) foram respondidas, com quatro exceções:
 - o tratamento do corpo, a retenção e a base de transações dependem do jurídico;
 - onde o Coletor roda em produção e os serviços de apoio dependem do time de infra ([Q14](docs/07-gerenciamento/perguntas.md#q14), [Q15](docs/07-gerenciamento/perguntas.md#q15));
 - o volume ainda precisa ser levantado;
 - a leitura da chave do HMAC pelo BFF depende do time de segurança ([Q16](docs/07-gerenciamento/perguntas.md#q16)).
 
 ## Rodar local
-Pré-requisitos: .NET SDK 10 e Docker com Compose v2. O roteiro completo, com as provas de cada portão, está no [quickstart da spec 001](specs/001-fundacao-e-catalogo/quickstart.md).
+Pré-requisitos: .NET SDK 10 e Docker com Compose v2. O roteiro completo, com as provas de cada portão, está nos quickstarts da [spec 001](specs/001-fundacao-e-catalogo/quickstart.md) e da [spec 002](specs/002-contrato-e-envio/quickstart.md). O `docker compose` sobe também os ingestores falsos dos Validadores, nas portas 18190 (MQD) e 18191 (PCM).
 
 ```powershell
 docker compose up -d --wait

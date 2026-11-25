@@ -25,7 +25,7 @@ A severidade vira um dos três níveis da plataforma ([RN89](../01-requisitos/re
 | Nenhuma instância ativa | Sem sinal de vida por mais de 2 minutos | Crítica | `vermelho` |
 | Descarte | Qualquer descarte em 5 minutos ([RN66](../01-requisitos/regras-de-negocio.md#rn66)) | Crítica | `vermelho` |
 | Atraso de envio | p99 acima de 60 s ([RNF03](../01-requisitos/requisitos.md#rnf03)) | Alta | `amarelo` |
-| Evento parado no buffer | Mais de 1 hora ([RN64a](../01-requisitos/regras-de-negocio.md#rn64a)) | Crítica | `vermelho` |
+| Envio desistido | Prazo de envio de 15 minutos esgotado, com descarte `envio_falhou` ([RN63](../01-requisitos/regras-de-negocio.md#rn63), [RN64a](../01-requisitos/regras-de-negocio.md#rn64a)) | Crítica | `vermelho` |
 | Ingestor recusando | Recusa por validação em qualquer lote ([RN63](../01-requisitos/regras-de-negocio.md#rn63)) | Alta | `amarelo` |
 | Atraso da coleta | Vencido mais antigo acima de 60 minutos | Alta | `amarelo` |
 | 422 de parâmetro | Qualquer ocorrência ([RN54](../01-requisitos/regras-de-negocio.md#rn54)) | Média | `informativo` |
@@ -51,6 +51,19 @@ A severidade vira um dos três níveis da plataforma ([RN89](../01-requisitos/re
 
 Cada opção pertence a uma seção de `/api/v1/configuracao/{secao}` (`cota`, `filtro-mqd`, `familias`, `semaforo`, `coleta`, `destinos-de-alerta`). Toda mudança passa por `If-Match` e fica no histórico ([RN87](../01-requisitos/regras-de-negocio.md#rn87)).
 
+## Métricas e alertas do envio
+O envio (spec 002) publica o medidor `OpenFinance.Coletor.Envio`, exportado pelo OpenTelemetry do processo:
+
+| Métrica | Tipo | Dimensões |
+|---|---|---|
+| `coletor.envio.aceitos` | contador | `destino`, `event_type` |
+| `coletor.envio.descartes` | contador | `destino`, `motivo` (`fila_cheia`, `buffer_cheio`, `recusado_ingestor`, `lote_invalido`, `evento_grande_demais`, `envio_falhou`) |
+| `coletor.envio.tentativas` | contador | `destino`, `resultado` (status HTTP ou `rede`) |
+| `coletor.envio.atraso` | histograma, em segundos, do `producedAt` ao aceite | `destino` |
+| `coletor.envio.buffer` | medidor, eventos no buffer | `destino` |
+
+Até a spec 007, os alertas são logs com nome próprio: `Envio.Descarte` (erro), `Envio.Desistencia` e `Envio.CredencialRecusada` (críticos) e `Envio.RespostaNaoEsperada` (erro). O descarte por fila cheia sai no primeiro e, depois, no máximo a cada 10 s, com a soma do período.
+
 ## Saúde do processo e portão de merge
-- `/saude/vivo` responde 200 enquanto o processo está de pé. `/saude/pronto` responde 200 só com o MongoDB, o Redis e o catálogo prontos; senão, 503 em `application/problem+json`, com o estado de cada dependência ([RN85](../01-requisitos/regras-de-negocio.md#rn85)). As duas rotas ficam sem autenticação, para a orquestração.
+- `/saude/vivo` responde 200 enquanto o processo está de pé. `/saude/pronto` responde 200 só com o MongoDB, o Redis, o catálogo e os dois destinos do envio prontos (um destino fica fora sem URL configurada ou pausado por 401); senão, 503 em `application/problem+json`, com o estado de cada dependência ([RN85](../01-requisitos/regras-de-negocio.md#rn85)). As duas rotas ficam sem autenticação, para a orquestração.
 - O branch `main` exige o job "Portões de qualidade" de `.github/workflows/ci.yml` antes do merge: formatação, análise estática, hashes das specs, catálogo gerado, testes com os cenários Gherkin, cobertura de 100% no domínio e 80% no total, e a imagem ([RNF10](../01-requisitos/requisitos.md#rnf10)). Quem configura a proteção é o dono do repositório.

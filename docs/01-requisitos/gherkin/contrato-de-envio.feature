@@ -49,19 +49,40 @@ Funcionalidade: Cumprir o contrato de envio
     E os ingestores devem aceitar <emissao>
 
     Exemplos:
-      | mudanca                    | versao | emissao                              |
-      | campo novo e opcional      | 1.3.0  | só a versão nova                     |
-      | campo removido             | 2.0.0  | as duas versões durante a transição  |
-      | sentido de um campo mudado | 2.0.0  | as duas versões durante a transição  |
+      | mudanca                         | versao | emissao                              |
+      | correção de texto ou de exemplo | 1.2.1  | só a versão nova                     |
+      | campo novo e opcional           | 1.3.0  | só a versão nova                     |
+      | campo removido                  | 2.0.0  | as duas versões durante a transição  |
+      | sentido de um campo mudado      | 2.0.0  | as duas versões durante a transição  |
 
-  # RN76
+  # UC14
+  Esquema do Cenário: Antes da 1.0.0, toda mudança de campo sobe o MINOR
+    Dado que o contrato está na versão "0.5.0"
+    Quando a mudança é "<mudanca>"
+    Então a nova versão deve ser "0.6.0"
+    E a mudança deve ser combinada com os dois times <transicao>
+
+    Exemplos:
+      | mudanca                    | transicao                  |
+      | campo novo e opcional      | sem transição              |
+      | campo removido             | sem a transição de 30 dias |
+      | sentido de um campo mudado | sem a transição de 30 dias |
+
+  # UC14
+  Cenário: A transição de uma versão MAJOR tem prazo mínimo
+    Quando uma versão MAJOR é publicada
+    Então o contrato deve trazer a data de fim da transição
+    E a transição deve durar pelo menos 30 dias
+
+  # RN76. Depende do cálculo do pseudônimo na biblioteca: entra com a spec 003. A spec 002 cobre o campo no JSON Schema.
+  @spec-003
   Cenário: accountHash é opcional e vem com a versão da chave
     Dado uma chamada da família Contas em que a biblioteca conhece a conta
     Quando saem "chamada.capturada" e "resposta.capturada"
     Então os dois devem ter o mesmo "accountHash" e o mesmo "hmacKeyVersion"
     E "schemaVersion" deve ser "0.5.0"
 
-  # Versionamento
+  # Versionamento. No Coletor roda contra um ingestor falso; a prova real é dos Validadores.
   Cenário: Um ingestor que não conhece o campo novo aceita o evento
     Dado um ingestor que valida pela versão 0.4.0 do contrato
     Quando chega um evento 0.5.0 com "accountHash"

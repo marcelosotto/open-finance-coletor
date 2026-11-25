@@ -2,6 +2,8 @@
   <ItemGroup>
     <ProjectReference Include="..\OpenFinance.Coletor.Dominio\OpenFinance.Coletor.Dominio.csproj" />
     <ProjectReference Include="..\OpenFinance.Coletor.Operacao\OpenFinance.Coletor.Operacao.csproj" />
+    <!-- Só para implementar o buffer durável (IBufferDeEnvio). A Captura nunca referencia a Infra (research R1). -->
+    <ProjectReference Include="..\OpenFinance.Coletor.Captura\OpenFinance.Coletor.Captura.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="MongoDB.Driver" />

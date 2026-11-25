@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:open-finance-coletor:envio:0.5.0:chamada.capturada",
+  "title": "chamada.capturada (Validador PCM), contrato de envio 0.5.0",
+  "description": "Uma medição por chamada, nos dois papéis, só com metadados. Nunca leva corpo, query string, URL nem documento (RN73).",
+  "allOf": [
+    { "$ref": "urn:open-finance-coletor:envio:0.5.0:envelope" },
+    { "$ref": "urn:open-finance-coletor:envio:0.5.0:envelope#/$defs/pseudonimos" }
+  ],
+  "type": "object",
+  "required": [
+    "role", "fapiInteractionId", "receivedFapiInteractionId", "attempt", "clientOrgId", "serverOrgId",
+    "endpoint", "unknownEndpoint", "path", "apiVersion", "family", "frequencyClass", "httpMethod",
+    "statusCode", "outcome", "statusOrigin", "timestamp", "processTimespan", "timeToFirstByte",
+    "responseBytes", "additionalInfo"
+  ],
+  "properties": {
+    "eventType": { "const": "chamada.capturada" },
+    "role": { "$ref": "urn:open-finance-coletor:envio:0.5.0:envelope#/$defs/role" },
+    "fapiInteractionId": { "$ref": "urn:open-finance-coletor:envio:0.5.0:envelope#/$defs/uuid" },
+    "receivedFapiInteractionId": { "$ref": "urn:open-finance-coletor:envio:0.5.0:envelope#/$defs/uuidOuVazio" },
+    "correlationId": { "type": "string", "maxLength": 100 },
+    "attempt": { "type": "integer", "minimum": 1 },
+    "clientOrgId": { "$ref": "urn:open-finance-coletor:envio:0.5.0:envelope#/$defs/uuid" },
+    "clientSSId": { "$ref": "urn:open-finance-coletor:envio:0.5.0:envelope#/$defs/uuid" },
+    "serverOrgId": { "$ref": "urn:open-finance-coletor:envio:0.5.0:envelope#/$defs/uuid" },
+    "endpoint": { "type": "string" },
+    "unknownEndpoint": { "type": "boolean" },
+    "path": { "type": "string", "pattern": "^[^?#]*$" },
+    "apiVersion": { "type": "string" },
+    "family": { "type": "string" },
+    "frequencyClass": { "type": "string" },
+    "httpMethod": { "$ref": "urn:open-finance-coletor:envio:0.5.0:envelope#/$defs/metodo" },
+    "endpointUriPrefix": { "type": "string", "maxLength": 200 },
+    "statusCode": { "$ref": "urn:open-finance-coletor:envio:0.5.0:envelope#/$defs/statusCode" },
+    "outcome": { "enum": ["response", "timeout", "connection-failure", "cancelled-before-send"] },
+    "statusOrigin": { "enum": ["counterparty", "intermediary"] },
+    "timestamp": { "$ref": "urn:open-finance-coletor:envio:0.5.0:envelope#/$defs/instante" },
+    "processTimespan": { "type": "integer", "exclusiveMinimum": 0 },
+    "timeToFirstByte": { "type": ["integer", "null"], "minimum": 0 },
+    "responseBytes": { "type": "integer", "minimum": 0 },
+    "additionalInfo": { "type": "object" }
+  },
+  "not": {
+    "anyOf": [
+      { "required": ["body"] },
+      { "required": ["query"] },
+      { "required": ["url"] },
+      { "required": ["document"] }
+    ]
+  },
+  "if": { "properties": { "role": { "const": "CLIENT" } } },
+  "then": { "required": ["clientSSId", "endpointUriPrefix"] }
+}

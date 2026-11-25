@@ -19,6 +19,7 @@ namespace OpenFinance.Coletor.Ferramentas
               catalogo gerar      [--lock specs.lock.json] [--pasta .specs/<commit>] [--saida <catalogo.json>]
               catalogo conferir   [--lock specs.lock.json] [--pasta .specs/<commit>] [--saida <catalogo.json>]
               cobertura conferir  --relatorios <glob> [--dominio 100] [--total 80] [--filtro-dominio "A.*;B.*"]
+              envio carga         [--eventos-por-segundo 1000] [--duracao 00:10:00] [--mqd <url>] [--pcm <url>] [--parar mqd|pcm] [--parar-por 00:02:00]
             """;
 
         public static async Task<int> Executar(string[] args, TextWriter saida, HttpMessageHandler? handler = null)
@@ -35,6 +36,7 @@ namespace OpenFinance.Coletor.Ferramentas
                     "catalogo gerar" => await GerarCatalogo.Executar(opcoes, saida).ConfigureAwait(false),
                     "catalogo conferir" => await ConferirCatalogo.Executar(opcoes, saida).ConfigureAwait(false),
                     "cobertura conferir" => await ConferirCobertura.Executar(opcoes, saida).ConfigureAwait(false),
+                    "envio carga" => await CargaDeEnvio.Executar(opcoes, saida).ConfigureAwait(false),
                     _ => await MostrarAjuda(saida).ConfigureAwait(false),
                 };
             }

@@ -6,6 +6,7 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 COPY global.json Directory.Build.props Directory.Packages.props .editorconfig ./
 COPY config/ config/
+COPY contratos/ contratos/
 COPY src/ src/
 RUN dotnet restore src/OpenFinance.Coletor.Host/OpenFinance.Coletor.Host.csproj
 RUN dotnet publish src/OpenFinance.Coletor.Host/OpenFinance.Coletor.Host.csproj -c Release -o /app --no-restore

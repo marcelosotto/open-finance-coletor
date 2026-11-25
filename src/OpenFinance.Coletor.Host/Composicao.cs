@@ -1,7 +1,9 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.Extensions.Options;
 using MongoDB.Driver;
+using OpenFinance.Coletor.Captura.Envio;
 using OpenFinance.Coletor.Catalogo;
+using OpenFinance.Coletor.Infra.Envio;
 using OpenFinance.Coletor.Infra.Saude;
 using OpenFinance.Coletor.Operacao.Saude;
 using OpenTelemetry.Logs;
@@ -98,6 +100,7 @@ public static class Composicao
         servicos.AdicionarVerificacao<VerificacaoDoRedis>();
         servicos.AdicionarVerificacao<VerificacaoDoCatalogo>();
         servicos.AddProblemDetails();
+        AdicionarEnvio(builder);
 
         var otlp = !string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]);
         builder.Logging.AddOpenTelemetry(o =>
@@ -111,7 +114,7 @@ public static class Composicao
         var telemetria = servicos.AddOpenTelemetry()
             .ConfigureResource(r => r.AddService(NomeDoServico))
             .WithTracing(t => t.AddAspNetCoreInstrumentation())
-            .WithMetrics(m => m.AddAspNetCoreInstrumentation());
+            .WithMetrics(m => m.AddAspNetCoreInstrumentation().AddMeter(MetricasDoEnvio.NomeDoMedidor));
         if (otlp)
         {
             telemetria.WithTracing(t => t.AddOtlpExporter()).WithMetrics(m => m.AddOtlpExporter());
@@ -121,6 +124,31 @@ public static class Composicao
         app.UseExceptionHandler();
         app.MapearSaude();
         return app;
+    }
+
+    /// <summary>
+    /// O envio aos ingestores (spec 002). No papel <c>coleta</c>, com o buffer durável no MongoDB
+    /// (ADR-005). Os dois destinos entram na prontidão (FR-025).
+    /// </summary>
+    private static void AdicionarEnvio(WebApplicationBuilder builder)
+    {
+        var papeis = builder.Configuration.GetSection(ColetorOptions.Secao).Get<ColetorOptions>() ?? new ColetorOptions();
+        if (!papeis.TemPapel("coleta"))
+        {
+            return;
+        }
+
+        var envio = builder.Configuration.GetSection(OpcoesDoEnvio.Secao).Get<OpcoesDoEnvio>() ?? new OpcoesDoEnvio();
+        var duravel = builder.Configuration.GetSection("Coletor:Mongo").Get<OpcoesDoBufferDuravel>() ?? new OpcoesDoBufferDuravel();
+        var servicos = builder.Services;
+        servicos.AddSingleton(duravel);
+        servicos.AdicionarEnvioDeEventos(envio).UsarBufferDeEnvio<BufferDuravelMongo>();
+        servicos.AddSingleton<IRegistroDeAceites, RegistroDeAceites>();
+        servicos.AddSingleton<IAvisosDeDesistencia, AvisosDeDesistencia>();
+        foreach (var destino in Enum.GetValues<Destino>())
+        {
+            servicos.AddSingleton<IVerificacaoDeProntidao>(sp => new VerificacaoDoDestino(destino, sp.GetRequiredService<IEstadoDoEnvio>()));
+        }
     }
 
     private static ColetorOptions Opcoes(IServiceProvider servicos) =>
