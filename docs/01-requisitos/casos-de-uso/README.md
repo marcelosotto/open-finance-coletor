@@ -187,12 +187,29 @@ Todos começam como **Rascunho**.
 - **Regras:** [RN40](../regras-de-negocio.md#rn40) a [RN46](../regras-de-negocio.md#rn46).
 
 ### <a id="uc07"></a>UC07 — Tratar falhas
-- **Status:** Rascunho
+- **Status:** Aprovado
 - **Ator:** Relógio (pelo worker)
-- **Objetivo:** reagir a cada desfecho como manda a regra, sem insistir onde não adianta.
-- **Fluxo principal:** aplica a tabela de desfechos: sucesso, 429, 423, 529, 5xx, timeout, rede, 401, 403 por estado do recurso e 422 de parâmetro.
-- **Pós-condição:** o fluxo fica agendado, bloqueado ou em quarentena.
+- **Objetivo:** reagir a cada desfecho da coleta como manda a regra, sem insistir onde não adianta e sem esconder problema.
+- **Pré-condição:** a coleta de um fluxo terminou com um desfecho ([UC05](#uc05)).
+- **Fluxo principal:** o Coletor aplica a tabela de desfechos e grava, junto com o resultado da coleta, a contagem de falhas seguidas e o próximo vencimento:
+
+  | Desfecho | Reação | Conta falha? |
+  |---|---|---|
+  | `sucesso` | agenda pela periodicidade e zera a contagem | não, zera |
+  | `aguardando_retry` (429) | `Retry-After`, sem ele 60 s ([RN36](../regras-de-negocio.md#rn36)) | não |
+  | `sem_cota` e `limite_mensal` (423) | início do mês seguinte ([RN37](../regras-de-negocio.md#rn37)) | não |
+  | `falha_transitoria` (5xx, 529, rede), `timeout` e `paginacao_recusada` | backoff de 5 min, 30 min, 2 h, 6 h e 24 h, com teto de 24 h e variação de ±20% ([RN50](../regras-de-negocio.md#rn50)) | sim |
+  | `parametro_invalido` (422 de parâmetro) | backoff e alerta para o time ([RN54](../regras-de-negocio.md#rn54)) | sim |
+  | `recurso_indisponivel_temporario` (403 `STATUS_RESOURCE_TEMPORARILY_UNAVAILABLE` ou `STATUS_RESOURCE_PENDING_AUTHORISATION`) | o maior passo do backoff, 24 h ([RN53](../regras-de-negocio.md#rn53)) | não |
+  | `recurso_indisponivel` (403 `STATUS_RESOURCE_UNAVAILABLE`) | bloqueia o fluxo ([RN53](../regras-de-negocio.md#rn53)) | não |
+  | `nao_autorizado` (401 do banco, depois de renovar o token do proxy uma vez) | bloqueia o fluxo, que não é repetido sozinho ([RN52](../regras-de-negocio.md#rn52)) | não |
+  | `falha_no_envio` (os ingestores não aceitaram a tempo) | volta em 5 min, sem avançar a data coberta | não: o problema é do envio, que tem alerta próprio |
+
+- **Fluxo alternativo — quinta falha seguida:** o fluxo vai para **quarentena**, sai da fila e só volta por reativação ([RN51](../regras-de-negocio.md#rn51), [UC08](#uc08)). A entrada em quarentena é contada e alertada.
+- **Fluxo alternativo — lease perdido:** a gravação de quem perdeu o lease é recusada pela cerca, e o desfecho não é aplicado ([UC04](#uc04)).
+- **Pós-condição:** o fluxo fica agendado, bloqueado ou em quarentena, com o último desfecho, a contagem de falhas e o próximo vencimento.
 - **Regras:** [RN36](../regras-de-negocio.md#rn36) a [RN39](../regras-de-negocio.md#rn39), [RN50](../regras-de-negocio.md#rn50) a [RN54](../regras-de-negocio.md#rn54).
+- **Exemplo:** o Banco Instável responde 500 cinco vezes seguidas para a conta de Carla. O fluxo volta em cerca de 5 min, 30 min, 2 h e 6 h. Na quinta falha, entra em quarentena, e o alerta avisa o time.
 
 ## Entrega
 
@@ -240,14 +257,25 @@ Todos começam como **Rascunho**.
 ## Operação
 
 ### <a id="uc08"></a>UC08 — Reativar fluxo
-- **Status:** Rascunho
+- **Status:** Aprovado
 - **Ator:** Operador
 - **Objetivo:** devolver à fila um fluxo em quarentena ou bloqueado depois de entender a causa.
-- **Fluxo principal:** 1. Filtra a lista por transmissora e família. 2. Seleciona um ou vários. 3. Informa o motivo. 4. O Coletor reativa, zera as falhas e grava a auditoria.
-- **Fluxo alternativo — bloqueado:** antes de reativar, confere o consentimento na transmissora ([RN55](../regras-de-negocio.md#rn55)).
-- **Exceções:** sem motivo → recusado; consentimento não `AUTHORISED` → recusado.
+- **Fluxo principal:**
+  1. Filtra os fluxos por transmissora, família e estado (`quarentena` ou `bloqueado`).
+  2. Seleciona um ou vários.
+  3. Informa o usuário e o motivo.
+  4. O Coletor reativa cada fluxo: zera as falhas, põe o vencimento para agora e grava a auditoria com usuário, data, motivo, antes e depois ([RN84](../regras-de-negocio.md#rn84)).
+  5. Devolve, por fluxo, se foi reativado ou o motivo da recusa.
+- **Fluxo alternativo — bloqueado:** antes de reativar, o Coletor confere o consentimento na transmissora por `GET /consents/{consentId}` pelo proxy, com cota e TPM. Só reativa com `AUTHORISED` ([RN55](../regras-de-negocio.md#rn55)).
+- **Exceções:**
+  - sem usuário ou sem motivo → recusa tudo;
+  - consentimento diferente de `AUTHORISED` → recusa aquele fluxo;
+  - consentimento revogado na base de consentimentos → recusa aquele fluxo, sem chamar a transmissora;
+  - fluxo que não está em quarentena nem bloqueado → recusa aquele fluxo, sem mudar nada;
+  - conferência sem resposta da transmissora → recusa aquele fluxo, para tentar de novo depois.
+- **Por onde:** na spec 006, pelo comando `fluxos reativar` da ferramenta de operação. A API do back-office ([UC17](#uc17), spec 008) usa a mesma reativação.
 - **Regras:** [RN55](../regras-de-negocio.md#rn55), [RN84](../regras-de-negocio.md#rn84).
-- **Exemplo:** depois de uma janela fora do ar do Banco Instável, Otávio reativa os 40 fluxos que entraram em quarentena.
+- **Exemplo:** depois de uma janela fora do ar do Banco Instável, Otávio reativa os 40 fluxos que entraram em quarentena, com o motivo "janela fora do ar encerrada".
 
 ### <a id="uc10"></a>UC10 — Acompanhar a saúde
 - **Status:** Rascunho
@@ -265,12 +293,23 @@ Todos começam como **Rascunho**.
 - **Regras:** [RN90](../regras-de-negocio.md#rn90), [RN91](../regras-de-negocio.md#rn91).
 
 ### <a id="uc12"></a>UC12 — Configurar fluxos
-- **Status:** Rascunho
+- **Status:** Aprovado
 - **Ator:** Engenheiro
-- **Objetivo:** ligar, desligar ou mudar a periodicidade de um fluxo, ou desligar uma versão para a coleta.
-- **Fluxo principal:** muda a configuração, que vale em até 30 s e fica no histórico.
-- **Exceções:** periodicidade que estoura a cota mensal → recusado ([RN17](../regras-de-negocio.md#rn17)).
+- **Objetivo:** ligar, desligar ou mudar a periodicidade de um fluxo, ou desligar uma versão de endpoint para a coleta, sem deploy.
+- **Fluxo principal:**
+  1. Lê a configuração de fluxos atual, com a versão.
+  2. Manda a nova configuração com a versão lida, o usuário e o motivo.
+  3. O Coletor valida, grava uma versão nova com o histórico (usuário, data, motivo, antes e depois) e aplica em até 30 s em todas as instâncias ([RN84](../regras-de-negocio.md#rn84), [RNF12](../requisitos.md#rnf12)).
+  4. Os fluxos se ajustam como na spec 004: desligar tira da fila, ligar cria os fluxos dos recursos já conhecidos.
+- **Onde fica:** a configuração de fluxos passa a viver no MongoDB, com versão e histórico. A seção `Coletor:Fluxos` da configuração do serviço vira só o valor inicial, usado quando o MongoDB ainda não tem nenhuma versão ([RN12](../regras-de-negocio.md#rn12)).
+- **Exceções:**
+  - periodicidade que estoura a cota mensal → recusada ([RN17](../regras-de-negocio.md#rn17));
+  - versão diferente da atual → recusada, para não sobrescrever a mudança de outra pessoa;
+  - fluxo fora da tabela da [RN12](../regras-de-negocio.md#rn12) ou versão fora do catálogo → recusada;
+  - sem usuário ou sem motivo → recusada.
+- **Por onde:** na spec 006, pelos comandos `fluxos configuracao` e `fluxos configurar` da ferramenta de operação. A API do back-office ([UC17](#uc17), spec 008) usa a mesma gravação, com `ETag` e `If-Match`.
 - **Regras:** [RN12](../regras-de-negocio.md#rn12), [RN17](../regras-de-negocio.md#rn17), [RN84](../regras-de-negocio.md#rn84), [RN92](../regras-de-negocio.md#rn92).
+- **Exemplo:** Rafael desliga a versão v2 das faturas de cartão para a coleta. Em até 30 s, nenhuma instância chama mais essa versão, e o histórico guarda quem desligou e por quê. A captura do gateway continua medindo a v2 ([RN92](../regras-de-negocio.md#rn92)).
 
 ### <a id="uc13"></a>UC13 — Trocar a chave do pseudônimo
 - **Status:** Aprovado
