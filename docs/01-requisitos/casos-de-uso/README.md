@@ -155,7 +155,7 @@ Todos começam como **Rascunho**.
 - **Exemplo:** duas instâncias acordam ao mesmo tempo com 100 fluxos vencidos do Banco Estável. Cada uma faz claim de até 50, e nenhum fluxo fica com as duas. Uma delas cai no meio do trabalho, e 2 minutos depois a outra pega os fluxos que ficaram.
 
 ### <a id="uc05"></a>UC05 — Coletar um fluxo
-- **Status:** Rascunho
+- **Status:** Aprovado
 - **Ator:** Relógio (pelo worker)
 - **Objetivo:** buscar o trecho que falta de um fluxo, dentro dos limites oficiais, pelo proxy do fornecedor.
 - **Pré-condição:** o agendador da spec 004 pegou o fluxo por claim, com lease ([UC04](#uc04)).
@@ -177,7 +177,7 @@ Todos começam como **Rascunho**.
 - **Exemplo:** o fluxo de transações da conta de Mariana, coberto até ontem, vai por `/transactions-current` de ontem até hoje. O Coletor chama `{proxy}/urn:bancoestavel:MARIANA01/open-banking/accounts/v2/accounts/{accountId}/transactions-current?fromBookingDate=...&toBookingDate=...&page-size=1000` com o token do proxy, e o proxy chama o Banco Estável com o token do consentimento.
 
 ### <a id="uc06"></a>UC06 — Paginar
-- **Status:** Rascunho
+- **Status:** Aprovado
 - **Ator:** Relógio (pelo worker)
 - **Objetivo:** buscar todas as páginas de uma consulta, sem gastar cota a mais.
 - **Fluxo principal:** 1. Envia a página pela biblioteca ([RN45](../regras-de-negocio.md#rn45)). 2. Se houver `links.next`, pede ficha de TPM e o chama como veio ([RN41](../regras-de-negocio.md#rn41)). 3. Sem `next`, emite `paginacao.concluida` ([RN46](../regras-de-negocio.md#rn46)).
@@ -229,7 +229,7 @@ Todos começam como **Rascunho**.
 - **Regras:** [PR05](../../00-visao-geral/premissas.md#pr05) e o [versionamento do contrato](../contrato-de-envio.md#versionamento).
 
 ### <a id="uc15"></a>UC15 — Consultar a base de transações
-- **Status:** Rascunho
+- **Status:** Aprovado
 - **Ator:** Analista de engenharia
 - **Objetivo:** analisar as transações, faturas e pagamentos coletados, sem ver o documento do cliente.
 - **Fluxo principal:** 1. Rafael consulta a base com o acesso do time de engenharia de Open Finance. 2. Filtra por transmissora, família, período ou pseudônimo.
