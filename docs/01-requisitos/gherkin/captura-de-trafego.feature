@@ -135,13 +135,15 @@ Funcionalidade: Capturar o tráfego Open Finance nas duas pontas
       | conexão recusada               | connection-failure    | vazio  |
       | cancelada antes de ser enviada | cancelled-before-send | vazio  |
 
-  # RN05a
+  # RN05a. Depende da coleta ativa: entra com a spec 005.
+  @spec-005
   Cenário: Cada página leva o seu próprio x-fapi-interaction-id
     Dado que a coleta ativa busca 3 páginas de transações de Mariana no Banco Estável
     Então as 3 requisições devem ter "x-fapi-interaction-id" diferentes, todos UUID
     E as 3 devem ter o mesmo "correlationId"
 
-  # RN93
+  # RN93. Precisa de uma captura da lista de endpoints aceitos pela PCM no repositório.
+  @pendente-lista-pcm
   Cenário: O catálogo só usa endpoints aceitos pela PCM oficial
     Quando o catálogo é comparado com a lista de endpoints aceitos pela PCM oficial
     Então todo template do catálogo deve estar na lista
@@ -178,7 +180,8 @@ Funcionalidade: Capturar o tráfego Open Finance nas duas pontas
       | hml   |
       | prd   |
 
-  # RN92
+  # RN92. Depende da configuração de versões da coleta ativa: entra com a spec 005.
+  @spec-005
   Cenário: Versão desligada para a coleta continua capturada
     Dado que a versão "v1" de "/accounts/{accountId}/transactions" está desligada para a coleta ativa
     Quando um sistema da Instituição A chama essa versão no Banco Estável

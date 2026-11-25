@@ -6,8 +6,7 @@ Funcionalidade: Enviar os eventos ao ingestor de cada Validador
   Quero receber cada evento pelo menos uma vez
   Para não perder nenhuma chamada sem saber
 
-  # RN60. Depende da captura e do filtro do MQD: entra com a spec 003. A spec 002 cobre o destino de cada tipo de evento.
-  @spec-003
+  # RN60
   Esquema do Cenário: Cada chamada vira os eventos certos, cada um no seu destino
     Dado uma chamada <chamada>
     Então o Validador PCM deve receber <pcm>
