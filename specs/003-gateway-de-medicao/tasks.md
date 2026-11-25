@@ -205,7 +205,7 @@ description: "Lista de tarefas da spec 003: gateway de medição"
 - [X] T052 Rodar o [quickstart](quickstart.md) dos passos 1 a 5 e registrar o p99 da carga de 5 minutos (SC-001) em "Notas da implementação" no fim deste arquivo
 - [X] T053 [P] Atualizar `README.md` ("Rodar local" com o gateway e o proxy falso), `docs/07-gerenciamento/sequencia-de-specs.md` (Andamento da 003) e `docs/08-operacao/README.md` (métricas do gateway e o log `Gateway.FalhaNaMedicao`)
 - [X] T054 Rodar `bash tools/cobertura-no-docker.sh` e conferir: todos os testes verdes, os adiados listados, 100% no domínio e 80% no total
-- [ ] T055 Varrer os termos proibidos e o nome do fornecedor em todos os arquivos alterados e na mensagem, e fazer o commit
+- [X] T055 Varrer os termos proibidos e o nome do fornecedor em todos os arquivos alterados e na mensagem, e fazer o commit
 
 ---
 
