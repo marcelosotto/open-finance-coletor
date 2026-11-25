@@ -9,7 +9,7 @@ Relacionados: [regras de negócio](../regras-de-negocio.md) · [requisitos](../r
 | **API que responde** | API da instituição que responde a outra participante como transmissora, com a biblioteca de captura como middleware (Igor). |
 | **Transmissora** | Instituição chamada pela coleta ativa. Em teste, uma instituição do Simulator. |
 | **Sistema de consentimentos** | Avisa por evento a criação e a revogação dos consentimentos. |
-| **Sistema de tokens** | Guarda os tokens e entrega o token de acesso na hora da coleta. |
+| **Proxy do fornecedor** | O proxy do fornecedor de Open Finance, por onde passam as chamadas dos sistemas e da coleta ativa. Emite o token do proxy e põe o token do consentimento antes de chamar a transmissora ([ADR-010](../../05-adr/ADR-010-gateway-de-medicao.md), [RN19](../regras-de-negocio.md#rn19)). Em teste, o Simulator. |
 | **Operador** | Acompanha a saúde e reativa fluxos (Otávio). |
 | **Engenheiro** | Mantém o catálogo, a configuração e as chaves (Helena). |
 | **Ingestor** | A entrada do Validador MQD ou do Validador PCM, que recebe os lotes da biblioteca ([ADR-001](../../05-adr/ADR-001-um-ingestor-por-modulo.md)). |
@@ -157,13 +157,24 @@ Todos começam como **Rascunho**.
 ### <a id="uc05"></a>UC05 — Coletar um fluxo
 - **Status:** Rascunho
 - **Ator:** Relógio (pelo worker)
-- **Objetivo:** buscar o trecho que falta de um fluxo, dentro dos limites oficiais.
-- **Fluxo principal:** 1. Calcula a janela pela data coberta ([RN13](../regras-de-negocio.md#rn13)). 2. Pede o token do consentimento ao sistema de tokens ([RN19](../regras-de-negocio.md#rn19)). 3. Reserva a cota, dentro dos tetos de 20% e 70% ([RN34](../regras-de-negocio.md#rn34)). 4. Pede a ficha de TPM ([RN30](../regras-de-negocio.md#rn30)). 5. Chama a transmissora com o par de datas e `page-size=1000`. 6. Pagina ([UC06](#uc06)) e grava os registros na base de transações ([RN47](../regras-de-negocio.md#rn47)). 7. Ao fim, com todas as páginas aceitas pelos dois ingestores, avança a data coberta e agenda o próximo vencimento ([RN16](../regras-de-negocio.md#rn16), [RN17](../regras-de-negocio.md#rn17)).
+- **Objetivo:** buscar o trecho que falta de um fluxo, dentro dos limites oficiais, pelo proxy do fornecedor.
+- **Pré-condição:** o agendador da spec 004 pegou o fluxo por claim, com lease ([UC04](#uc04)).
+- **Fluxo principal:**
+  1. Calcula a janela pela data coberta ([RN13](../regras-de-negocio.md#rn13)).
+  2. Pega o token do proxy, pedido ao fornecedor e guardado só em memória até vencer ([RN19](../regras-de-negocio.md#rn19)).
+  3. Reserva a cota, dentro dos tetos de 20% e 70%. O consumo total soma o da coleta e o dos produtos, contado pelo gateway ([RN34](../regras-de-negocio.md#rn34), [RN35](../regras-de-negocio.md#rn35)).
+  4. Pede a ficha de TPM ([RN30](../regras-de-negocio.md#rn30)).
+  5. Chama o proxy no formato `{consentId}/{rota do Open Finance}`, com o par de datas e `page-size=1000`. A chamada é capturada com a origem `coleta` ([RN10](../regras-de-negocio.md#rn10)).
+  6. Pagina ([UC06](#uc06)) e grava os registros na base de transações, quando ela está ligada ([RN47](../regras-de-negocio.md#rn47)).
+  7. Ao fim, com todas as páginas aceitas pelos dois ingestores, avança a data coberta e agenda o próximo vencimento ([RN16](../regras-de-negocio.md#rn16), [RN17](../regras-de-negocio.md#rn17)).
+- **Fluxo alternativo — fluxo `recursos`:** chama a API de Recursos do consentimento pelo proxy, com cota e TPM, pagina e aplica o resultado aos fluxos do consentimento ([RN11](../regras-de-negocio.md#rn11), [UC03](#uc03)). Não tem janela nem data coberta.
 - **Fluxo alternativo — sem cota:** a coleta chegou a 20% ou a instituição chegou a 70% → não chama e agenda para o mês seguinte ([RN34](../regras-de-negocio.md#rn34), [RN37](../regras-de-negocio.md#rn37)).
 - **Fluxo alternativo — foto:** pagamentos de empréstimo, sem datas nem paginação ([RN14](../regras-de-negocio.md#rn14)).
-- **Exceções:** ver [UC07](#uc07).
+- **Fluxo alternativo — token do proxy recusado:** o proxy responde 401 → o Coletor pede um token novo uma vez e repete; se for recusado de novo, encerra a coleta com falha e alerta.
+- **Exceções:** ver [UC07](#uc07). Até a spec 006, um desfecho de falha só grava o desfecho e deixa o fluxo vencer de novo pela periodicidade.
+- **Fora deste caso de uso:** a política de falha, o backoff e a quarentena são da spec 006 ([UC07](#uc07)).
 - **Regras:** [RN10](../regras-de-negocio.md#rn10) a [RN19](../regras-de-negocio.md#rn19), [RN30](../regras-de-negocio.md#rn30) a [RN39](../regras-de-negocio.md#rn39).
-- **Exemplo:** o fluxo de transações da conta de Mariana, coberto até ontem, vai por `/transactions-current` de ontem até hoje.
+- **Exemplo:** o fluxo de transações da conta de Mariana, coberto até ontem, vai por `/transactions-current` de ontem até hoje. O Coletor chama `{proxy}/urn:bancoestavel:MARIANA01/open-banking/accounts/v2/accounts/{accountId}/transactions-current?fromBookingDate=...&toBookingDate=...&page-size=1000` com o token do proxy, e o proxy chama o Banco Estável com o token do consentimento.
 
 ### <a id="uc06"></a>UC06 — Paginar
 - **Status:** Rascunho
@@ -224,7 +235,7 @@ Todos começam como **Rascunho**.
 - **Fluxo principal:** 1. Rafael consulta a base com o acesso do time de engenharia de Open Finance. 2. Filtra por transmissora, família, período ou pseudônimo.
 - **Exceções:** usuário fora do time → acesso negado.
 - **Regras:** [RN47](../regras-de-negocio.md#rn47), [RN70](../regras-de-negocio.md#rn70), [ADR-004](../../05-adr/ADR-004-base-de-transacoes-para-engenharia.md).
-- **Observação:** a retenção depende do jurídico ([Q12](../../07-gerenciamento/perguntas.md#q12)).
+- **Observação:** a retenção depende do jurídico ([Q12](../../07-gerenciamento/perguntas.md#q12)). Até lá, a gravação fica desligada por configuração em produção. No local e nos testes, ela liga com TTL de 90 dias ([RN47](../regras-de-negocio.md#rn47)).
 
 ## Operação
 

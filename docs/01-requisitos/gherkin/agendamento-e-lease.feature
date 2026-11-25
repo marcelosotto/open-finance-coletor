@@ -154,8 +154,8 @@ Funcionalidade: Agendar e coletar ativamente os fluxos dos consentimentos
   @spec-005
   Cenário: O Coletor não guarda refresh token
     Quando o Coletor precisa chamar o Banco Estável
-    Então deve pedir o token de acesso na hora ao sistema de tokens
-    E nenhum refresh token deve ser gravado
+    Então deve chamar o proxy do fornecedor com o token do proxy
+    E nenhum token de consentimento nem refresh token deve ser gravado
 
   # RN20
   Cenário: Dois workers não coletam o mesmo fluxo
