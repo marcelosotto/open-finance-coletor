@@ -31,7 +31,7 @@ Resolvidas pela documentação, sem pergunta ao usuário (ele pediu o Spec Kit f
 
 - Q: Como distinguir o 401 do proxy (token) do 401 do banco (consentimento)? → A: pelo envelope: o do banco vem com `errors[]` do Open Finance; o do proxy, em `application/problem+json`, como no contrato do proxy do Simulator. Pendente de confirmação com o fornecedor na [Q18](../../docs/07-gerenciamento/perguntas.md#q18).
 - Q: A quarentena e o bloqueio valem para um fluxo desligado durante a coleta? → A: o bloqueio sim, porque `bloqueado` vence `desligado` (data model da spec 004); a quarentena não: o fluxo continua `desligado`, com a contagem.
-- Q: Um fluxo reativado cujo fluxo ou versão está desligado volta como `ativo`? → A: não, volta como `desligado`, para não coletar o que a configuração desligou.
+- Q: Um fluxo reativado cujo fluxo está desligado volta como `ativo`? → A: não, volta como `desligado`, para não coletar o que a configuração desligou.
 - Q: Outros status (404, 400, 403 sem código conhecido)? → A: falha transitória; na quinta, quarentena. A RN50 não lista todos, e a quarentena torna o problema visível.
 - Q: Onde fica o alerta? → A: métrica com regra documentada em `docs/08-operacao` e log de erro, como na spec 005; a coleção `alertas` é das specs 007 e 008.
 - Q: Por onde o operador reativa e configura antes da spec 008? → A: pela ferramenta de operação, como decidido no UC08 e no UC12 aprovados.
@@ -92,7 +92,7 @@ Como operador, quero reativar um ou vários fluxos em quarentena ou bloqueados, 
 3. **Given** um fluxo bloqueado de Mariana, **When** o `GET /consents/{consentId}` pelo proxy devolve `AUTHORISED`, **Then** a reativação é aceita; com `REJECTED`, ela é recusada para esse fluxo.
 4. **Given** o consentimento revogado na base de consentimentos, **Then** a reativação é recusada sem chamar a transmissora.
 5. **Given** um fluxo ativo, **When** alguém tenta reativar, **Then** aquele fluxo é recusado, sem mudar nada.
-6. **Given** um fluxo em quarentena cujo fluxo ou versão está desligado na configuração atual, **When** é reativado, **Then** ele volta como `desligado`, não como `ativo`.
+6. **Given** um fluxo em quarentena cujo fluxo está desligado na configuração atual, **When** é reativado, **Then** ele volta como `desligado`, não como `ativo`.
 7. **Given** a transmissora sem resposta na conferência, **Then** aquele fluxo é recusado, para tentar depois, e os outros seguem.
 
 ---
@@ -146,7 +146,7 @@ Como engenheiro, quero ligar, desligar e mudar a periodicidade dos fluxos e desl
 **Reativação**
 
 - **FR-010**: A reativação MUST receber um ou vários fluxos, o usuário e o motivo. Sem usuário ou sem motivo, MUST recusar tudo, sem mudar nada ([RN55](../../docs/01-requisitos/regras-de-negocio.md#rn55)).
-- **FR-011**: Cada fluxo MUST ser reativado só se estiver `em_quarentena` ou `bloqueado`, por uma gravação condicional a esse estado. A reativação MUST zerar a contagem, limpar o motivo do bloqueio e pôr o vencimento para agora. O estado novo MUST ser `ativo`, ou `desligado` quando o fluxo ou a versão estiver desligado na configuração atual.
+- **FR-011**: Cada fluxo MUST ser reativado só se estiver `em_quarentena` ou `bloqueado`, por uma gravação condicional a esse estado. A reativação MUST zerar a contagem, limpar o motivo do bloqueio e pôr o vencimento para agora. O estado novo MUST ser `ativo`, ou `desligado` quando o fluxo (família e fluxo) estiver desligado na configuração atual.
 - **FR-012**: Antes de reativar um fluxo bloqueado, o Coletor MUST conferir o consentimento: revogado na base de consentimentos → recusa sem chamar a transmissora; senão, `GET /consents/{consentId}` pelo proxy, com a ficha de TPM, e só `AUTHORISED` reativa. Sem resposta, MUST recusar aquele fluxo.
 - **FR-013**: Cada reativação aceita MUST gravar na `auditoria` o fluxo, a ação, o usuário, o motivo, o antes, o depois, a data e o `correlationId` do pedido ([RN84](../../docs/01-requisitos/regras-de-negocio.md#rn84)).
 - **FR-014**: A reativação MUST devolver, por fluxo, `reativado` ou o motivo da recusa.
