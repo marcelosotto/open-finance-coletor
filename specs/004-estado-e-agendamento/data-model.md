@@ -62,6 +62,7 @@ Os campos `dataCoberta`, `falhasSeguidas` e `ultimoCodigoDeErro` do modelo de da
 - `{ transmissora: 1, proximoVencimento: 1 }` para o claim;
 - `{ consentId: 1 }` para bloquear por consentimento;
 - `{ familia: 1, fluxo: 1, estado: 1 }` para ligar e desligar pela configuração;
+- `{ expiraEm: 1 }` parcial, só com `estado` em `ativo` e `desligado`, para a conferência bloquear os vencidos;
 - parcial `{ estado: 1, transmissora: 1 }` só com `bloqueado` e `em_quarentena`.
 
 ### Transições de `estado`
@@ -79,7 +80,7 @@ stateDiagram-v2
 ```
 
 - `bloqueado` vence `desligado`: ligar o fluxo de novo não desbloqueia.
-- A expiração não muda o `estado`. O claim deixa o fluxo de fora pelo `expiraEm`. Uma versão nova do consentimento com `expiraEm` no passado grava `bloqueado` com o motivo `consentimento_vencido`.
+- A expiração tira o fluxo do claim na hora, pelo `expiraEm`. O bloqueio com o motivo `consentimento_vencido` é gravado por uma versão nova do consentimento com `expiraEm` no passado, ou pela conferência seguinte, que bloqueia os fluxos `ativo` e `desligado` com `expiraEm <= inicio da rodada` (FR-013).
 - A gravação do resultado nunca muda o `estado` (FR-013).
 
 ### Elegibilidade do claim
@@ -121,7 +122,6 @@ Uma rodada da conferência por documento (research R8).
   "Coletor": {
     "Fluxos": {
       "Ligados": [
-        { "Familia": "recursos", "Fluxo": "recursos", "Periodicidade": "P1D" },
         { "Familia": "contas", "Fluxo": "transacoes", "Periodicidade": "P1D" },
         { "Familia": "cartao", "Fluxo": "transacoes", "Periodicidade": "P6D" },
         { "Familia": "cartao", "Fluxo": "faturas", "Periodicidade": "P1M" },
@@ -132,7 +132,7 @@ Uma rodada da conferência por documento (research R8).
 }
 ```
 
-Um fluxo ausente de `Ligados` está desligado. O padrão segue a tabela de fluxos da RN12. A família de cada recurso vem do `type` da API de Recursos, e a família de cada permissão vem do prefixo oficial (`ACCOUNTS_`, `CREDIT_CARDS_ACCOUNTS_`, `LOANS_` etc.).
+Um fluxo ausente de `Ligados` está desligado. O fluxo `recursos` não entra aqui: existe sempre para o consentimento `AUTHORISED` com `RESOURCES_READ` (FR-010), com a periodicidade em `Coletor:Fluxos:PeriodicidadeDeRecursos` (padrão `P1D`). Uma entrada `recursos` em `Ligados` é recusada na validação. O padrão segue a tabela de fluxos da RN12. A família de cada recurso vem do `type` da API de Recursos, e a família de cada permissão vem do prefixo oficial (`ACCOUNTS_`, `CREDIT_CARDS_ACCOUNTS_`, `LOANS_` etc.).
 
 ## Entidades do domínio
 

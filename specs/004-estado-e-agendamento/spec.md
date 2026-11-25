@@ -77,9 +77,10 @@ Como engenheira de plataforma, quero que cada recurso `AVAILABLE` de um consenti
 2. **Given** a API de Recursos com a conta de Mariana `AVAILABLE` e o fluxo `transacoes` de Contas ligado, **When** o resultado é aplicado, **Then** nasce um fluxo `transacoes` para a conta, já vencido.
 3. **Given** as combinações consentimento `AUTHORISED` e recurso `AVAILABLE`, `AUTHORISED` e `TEMPORARILY_UNAVAILABLE`, e `REJECTED` e `AVAILABLE`, **Then** só a primeira põe o fluxo na fila.
 4. **Given** um consentimento só com permissões cadastrais, **Then** nenhum fluxo de recurso é criado.
-5. **Given** um fluxo novo ligado na configuração, **When** passam 30 s, **Then** os fluxos dele existem para os recursos que já estavam na base, sem reiniciar.
+5. **Given** um fluxo novo ligado na configuração, **When** passam 30 s, **Then** a criação dos fluxos dele começou, sem reiniciar, e eles existem para todos os recursos que já estavam na base em até 10 minutos com 600.000 consentimentos.
 6. **Given** um fluxo desligado na configuração, **When** passam 30 s, **Then** os fluxos dele saem da fila, sem serem apagados.
 7. **Given** um recurso que some da API de Recursos, **When** o resultado é aplicado, **Then** o fluxo dele sai da fila.
+8. **Given** um consentimento cuja expiração passou, **When** roda a conferência seguinte, **Then** os fluxos dele ficam bloqueados com o motivo `consentimento_vencido`.
 
 ---
 
@@ -150,8 +151,8 @@ Como engenheira de plataforma, quero que cada transmissora tenha o seu laço, pa
 
 - **FR-010**: Um consentimento `AUTHORISED` com permissão de leitura de recursos MUST ganhar o fluxo `recursos`, já vencido, cuja execução (spec 005) consulta a API de Recursos. A periodicidade padrão dele é diária ([RN11](../../docs/01-requisitos/regras-de-negocio.md#rn11)).
 - **FR-011**: O Coletor MUST oferecer o passo que aplica o resultado da API de Recursos: para cada recurso de uma família permitida pelo consentimento, um fluxo por fluxo ligado na configuração, já vencido, com o status do recurso. Um recurso que sumiu do resultado MUST sair da fila. Dados Cadastrais MUST NOT gerar fluxo de recurso.
-- **FR-012**: Os fluxos ligados e a periodicidade de cada um MUST vir da configuração, com o padrão da [tabela de fluxos](../../docs/01-requisitos/regras-de-negocio.md#fluxos-da-coleta-ativa), e valer em até 30 s, sem reiniciar. Ligar um fluxo MUST criar os fluxos para os recursos já conhecidos; desligar MUST tirá-los da fila sem apagar ([RN12](../../docs/01-requisitos/regras-de-negocio.md#rn12), [RNF12](../../docs/01-requisitos/requisitos.md#rnf12)).
-- **FR-013**: Uma revogação, ou a expiração do consentimento, MUST bloquear todos os fluxos dele, com o motivo. A gravação de um resultado depois do bloqueio MUST NOT desbloquear o fluxo ([RN18](../../docs/01-requisitos/regras-de-negocio.md#rn18)).
+- **FR-012**: Os fluxos ligados e a periodicidade de cada um MUST vir da configuração, com o padrão da [tabela de fluxos](../../docs/01-requisitos/regras-de-negocio.md#fluxos-da-coleta-ativa), e começar a valer em até 30 s, sem reiniciar. Desligar um fluxo MUST tirá-lo da fila em até 30 s, sem apagar. Ligar um fluxo MUST criar, em lotes, os fluxos para os recursos já conhecidos, em até 10 minutos para 600.000 consentimentos. O fluxo `recursos` não é configurável: existe sempre (FR-010) ([RN12](../../docs/01-requisitos/regras-de-negocio.md#rn12), [RNF12](../../docs/01-requisitos/requisitos.md#rnf12)).
+- **FR-013**: Uma revogação, ou a expiração do consentimento, MUST bloquear todos os fluxos dele, com o motivo (`consentimento_revogado` ou `consentimento_vencido`). A revogação bloqueia ao chegar. A expiração tira o fluxo do claim na hora, pelo `expiraEm`, e a conferência seguinte grava o bloqueio. A gravação de um resultado depois do bloqueio MUST NOT desbloquear o fluxo ([RN18](../../docs/01-requisitos/regras-de-negocio.md#rn18)).
 - **FR-014**: Criar o mesmo fluxo duas vezes MUST NOT gerar dois fluxos: o fluxo é único por recurso e fluxo.
 
 **Agendamento, claim e lease**
@@ -193,7 +194,7 @@ Como engenheira de plataforma, quero que cada transmissora tenha o seu laço, pa
 - **SC-004**: Uma leitura da lista inteira com 600.000 consentimentos termina em até 30 minutos. Uma conferência de hora em hora com até 10.000 consentimentos mudados termina em até 1 minuto.
 - **SC-005**: Com o Banco Lento levando 10 s por fluxo, os fluxos vencidos do Banco Estável são pegos em até 10 segundos depois do vencimento.
 - **SC-006**: Um teste que percorre a base, os logs e os traces depois de eventos e conferências com documentos e contas conhecidos encontra 0 valores em claro.
-- **SC-007**: Uma mudança na configuração de fluxos vale em até 30 s em 100% das vezes, sem reiniciar.
+- **SC-007**: Uma mudança na configuração de fluxos começa a valer em até 30 s em 100% das vezes, sem reiniciar. Um fluxo desligado sai da fila em até 30 s, e um fluxo ligado existe para todos os recursos conhecidos em até 10 minutos com 600.000 consentimentos.
 
 ## Assumptions
 

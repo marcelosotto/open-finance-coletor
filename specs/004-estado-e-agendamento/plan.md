@@ -130,6 +130,7 @@ docker-compose.yml        # + topico-consentimentos (rpk), simulator (perfil sim
 
 | Arquivo | Mudança |
 |---|---|
+| [requisitos.md](../../docs/01-requisitos/requisitos.md) | A RNF12 passa a dizer que a configuração começa a valer em 30 s, e que ligar um fluxo cria os fluxos em lotes, em até 10 min |
 | [modelo-de-dados.md](../../docs/04-dados/modelo-de-dados.md) | Nas coleções `consentimentos` e `fluxos`, os campos novos: `leaseNumero`, o estado `desligado`, as cópias para o claim e `recursos`. Entram também as coleções `conferencias` e `travas` |
 | [agendamento-e-lease.feature](../../docs/01-requisitos/gherkin/agendamento-e-lease.feature) | Tag `@spec-005` nos cenários de RN10, RN13 a RN17 e RN19 (FR-025) |
 
@@ -137,11 +138,11 @@ docker-compose.yml        # + topico-consentimentos (rpk), simulator (perfil sim
 
 | Risco | Mitigação |
 |---|---|
-| O sistema de consentimentos não aceitar o contrato ou o filtro `atualizadoDesde` ([Q20](../../docs/07-gerenciamento/perguntas.md#q20), R19) | A leitura fica atrás de `IListaDeConsentimentos` e `IFonteDeEventosDeConsentimento`. Sem o filtro, a conferência de hora em hora cai para a lista inteira por configuração |
+| O sistema de consentimentos não aceitar o contrato ou o filtro `atualizadoDesde` ([Q20](../../docs/07-gerenciamento/perguntas.md#q20), R19) | A leitura fica atrás de `IListaDeConsentimentos` e `IFonteDeEventosDeConsentimento`. Sem o filtro, a conferência de hora em hora cai para a lista inteira com `Coletor:Consentimentos:Conferencia:SemFiltro = true` |
 | O claim com 50 `findOneAndUpdate` ficar lento com milhões de fluxos | O índice `{ transmissora, proximoVencimento }` atende o filtro. O teste com 10.000 fluxos mede o tempo, e o teto é configurável |
 | Relógios diferentes entre as instâncias e a fonte | A folga de 10 min no `atualizadoDesde`, e a lista inteira diária como rede. O lease tem cerca por número, não por relógio |
 | O Simulator mudar a rota da lista | Os testes usam a lista falsa com o contrato. O Simulator entra só no quickstart, em perfil próprio |
-| Ligar um fluxo novo percorrer 600 mil consentimentos | Lotes de 1.000 em segundo plano. A mudança vale em 30 s para começar; os fluxos aparecem ao longo do percurso |
+| Ligar um fluxo novo percorrer 600 mil consentimentos | Lotes de 1.000 em segundo plano. A mudança começa a valer em 30 s, e os fluxos existem para todos em até 10 min (SC-007, RNF12) |
 
 ## Complexity Tracking
 

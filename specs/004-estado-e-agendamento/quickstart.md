@@ -8,7 +8,7 @@ Roteiro para conferir a spec 004 de ponta a ponta. Os comandos estão em PowerSh
 
 - Docker em execução.
 - .NET 10 SDK.
-- Para os passos 4 a 7: o repositório do Simulator ao lado deste (`../open-finance-simulator`), com a rota `/admin/proxy/consentimentos` e o filtro `atualizadoDesde`. Outro caminho vai em `COLETOR_SIMULATOR_DIR`.
+- Para os passos 4 a 7: o repositório do Simulator ao lado deste (`../open-finance-simulator`), com a rota `/admin/proxy/consentimentos` e o filtro `atualizadoDesde`, que estão no branch `claude/011-proxy-do-fornecedor` até serem mesclados. Outro caminho vai em `COLETOR_SIMULATOR_DIR`.
 
 ## 1. Testes
 

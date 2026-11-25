@@ -95,6 +95,8 @@ Cada decisão traz o motivo e as alternativas. Nenhum ponto ficou como "NEEDS CL
 
     A decisão é uma função pura do domínio.
   - **Troca de chave:** grava um pedido de leitura inteira em `travas` (FR-007), e a instância com a trava atende.
+  - **Vencidos:** no fim de cada rodada com sucesso, um `updateMany` bloqueia, com o motivo `consentimento_vencido`, os fluxos `ativo` e `desligado` com `expiraEm` anterior ao início da rodada (FR-013).
+  - **Sem filtro:** com `Coletor:Consentimentos:Conferencia:SemFiltro = true`, a rodada de hora em hora lê a lista inteira. É o caminho se a fonte real não aceitar `atualizadoDesde` ([Q20](../../docs/07-gerenciamento/perguntas.md#q20)).
   - **Ausência:** na lista inteira, os `consentId` ativos que não vieram são calculados pelo `conferidoEm` anterior ao início da rodada. Cada ausente é contado e logado com o `consentId`, sem mudar fluxo (FR-006).
 - **Alternativas:** um `cron` externo foi descartado, porque o Coletor precisa rodar sozinho no `docker compose` (princípio VIII). Uma trava no Redis traria uma segunda fonte de estado para o mesmo fim.
 
@@ -114,7 +116,8 @@ Cada decisão traz o motivo e as alternativas. Nenhum ponto ficou como "NEEDS CL
   - **Recursos:** ficam no documento do consentimento (`recursos[]`), para a configuração nova achar os recursos já conhecidos.
   - **Configuração:** fica na seção `Coletor:Fluxos`, lida por `IOptionsMonitor`. A cada 30 s, o reconciliador compara a configuração com a última aplicada:
     - **fluxo desligado:** `updateMany` para `estado: desligado` nos fluxos `ativo` dele;
-    - **fluxo ligado:** percorre os consentimentos com recursos da família e faz upsert, em lotes de 1.000;
+    - **fluxo ligado:** percorre os consentimentos com recursos da família e faz upsert, em lotes de 1.000. Começa no ciclo de 30 s e termina em até 10 min para 600 mil consentimentos (SC-007);
+    - **fluxo `recursos`:** fica fora da configuração, porque existe sempre (FR-010);
     - **periodicidade mudada:** vale no próximo vencimento de cada fluxo.
 - **Motivo:** a configuração pelo `IOptionsMonitor` já é o padrão do filtro do MQD (spec 003, R9). A API de operação com `ETag` é da spec 008.
 - **Alternativas:** guardar a configuração no MongoDB já agora foi descartado: isso é da spec 008, com o histórico.

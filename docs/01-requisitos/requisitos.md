@@ -38,7 +38,7 @@ Documentos relacionados: [Regras de negócio](regras-de-negocio.md) · [Casos de
 | <a id="rnf09"></a>RNF09 | **Observabilidade:** logs, métricas e traces em OpenTelemetry, com o `x-fapi-interaction-id` como atributo. |
 | <a id="rnf10"></a>RNF10 | **Testes:** cobertura de 100% no domínio e de 80% no total, com os cenários Gherkin rodando no CI. |
 | <a id="rnf11"></a>RNF11 | **Execução local:** a plataforma inteira sobe com `docker compose`, com o Simulator no papel das transmissoras, os ingestores dos Validadores e a chave HMAC falsa. Os testes de integração usam Testcontainers ([ADR-002](../05-adr/ADR-002-stack-e-execucao-local.md)). |
-| <a id="rnf12"></a>RNF12 | **Configuração sem deploy:** fluxos, periodicidade e limites valem em até 30 s, sem reiniciar. |
+| <a id="rnf12"></a>RNF12 | **Configuração sem deploy:** fluxos, periodicidade e limites começam a valer em até 30 s, sem reiniciar. Ligar um fluxo cria, em lotes, os fluxos dos recursos já conhecidos, em até 10 minutos para 600 mil consentimentos. |
 | <a id="rnf13"></a>RNF13 | **Mesmo código em todo ambiente:** do Simulator para produção, mudam só endereços, certificados e credenciais ([PR08](../00-visao-geral/premissas.md#pr08)). |
 | <a id="rnf14"></a>RNF14 | **Consulta rápida:** a consulta de consentimentos por `documentHash`, `accountHash` ou `consentId` responde em até 1 s no p95, com os índices do [modelo de dados](../04-dados/modelo-de-dados.md). |
 | <a id="rnf15"></a>RNF15 | **Disponibilidade do gateway:** o gateway de medição roda em pelo menos duas instâncias atrás de um balanceador, é atualizado sem parada e sobe com o pico da instituição com folga ([RNF02](#rnf02)), porque os produtos dependem dele para chamar o Open Finance ([ADR-010](../05-adr/ADR-010-gateway-de-medicao.md)). |

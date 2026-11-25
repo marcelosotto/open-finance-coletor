@@ -42,6 +42,8 @@ public interface IRepositorioDeFluxos
 {
     Task GarantirAsync(IReadOnlyCollection<FluxoDesejado> fluxos, CancellationToken ct);
     Task AtualizarConsentimentoAsync(Consentimento consentimento, CancellationToken ct);
+    /// Bloqueia com consentimento_vencido os fluxos com expiraEm anterior ao instante (FR-013).
+    Task<long> BloquearVencidosAsync(DateTimeOffset ate, CancellationToken ct);
     Task<IReadOnlyList<FluxoPego>> PegarAsync(string transmissora, int teto, Lease lease, CancellationToken ct);
     Task<int> RenovarAsync(IReadOnlyCollection<FluxoPego> fluxos, DateTimeOffset ate, CancellationToken ct);
     /// Falso quando o lease não é mais desta instância com este número (FR-018).
@@ -93,11 +95,13 @@ O `CancellationToken` da execução é cancelado quando a instância perde o lea
 | `Coletor:Consentimentos:Conferencia:Intervalo` | `01:00:00` | A do que mudou |
 | `Coletor:Consentimentos:Conferencia:Folga` | `00:10:00` | Subtraída do `atualizadoDesde` |
 | `Coletor:Consentimentos:Conferencia:HorarioDaInteira` | `03:00` | Hora local de `America/Sao_Paulo` |
+| `Coletor:Consentimentos:Conferencia:SemFiltro` | `false` | Com `true`, a rodada de hora em hora lê a lista inteira, para uma fonte sem `atualizadoDesde` |
 | `Coletor:Agendamento:Teto` | 50 | Fluxos por claim |
 | `Coletor:Agendamento:Lease` | `00:02:00` | |
 | `Coletor:Agendamento:Renovacao` | `00:00:30` | |
 | `Coletor:Agendamento:Espera` | `00:00:05` | Sem fluxo vencido |
 | `Coletor:Agendamento:Concorrencia` | 4 | Execuções ao mesmo tempo por transmissora |
-| `Coletor:Fluxos:Ligados` | a tabela da RN12 | Ver [data-model](../data-model.md#configuração-coletorfluxos) |
+| `Coletor:Fluxos:Ligados` | a tabela da RN12, sem `recursos` | Ver [data-model](../data-model.md#configuração-coletorfluxos) |
+| `Coletor:Fluxos:PeriodicidadeDeRecursos` | `P1D` | O fluxo `recursos`, que não se desliga (FR-010) |
 
 Os valores inválidos fazem a subida falhar com o nome do campo, como nas specs anteriores.
