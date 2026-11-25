@@ -9,6 +9,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.OpenApi" />
     <PackageReference Include="Microsoft.OpenApi.YamlReader" />
+    <PackageReference Include="Confluent.Kafka" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="OpenFinance.Coletor.Testes.Unidade" />

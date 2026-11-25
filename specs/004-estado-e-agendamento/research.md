@@ -149,14 +149,13 @@ Cada decisão traz o motivo e as alternativas. Nenhum ponto ficou como "NEEDS CL
 
 ## R14. Métricas
 
-- **Decisão:** um medidor `OpenFinance.Coletor.Coleta`, com:
-  - `consentimentos_eventos_total{resultado}`, em que `resultado` é `gravado`, `sem_mudanca` ou `evento_invalido`;
-  - `consentimentos_conferencia_duracao_segundos{tipo}` e `consentimentos_conferencia_falhas_total{tipo}`;
-  - `consentimentos_ausentes_total` e `consentimentos_por_estado`;
-  - `fluxos_vencidos{transmissora}` e `fluxos_claim_total{transmissora}`;
-  - `leases_renovados_total`, `leases_vencidos_total` e `gravacoes_recusadas_total`.
+- **Decisão:** um medidor `OpenFinance.Coletor.Coleta`, com os nomes no padrão `coletor.*` das specs 002 e 003:
+  - `coletor.consentimentos.versoes{resultado, origem}`, em que `resultado` é `gravado`, `sem_mudanca` ou `evento_invalido`, e `origem` é `evento` ou `lista`;
+  - `coletor.consentimentos.conferencia.duracao{tipo}` e `coletor.consentimentos.conferencia.falhas{tipo}`;
+  - `coletor.consentimentos.ausentes` e `coletor.consentimentos.consumo.falhas`;
+  - nas histórias seguintes: `coletor.consentimentos.por_estado`, `coletor.fluxos.vencidos{transmissora}`, `coletor.fluxos.claims{transmissora}`, `coletor.leases.renovados`, `coletor.leases.vencidos` e `coletor.gravacoes.recusadas`.
 
-  Os alertas saem das métricas, como nas specs 002 e 003.
+  Os alertas saem das métricas e dos logs com nome próprio, como nas specs 002 e 003. A tabela fica em `docs/08-operacao/README.md`.
 - **Alternativas:** nenhuma: segue o padrão já usado.
 
 ## R15. Cenários Gherkin

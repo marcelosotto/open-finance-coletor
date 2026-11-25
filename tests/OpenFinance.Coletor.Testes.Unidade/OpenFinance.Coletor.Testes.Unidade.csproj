@@ -10,6 +10,8 @@
     <ProjectReference Include="..\..\src\OpenFinance.Coletor.Pseudonimo\OpenFinance.Coletor.Pseudonimo.csproj" />
     <ProjectReference Include="..\..\src\OpenFinance.Coletor.Operacao\OpenFinance.Coletor.Operacao.csproj" />
     <ProjectReference Include="..\..\src\OpenFinance.Coletor.Host\OpenFinance.Coletor.Host.csproj" />
+    <ProjectReference Include="..\..\src\OpenFinance.Coletor.Dominio\OpenFinance.Coletor.Dominio.csproj" />
+    <ProjectReference Include="..\..\src\OpenFinance.Coletor.Coleta\OpenFinance.Coletor.Coleta.csproj" />
     <ProjectReference Include="..\..\tools\OpenFinance.Coletor.Ferramentas\OpenFinance.Coletor.Ferramentas.csproj" />
     <ProjectReference Include="../../tools/OpenFinance.Coletor.IngestorFalso/OpenFinance.Coletor.IngestorFalso.csproj" />
   </ItemGroup>
@@ -24,5 +26,6 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../Compartilhado/*.cs" Link="Compartilhado/%(Filename)%(Extension)" />
+    <Compile Include="../Compartilhado/Coleta/*.cs" Link="Compartilhado/Coleta/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

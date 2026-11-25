@@ -77,11 +77,24 @@ internal static partial class ComposicaoDoGateway
                 }
             });
         servicos.AddSingleton<IFiltroMqdAtual, FiltroMqdDaConfiguracao>();
-        servicos.AddOptions<OpcoesDoPseudonimo>().Bind(builder.Configuration.GetSection(OpcoesDoPseudonimo.Secao));
-        servicos.AddSingleton<IVersoesDaChave>(Versoes);
+        AdicionarVersoesDaChave(builder);
         servicos.AdicionarGateway(opcoes);
         servicos.AdicionarVerificacao<VerificacaoDoFiltroMqd>();
         return true;
+    }
+
+    /// <summary>
+    /// A seção <c>Coletor:Pseudonimo</c> e as versões da chave, uma vez só, para o gateway e a coleta (spec 004).
+    /// </summary>
+    internal static void AdicionarVersoesDaChave(WebApplicationBuilder builder)
+    {
+        if (builder.Services.Any(s => s.ServiceType == typeof(IVersoesDaChave)))
+        {
+            return;
+        }
+
+        builder.Services.AddOptions<OpcoesDoPseudonimo>().Bind(builder.Configuration.GetSection(OpcoesDoPseudonimo.Secao));
+        builder.Services.AddSingleton<IVersoesDaChave>(Versoes);
     }
 
     /// <summary>

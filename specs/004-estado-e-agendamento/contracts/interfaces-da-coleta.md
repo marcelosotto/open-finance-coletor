@@ -2,7 +2,7 @@
 
 **Spec**: [../spec.md](../spec.md) | **Research**: [R1](../research.md#r1-onde-fica-cada-parte)
 
-O projeto `Coleta` define as interfaces, e o `Infra` as implementa. O formato externo dos consentimentos está no [contrato de consentimentos](../../../docs/01-requisitos/contrato-de-consentimentos.md) e não se repete aqui.
+O projeto `Coleta` define as interfaces, e o `Infra` as implementa. Os blocos abaixo dão a forma; as assinaturas exatas estão em `src/OpenFinance.Coletor.Coleta/*/Interfaces.cs`. Na implementação da US1, o evento e a lista passam o `JsonElement` cru, e o processador da coleta faz a leitura do domínio. O formato externo dos consentimentos está no [contrato de consentimentos](../../../docs/01-requisitos/contrato-de-consentimentos.md) e não se repete aqui.
 
 ## Fontes de consentimentos (FR-008)
 
@@ -22,7 +22,7 @@ public sealed record EventoRecebido(ConsentimentoRecebido? Consentimento, string
 public interface IListaDeConsentimentos
 {
     /// Página por página, seguindo links.next. Sem atualizadoDesde, a lista inteira.
-    /// Uma falha no meio lança FalhaDaLista: a rodada não conta como sucesso.
+    /// Uma falha no meio lança FalhaDaListaException: a rodada não conta como sucesso.
     IAsyncEnumerable<IReadOnlyList<ConsentimentoRecebido>> LerAsync(DateTimeOffset? atualizadoDesde, CancellationToken ct);
 }
 ```
@@ -94,7 +94,11 @@ O `CancellationToken` da execução é cancelado quando a instância perde o lea
 | `Coletor:Consentimentos:Lista:Tamanho` | 500 | De 1 a 1000 |
 | `Coletor:Consentimentos:Conferencia:Intervalo` | `01:00:00` | A do que mudou |
 | `Coletor:Consentimentos:Conferencia:Folga` | `00:10:00` | Subtraída do `atualizadoDesde` |
-| `Coletor:Consentimentos:Conferencia:HorarioDaInteira` | `03:00` | Hora local de `America/Sao_Paulo` |
+| `Coletor:Consentimentos:Conferencia:HorarioDaInteira` | `03:00` | Hora local da lista inteira diária |
+| `Coletor:Consentimentos:Conferencia:Fuso` | `-03:00` | O fuso da hora local, o de Brasília sem horário de verão. O processo roda com globalização invariante, então o fuso é um deslocamento fixo |
+| `Coletor:Consentimentos:Conferencia:Verificacao` | `00:01:00` | De quanto em quanto tempo cada instância olha a agenda |
+| `Coletor:Consentimentos:Conferencia:Lease` | `00:02:00` | O lease da trava da conferência, renovado a cada um terço dele |
+| `Coletor:Mongo:Banco` | `coletor` | O banco das coleções da coleta |
 | `Coletor:Consentimentos:Conferencia:SemFiltro` | `false` | Com `true`, a rodada de hora em hora lê a lista inteira, para uma fonte sem `atualizadoDesde` |
 | `Coletor:Agendamento:Teto` | 50 | Fluxos por claim |
 | `Coletor:Agendamento:Lease` | `00:02:00` | |

@@ -65,7 +65,7 @@ jobs:
       - name: Cenários Gherkin adiados para specs seguintes
         run: |
           resumo="Cenários adiados (aparecem como ignorados no resultado dos testes):"
-          for tag in spec-004 spec-005 spec-008 pendente-q19 pendente-lista-pcm medido-pela-carga; do
+          for tag in spec-005 spec-008 pendente-q19 pendente-lista-pcm medido-pela-carga; do
             n=$(grep -rh -A2 "@$tag" docs/01-requisitos/gherkin/*.feature | grep -cE "Cenário|Exemplos" || true)
             resumo="$resumo $tag=$n"
           done

@@ -30,20 +30,20 @@ description: "Lista de tarefas da spec 004: estado e agendamento"
 
 ## Phase 1: Setup (Shared Infrastructure)
 
-- [ ] T001 Acrescentar `Confluent.Kafka` e `Testcontainers.Redpanda` a `Directory.Packages.props`. Referenciar `Confluent.Kafka` em `src/OpenFinance.Coletor.Infra/OpenFinance.Coletor.Infra.csproj` e em `tools/OpenFinance.Coletor.Ferramentas/OpenFinance.Coletor.Ferramentas.csproj`, e `Testcontainers.Redpanda` em `tests/OpenFinance.Coletor.Testes.Integracao` e `tests/OpenFinance.Coletor.Testes.Aceitacao` ([R2](research.md#r2-cliente-kafka))
-- [ ] T002 [P] Referências de projeto ([R1](research.md#r1-onde-fica-cada-parte)):
+- [X] T001 Acrescentar `Confluent.Kafka` e `Testcontainers.Redpanda` a `Directory.Packages.props`. Referenciar `Confluent.Kafka` em `src/OpenFinance.Coletor.Infra/OpenFinance.Coletor.Infra.csproj` e em `tools/OpenFinance.Coletor.Ferramentas/OpenFinance.Coletor.Ferramentas.csproj`, e `Testcontainers.Redpanda` em `tests/OpenFinance.Coletor.Testes.Integracao` e `tests/OpenFinance.Coletor.Testes.Aceitacao` ([R2](research.md#r2-cliente-kafka))
+- [X] T002 [P] Referências de projeto ([R1](research.md#r1-onde-fica-cada-parte)):
   - `src/OpenFinance.Coletor.Coleta/OpenFinance.Coletor.Coleta.csproj` ganha `Microsoft.Extensions.Hosting.Abstractions`, `Microsoft.Extensions.Options` e `System.Diagnostics.DiagnosticSource`, sem MongoDB nem Kafka;
   - `src/OpenFinance.Coletor.Infra/OpenFinance.Coletor.Infra.csproj` passa a referenciar `Coleta` e `Pseudonimo`;
   - `src/OpenFinance.Coletor.Host/OpenFinance.Coletor.Host.csproj` passa a referenciar `Coleta`.
-- [ ] T003 [P] Ligar `docs/01-requisitos/gherkin/agendamento-e-lease.feature` em `tests/OpenFinance.Coletor.Testes.Aceitacao/OpenFinance.Coletor.Testes.Aceitacao.csproj` (`Link="Features\agendamento-e-lease.feature"`). Os projetos de teste de unidade, de integração e de aceitação passam a referenciar `Coleta`
-- [ ] T004 [P] Em `docker-compose.yml`:
+- [X] T003 [P] Ligar `docs/01-requisitos/gherkin/agendamento-e-lease.feature` em `tests/OpenFinance.Coletor.Testes.Aceitacao/OpenFinance.Coletor.Testes.Aceitacao.csproj` (`Link="Features\agendamento-e-lease.feature"`). Os projetos de teste de unidade, de integração e de aceitação passam a referenciar `Coleta`
+- [X] T004 [P] Em `docker-compose.yml`:
   - um serviço `topico-consentimentos`, de uma vez só, com `rpk topic create consentimentos -p 3` contra o `redpanda`;
   - um serviço `simulator`, no perfil `simulator`, com `build.context: ${COLETOR_SIMULATOR_DIR:-../open-finance-simulator}`, o MongoDB e o Redis do compose em banco próprio e a variável da receptora padrão com o nome fictício `Instituicao A`;
   - no serviço `coletor`: `Coletor__Kafka__Servidores=redpanda:9092`, `Coletor__Consentimentos__Lista__Url=http://simulator:8081/admin/proxy/consentimentos` e a dependência de `topico-consentimentos`.
 
   O cabeçalho do arquivo ganha a explicação do perfil `simulator` ([R13](research.md#r13-ferramenta-de-eventos-e-ambiente-local)).
-- [ ] T005 Nenhum cenário usa mais `@spec-004`. Tirar o gancho `BeforeScenario("spec-004")` de `tests/OpenFinance.Coletor.Testes.Aceitacao/Passos/ContextoDoEnvio.cs` e a tag `spec-004` da lista de tags adiadas no `.github/workflows/ci.yml`
-- [ ] T006 Conferir `dotnet build OpenFinance.Coletor.slnx -warnaserror` sem aviso
+- [X] T005 Nenhum cenário usa mais `@spec-004`. Tirar o gancho `BeforeScenario("spec-004")` de `tests/OpenFinance.Coletor.Testes.Aceitacao/Passos/ContextoDoEnvio.cs` e a tag `spec-004` da lista de tags adiadas no `.github/workflows/ci.yml`
+- [X] T006 Conferir `dotnet build OpenFinance.Coletor.slnx -warnaserror` sem aviso
 
 **Checkpoint**: a solução compila com as dependências novas.
 
@@ -55,7 +55,7 @@ description: "Lista de tarefas da spec 004: estado e agendamento"
 
 **⚠️ CRITICAL**: nenhuma história começa antes desta fase.
 
-- [ ] T007 [P] Escrever `tests/OpenFinance.Coletor.Testes.Unidade/Dominio/Consentimentos/LeituraDoConsentimentoTests.cs`:
+- [X] T007 [P] Escrever `tests/OpenFinance.Coletor.Testes.Unidade/Dominio/Consentimentos/LeituraDoConsentimentoTests.cs`:
   - o objeto do contrato completo é lido;
   - faltar cada campo obrigatório dá `evento_invalido`;
   - `estado` fora dos três oficiais dá `evento_invalido`;
@@ -64,19 +64,19 @@ description: "Lista de tarefas da spec 004: estado e agendamento"
   - campos desconhecidos (`banco`, `usuarioLogado`) são ignorados;
   - o `tipo` do evento fora dos três dá `evento_invalido`;
   - `AUTHORISED` mais novo depois de um `REJECTED` gravado dá `evento_invalido` (caso de borda da spec).
-- [ ] T008 [P] Escrever `tests/OpenFinance.Coletor.Testes.Unidade/Dominio/Consentimentos/VersaoMaisNovaTests.cs`: a versão mais nova substitui; a igual e a mais antiga não mudam nada; sem versão gravada, grava
-- [ ] T009 Implementar `Consentimento`, `Rejeicao`, `ContaDoConsentimento`, `LeituraDoConsentimento` e `VersaoMaisNova` em `src/OpenFinance.Coletor.Dominio/Consentimentos/`. A leitura recebe o pseudonimizador como função (`Func<string, string, (string Hash, string Versao)?>`), para o domínio não depender do `Pseudonimo` ([data-model](data-model.md#consentimentos))
-- [ ] T010 [P] Criar as interfaces e os tipos de [interfaces-da-coleta.md](contracts/interfaces-da-coleta.md) em `src/OpenFinance.Coletor.Coleta/Consentimentos/Interfaces.cs`, `src/OpenFinance.Coletor.Coleta/Fluxos/Interfaces.cs` e `src/OpenFinance.Coletor.Coleta/Agendamento/Interfaces.cs`, com `OpcoesDaColeta` e a validação dos padrões
-- [ ] T011 [P] Criar `MetricasDaColeta` em `src/OpenFinance.Coletor.Coleta/MetricasDaColeta.cs`, com o medidor `OpenFinance.Coletor.Coleta` e os instrumentos de [R14](research.md#r14-métricas). Acrescentar as linhas novas à tabela de métricas de `docs/08-operacao/README.md`
-- [ ] T012 [P] Escrever `tests/OpenFinance.Coletor.Testes.Integracao/Coleta/IndicesTests.cs` contra o MongoDB do Testcontainers: a criação dos índices de [data-model.md](data-model.md) é idempotente, e o TTL de `conferencias` é de 30 dias
-- [ ] T013 Implementar `Indices` em `src/OpenFinance.Coletor.Infra/Coleta/Indices.cs`, chamado na subida do papel `coleta`
-- [ ] T014 [P] Criar `tests/Compartilhado/Coleta/ListaFalsa.cs`, um servidor HTTP em memória que segue o [contrato de consentimentos](../../docs/01-requisitos/contrato-de-consentimentos.md#lista):
+- [X] T008 [P] Escrever `tests/OpenFinance.Coletor.Testes.Unidade/Dominio/Consentimentos/VersaoMaisNovaTests.cs`: a versão mais nova substitui; a igual e a mais antiga não mudam nada; sem versão gravada, grava
+- [X] T009 Implementar `Consentimento`, `Rejeicao`, `ContaDoConsentimento`, `LeituraDoConsentimento` e `VersaoMaisNova` em `src/OpenFinance.Coletor.Dominio/Consentimentos/`. A leitura recebe o pseudonimizador como função (`Func<string, string, (string Hash, string Versao)?>`), para o domínio não depender do `Pseudonimo` ([data-model](data-model.md#consentimentos))
+- [X] T010 [P] Criar as interfaces e os tipos de [interfaces-da-coleta.md](contracts/interfaces-da-coleta.md) em `src/OpenFinance.Coletor.Coleta/Consentimentos/Interfaces.cs`, `src/OpenFinance.Coletor.Coleta/Fluxos/Interfaces.cs` e `src/OpenFinance.Coletor.Coleta/Agendamento/Interfaces.cs`, com `OpcoesDaColeta` e a validação dos padrões
+- [X] T011 [P] Criar `MetricasDaColeta` em `src/OpenFinance.Coletor.Coleta/MetricasDaColeta.cs`, com o medidor `OpenFinance.Coletor.Coleta` e os instrumentos de [R14](research.md#r14-métricas). Acrescentar as linhas novas à tabela de métricas de `docs/08-operacao/README.md`
+- [X] T012 [P] Escrever `tests/OpenFinance.Coletor.Testes.Integracao/Coleta/IndicesTests.cs` contra o MongoDB do Testcontainers: a criação dos índices de [data-model.md](data-model.md) é idempotente, e o TTL de `conferencias` é de 30 dias
+- [X] T013 Implementar `Indices` em `src/OpenFinance.Coletor.Infra/Coleta/Indices.cs`, chamado na subida do papel `coleta`
+- [X] T014 [P] Criar `tests/Compartilhado/Coleta/ListaFalsa.cs`, um servidor HTTP em memória que segue o [contrato de consentimentos](../../docs/01-requisitos/contrato-de-consentimentos.md#lista):
   - paginação, `links.next` relativo, `atualizadoDesde` e 400 para `tamanho` fora da faixa;
   - falha provocada numa página;
   - a lista dos pedidos recebidos.
 
   Criar também `tests/Compartilhado/Coleta/ExecucaoFalsa.cs`, que registra quem executou cada fluxo, com atraso por transmissora, e `tests/Compartilhado/Coleta/Consentimentos.cs`, com os objetos fictícios de Mariana, João e Carla, com documento e conta fictícios válidos.
-- [ ] T015 Acrescentar a `tests/OpenFinance.Coletor.Testes.Arquitetura/FronteirasTests.cs`: a `Coleta` não referencia `MongoDB`, `Confluent.Kafka` nem `Microsoft.AspNetCore`, e o `Dominio` não referencia `Confluent.Kafka` nem `Pseudonimo`
+- [X] T015 Acrescentar a `tests/OpenFinance.Coletor.Testes.Arquitetura/FronteirasTests.cs`: a `Coleta` não referencia `MongoDB`, `Confluent.Kafka` nem `Microsoft.AspNetCore`, e o `Dominio` não referencia `Confluent.Kafka` nem `Pseudonimo`
 
 **Checkpoint**: o domínio do consentimento está a 100%, as interfaces compilam, os índices são criados, e a lista falsa e a execução falsa estão prontas.
 
@@ -90,7 +90,7 @@ description: "Lista de tarefas da spec 004: estado e agendamento"
 
 ### Tests for User Story 1 ⚠️
 
-- [ ] T016 [P] [US1] Escrever `tests/OpenFinance.Coletor.Testes.Unidade/Dominio/Consentimentos/AgendaDaConferenciaTests.cs`, com o `FakeTimeProvider`:
+- [X] T016 [P] [US1] Escrever `tests/OpenFinance.Coletor.Testes.Unidade/Dominio/Consentimentos/AgendaDaConferenciaTests.cs`, com o `FakeTimeProvider`:
   - base vazia → lista inteira;
   - pedido de troca de chave → lista inteira;
   - passou das 03:00 de `America/Sao_Paulo` sem lista inteira hoje → lista inteira;
@@ -98,28 +98,28 @@ description: "Lista de tarefas da spec 004: estado e agendamento"
   - rodada com falha não conta;
   - antes de 1 hora → nada;
   - intervalo, folga e horário configurados.
-- [ ] T017 [P] [US1] Escrever `tests/OpenFinance.Coletor.Testes.Integracao/Coleta/BaseDeConsentimentosTests.cs`:
+- [X] T017 [P] [US1] Escrever `tests/OpenFinance.Coletor.Testes.Integracao/Coleta/BaseDeConsentimentosTests.cs`:
   - gravação nova;
   - versão mais nova substitui;
   - igual e mais antiga não mudam nada;
   - dois gravadores simultâneos com versões diferentes terminam com a mais nova (FR-003);
   - `AtivosNaoConferidosDesdeAsync` traz só os ativos com `conferidoEm` anterior;
   - o documento gravado não tem documento nem conta em claro.
-- [ ] T018 [P] [US1] Escrever `tests/OpenFinance.Coletor.Testes.Integracao/Coleta/ListaHttpTests.cs` contra a lista falsa:
+- [X] T018 [P] [US1] Escrever `tests/OpenFinance.Coletor.Testes.Integracao/Coleta/ListaHttpTests.cs` contra a lista falsa:
   - segue o `links.next` relativo até o fim;
   - leva `atualizadoDesde` e `tamanho`;
-  - uma falha na segunda página lança `FalhaDaLista`;
-  - uma página fora do contrato lança `FalhaDaLista`;
+  - uma falha na segunda página lança `FalhaDaListaException`;
+  - uma página fora do contrato lança `FalhaDaListaException`;
   - as páginas chegam uma a uma, sem juntar tudo.
-- [ ] T019 [P] [US1] Escrever `tests/OpenFinance.Coletor.Testes.Integracao/Coleta/ConsumoDeEventosTests.cs` com o Redpanda e o MongoDB do Testcontainers:
+- [X] T019 [P] [US1] Escrever `tests/OpenFinance.Coletor.Testes.Integracao/Coleta/ConsumoDeEventosTests.cs` com o Redpanda e o MongoDB do Testcontainers:
   - o evento é gravado com pseudônimo;
   - uma revogação publicada bloqueia os fluxos do consentimento em até 10 s, medido do envio ao bloqueio (SC-003);
   - o offset só avança depois da gravação: com o MongoDB parado, o evento é lido de novo depois da volta (FR-001);
-  - com o Redpanda parado, a falha é contada e alertada, e o consumo volta sozinho quando o broker volta (caso de borda "tópico fora do ar");
+  - com o Redpanda parado, a falha é contada e alertada, e o consumo volta sozinho quando o broker volta (caso de borda "tópico fora do ar"). **Coberto em parte:** o erro do broker vai para `coletor.consentimentos.consumo.falhas` e para o log `Consentimentos.ErroDoBroker`, e a falha da gravação é tentada de novo (teste `Uma_gravacao_que_falha_nao_conclui_o_evento_e_e_tentada_de_novo`). Parar e religar o Redpanda do Testcontainers muda a porta, então a volta do broker fica para o quickstart;
   - um evento fora do contrato é descartado com `evento_invalido`, contado, e o consumo segue (FR-004);
   - o mesmo evento duas vezes não muda nada;
   - o log não traz o documento.
-- [ ] T020 [P] [US1] Escrever `tests/OpenFinance.Coletor.Testes.Integracao/Coleta/ConferenciaTests.cs` com a lista falsa e o MongoDB:
+- [X] T020 [P] [US1] Escrever `tests/OpenFinance.Coletor.Testes.Integracao/Coleta/ConferenciaTests.cs` com a lista falsa e o MongoDB:
   - base vazia → lista inteira, grava tudo;
   - depois, a do que mudou pede `atualizadoDesde = inicio - 10 min` e regrava só o que mudou;
   - um `REJECTED` na lista bloqueia os fluxos na rodada que o lê. Com o `FakeTimeProvider`, uma revogação sem evento é bloqueada em até 1 h 10 min depois de acontecer (SC-003);
@@ -128,23 +128,23 @@ description: "Lista de tarefas da spec 004: estado e agendamento"
   - um ativo ausente da lista inteira não é bloqueado, é contado e logado com o `consentId` (FR-006);
   - uma falha no meio grava `resultado: falha`, é contada, e a rodada seguinte usa o mesmo `atualizadoDesde`;
   - duas instâncias ao mesmo tempo → só uma chama a lista (trava).
-- [ ] T021 [US1] Ligar os passos dos cenários RN18 e RN18a de `agendamento-e-lease.feature` em `tests/OpenFinance.Coletor.Testes.Aceitacao/Passos/ConsentimentosPassos.cs`, com o contexto em `tests/OpenFinance.Coletor.Testes.Aceitacao/Passos/ContextoDaColeta.cs` (MongoDB, Redpanda, lista falsa e execução falsa)
+- [X] T021 [US1] Ligar os passos dos cenários RN18 e RN18a de `agendamento-e-lease.feature` em `tests/OpenFinance.Coletor.Testes.Aceitacao/Passos/ConsentimentosPassos.cs`, com o contexto em `tests/OpenFinance.Coletor.Testes.Aceitacao/Passos/ContextoDaColeta.cs` (MongoDB, Redpanda, lista falsa e execução falsa)
 
 ### Implementation for User Story 1
 
-- [ ] T022 [US1] Implementar `AgendaDaConferencia` em `src/OpenFinance.Coletor.Dominio/Consentimentos/AgendaDaConferencia.cs`
-- [ ] T023 [US1] Implementar `BaseDeConsentimentosMongo` em `src/OpenFinance.Coletor.Infra/Consentimentos/BaseDeConsentimentosMongo.cs`, com o upsert condicional e a chave duplicada tratada como "sem mudança" ([R3](research.md#r3-versão-mais-nova-sem-corrida))
-- [ ] T024 [P] [US1] Implementar `ListaHttp` em `src/OpenFinance.Coletor.Infra/Consentimentos/ListaHttp.cs`, com o `HttpClient` tipado, o `links.next` resolvido a partir do endereço da lista e a `FalhaDaLista` ([R9](research.md#r9-leitura-da-lista))
-- [ ] T025 [P] [US1] Implementar `FonteKafka` em `src/OpenFinance.Coletor.Infra/Consentimentos/FonteKafka.cs`, com `EnableAutoOffsetStore=false` e `StoreOffset` no `Concluir`, e a reconexão com espera crescente e alerta ([R2](research.md#r2-cliente-kafka))
-- [ ] T026 [P] [US1] Implementar `TravaMongo` em `src/OpenFinance.Coletor.Infra/Coleta/TravaMongo.cs`: pegar, renovar e soltar com número, e o pedido de lista inteira ([R8](research.md#r8-conferência-numa-só-instância))
-- [ ] T027 [US1] Implementar `ConsumoDeEventos` (`BackgroundService`) em `src/OpenFinance.Coletor.Coleta/Consentimentos/ConsumoDeEventos.cs`: ler, pseudonimizar pela leitura do domínio, gravar, atualizar os fluxos do consentimento pelo `IRepositorioDeFluxos.AtualizarConsentimentoAsync` e concluir
-- [ ] T028 [US1] Implementar `Conferencia` (`BackgroundService`) em `src/OpenFinance.Coletor.Coleta/Consentimentos/Conferencia.cs`:
+- [X] T022 [US1] Implementar `AgendaDaConferencia` em `src/OpenFinance.Coletor.Dominio/Consentimentos/AgendaDaConferencia.cs`
+- [X] T023 [US1] Implementar `BaseDeConsentimentosMongo` em `src/OpenFinance.Coletor.Infra/Consentimentos/BaseDeConsentimentosMongo.cs`, com o upsert condicional e a chave duplicada tratada como "sem mudança" ([R3](research.md#r3-versão-mais-nova-sem-corrida))
+- [X] T024 [P] [US1] Implementar `ListaHttp` em `src/OpenFinance.Coletor.Infra/Consentimentos/ListaHttp.cs`, com o `HttpClient` tipado, o `links.next` resolvido a partir do endereço da lista e a `FalhaDaListaException` ([R9](research.md#r9-leitura-da-lista))
+- [X] T025 [P] [US1] Implementar `FonteKafka` em `src/OpenFinance.Coletor.Infra/Consentimentos/FonteKafka.cs`, com `EnableAutoOffsetStore=false` e `StoreOffset` no `Concluir`, e a reconexão com espera crescente e alerta ([R2](research.md#r2-cliente-kafka))
+- [X] T026 [P] [US1] Implementar `TravaMongo` em `src/OpenFinance.Coletor.Infra/Coleta/TravaMongo.cs`: pegar, renovar e soltar com número, e o pedido de lista inteira ([R8](research.md#r8-conferência-numa-só-instância))
+- [X] T027 [US1] Implementar `ConsumoDeEventos` (`BackgroundService`) em `src/OpenFinance.Coletor.Coleta/Consentimentos/ConsumoDeEventos.cs`: ler, pseudonimizar pela leitura do domínio, gravar, atualizar os fluxos do consentimento pelo `IRepositorioDeFluxos.AtualizarConsentimentoAsync` e concluir
+- [X] T028 [US1] Implementar `Conferencia` (`BackgroundService`) em `src/OpenFinance.Coletor.Coleta/Consentimentos/Conferencia.cs`:
   - pega a trava e decide pela agenda;
   - lê página por página, gravando ao chegar;
   - na lista inteira, conta e loga os ausentes;
   - no fim de cada rodada com sucesso, chama `IRepositorioDeFluxos.BloquearVencidosAsync(inicio)` (FR-013);
   - registra a rodada em `conferencias` pelo `RegistroDeConferenciasMongo`, em `src/OpenFinance.Coletor.Infra/Consentimentos/RegistroDeConferenciasMongo.cs`.
-- [ ] T029 [US1] Criar `ComposicaoDaColeta` em `src/OpenFinance.Coletor.Host/Coleta/ComposicaoDaColeta.cs` e chamar em `src/OpenFinance.Coletor.Host/Composicao.cs`:
+- [X] T029 [US1] Criar `ComposicaoDaColeta` em `src/OpenFinance.Coletor.Host/Coleta/ComposicaoDaColeta.cs` e chamar em `src/OpenFinance.Coletor.Host/Composicao.cs`:
   - no papel `coleta`, registra a base, a fonte Kafka, a lista, a trava, o consumo e a conferência (FR-023);
   - valida `Coletor:Kafka:Servidores` e `Coletor:Consentimentos:Lista:Url` na subida;
   - acrescenta o medidor da coleta ao OpenTelemetry;
