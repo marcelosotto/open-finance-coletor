@@ -137,7 +137,6 @@ Funcionalidade: Capturar o tráfego Open Finance nas duas pontas
       | cancelada antes de ser enviada | cancelled-before-send | vazio  |
 
   # RN05a. Depende da coleta ativa: entra com a spec 005.
-  @spec-005
   Cenário: Cada página leva o seu próprio x-fapi-interaction-id
     Dado que a coleta ativa busca 3 páginas de transações de Mariana no Banco Estável
     Então as 3 requisições devem ter "x-fapi-interaction-id" diferentes, todos UUID
@@ -182,7 +181,6 @@ Funcionalidade: Capturar o tráfego Open Finance nas duas pontas
       | prd   |
 
   # RN92. Depende da configuração de versões da coleta ativa: entra com a spec 005.
-  @spec-005
   Cenário: Versão desligada para a coleta continua capturada
     Dado que a versão "v1" de "/accounts/{accountId}/transactions" está desligada para a coleta ativa
     Quando um sistema da Instituição A chama essa versão no Banco Estável

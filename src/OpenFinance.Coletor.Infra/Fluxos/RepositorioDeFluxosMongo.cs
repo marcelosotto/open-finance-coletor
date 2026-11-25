@@ -194,7 +194,8 @@ public sealed class RepositorioDeFluxosMongo(IMongoDatabase banco) : IRepositori
                 documento["fluxo"].AsString,
                 documento["periodicidade"].AsString,
                 dono,
-                documento["leaseNumero"].ToInt64()));
+                documento["leaseNumero"].ToInt64(),
+                documento.GetValue("dataCoberta", BsonNull.Value) is { IsValidDateTime: true } coberta ? DateOnly.FromDateTime(coberta.ToUniversalTime()) : null));
         }
 
         return pegos;
@@ -223,15 +224,26 @@ public sealed class RepositorioDeFluxosMongo(IMongoDatabase banco) : IRepositori
     {
         ArgumentNullException.ThrowIfNull(fluxo);
         ArgumentNullException.ThrowIfNull(resultado);
-        var gravacao = await _colecao.UpdateOneAsync(
-            Posse(fluxo),
-            Atualizar.Combine(
-                Atualizar.Set("leaseAte", BsonNull.Value),
-                Atualizar.Set("leaseDono", BsonNull.Value),
-                Atualizar.Set("proximoVencimento", new BsonDateTime(Vencimento.Proximo(agora, fluxo.Periodicidade).UtcDateTime)),
-                Atualizar.Set("ultimaExecucaoEm", new BsonDateTime(agora.UtcDateTime)),
-                Atualizar.Set("ultimoDesfecho", resultado.Desfecho)),
-            cancellationToken: cancellationToken).ConfigureAwait(false);
+        var proximo = resultado.ProximoVencimento ?? Vencimento.Proximo(agora, fluxo.Periodicidade);
+        var mudancas = new List<UpdateDefinition<BsonDocument>>
+        {
+            Atualizar.Set("leaseAte", BsonNull.Value),
+            Atualizar.Set("leaseDono", BsonNull.Value),
+            Atualizar.Set("proximoVencimento", new BsonDateTime(proximo.UtcDateTime)),
+            Atualizar.Set("ultimaExecucaoEm", new BsonDateTime(agora.UtcDateTime)),
+            Atualizar.Set("ultimoDesfecho", resultado.Desfecho),
+        };
+        if (resultado.DataCoberta is { } coberta)
+        {
+            mudancas.Add(Atualizar.Set("dataCoberta", new BsonDateTime(coberta.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc))));
+        }
+
+        if (resultado.CorrelationId is { } correlationId)
+        {
+            mudancas.Add(Atualizar.Set("ultimoCorrelationId", correlationId));
+        }
+
+        var gravacao = await _colecao.UpdateOneAsync(Posse(fluxo), Atualizar.Combine(mudancas), cancellationToken: cancellationToken).ConfigureAwait(false);
         return gravacao.MatchedCount == 1;
     }
 

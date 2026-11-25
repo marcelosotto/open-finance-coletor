@@ -116,7 +116,19 @@ Os logs com nome próprio do agendador e dos fluxos são:
 - `Fluxos.Ligado` (informação), `Fluxos.ConfiguracaoRecusada` e `Fluxos.ReconciliacaoFalhou` (erro): a configuração de fluxos em `Coletor:Fluxos` muda sem reiniciar; uma configuração nova inválida é recusada e a anterior continua;
 - `Pseudonimo.ListaInteiraPedida` (informação): a base tem pseudônimos de outra versão da chave, e a lista inteira foi pedida para regravá-los.
 
-Alertas sugeridos até a spec 007: qualquer `coletor.consentimentos.conferencia.falhas` em duas rodadas seguidas; `coletor.consentimentos.ausentes` acima de zero; `coletor.consentimentos.versoes` com `evento_invalido`; `coletor.fluxos.gravacoes_recusadas` crescendo; `coletor.fluxos.vencidos` de uma transmissora parado em alta.
+A coleta ativa (spec 005) soma ao mesmo medidor:
+
+| Métrica | Tipo | Dimensões |
+|---|---|---|
+| `coletor.coleta.coletas` | contador, coletas terminadas | `desfecho` (`sucesso`, `sem_cota`, `limite_mensal`, `aguardando_retry`, `falha_transitoria`, `timeout`, `paginacao_recusada`, `nao_autorizado`, `falha_no_envio`), `familia` |
+| `coletor.coleta.requisicoes` | contador, requisições ao proxy | `resultado` (status, `timeout` ou `rede`) |
+| `coletor.coleta.esperas_de_ficha` | contador, esperas pelo minuto seguinte por falta de ficha de TPM | — |
+| `coletor.coleta.reservas` | contador, reservas de cota | `resultado` (`aceita`, `teto`) |
+| `coletor.coleta.base_de_transacoes` | contador, páginas na base de transações | `resultado` (`gravada`, `falha`) |
+
+O gateway conta o consumo dos produtos na cota da instituição e, numa falha, soma em `coletor.gateway.falhas_na_medicao{etapa="cota"}`. Os logs com nome próprio são `Coleta.SemSucesso` (informação, com o fluxo e o desfecho) e `Coleta.BaseDeTransacoesFalhou` (erro). Nenhum log leva o token do proxy.
+
+Alertas sugeridos até a spec 007: qualquer `coletor.consentimentos.conferencia.falhas` em duas rodadas seguidas; `coletor.consentimentos.ausentes` acima de zero; `coletor.consentimentos.versoes` com `evento_invalido`; `coletor.fluxos.gravacoes_recusadas` crescendo; `coletor.fluxos.vencidos` de uma transmissora parado em alta; `coletor.coleta.coletas` com `nao_autorizado` (o token do proxy) ou com `falha_no_envio`; `coletor.coleta.esperas_de_ficha` crescendo sem parar.
 
 ## Saúde do processo e portão de merge
 - `/saude/vivo` responde 200 enquanto o processo está de pé. `/saude/pronto` responde 200 só com o MongoDB, o Redis, o catálogo e os dois destinos do envio prontos (um destino fica fora sem URL configurada ou pausado por 401); senão, 503 em `application/problem+json`, com o estado de cada dependência ([RN85](../01-requisitos/regras-de-negocio.md#rn85)). As duas rotas ficam sem autenticação, para a orquestração.

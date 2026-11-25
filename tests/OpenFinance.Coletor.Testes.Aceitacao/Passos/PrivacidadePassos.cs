@@ -15,7 +15,7 @@ namespace OpenFinance.Coletor.Testes.Aceitacao.Passos;
 /// cenário do <c>accountHash</c> de contrato-de-envio.feature, pelo gateway de medição.
 /// </summary>
 [Binding]
-public sealed class PrivacidadePassos(ContextoDoGateway contexto, ContextoDoEnvio envio)
+public sealed class PrivacidadePassos(ContextoDoGateway contexto, ContextoDoEnvio envio, ContextoDaColetaAtiva coleta)
 {
     private const string Lista = """
         {"data":[{"accountId":"acc-1","compeCode":"001","branchCode":"6272","number":"0094088392","checkDigit":"4","type":"CONTA_DEPOSITO_A_VISTA"}],
@@ -33,6 +33,7 @@ public sealed class PrivacidadePassos(ContextoDoGateway contexto, ContextoDoEnvi
     private string _segredo = string.Empty;
     private string _cabecalho = string.Empty;
     private JsonElement _chamada;
+    private bool _daColeta;
     private JsonElement? _resposta;
 
     // RN70
@@ -280,6 +281,14 @@ public sealed class PrivacidadePassos(ContextoDoGateway contexto, ContextoDoEnvi
     [Given("^uma chamada ((?:GET|POST) .+)$")]
     public async Task DadoUmaChamada(string descricao)
     {
+        if (descricao.Contains("paginação completa", StringComparison.Ordinal))
+        {
+            // A paginação completa é da coleta ativa (spec 005): três páginas e o resumo.
+            await coleta.ColetarAsync();
+            _daColeta = true;
+            return;
+        }
+
         var partes = descricao.Split(' ');
         var metodo = partes[0];
         var status = int.Parse(partes[1], System.Globalization.CultureInfo.InvariantCulture);
@@ -293,8 +302,14 @@ public sealed class PrivacidadePassos(ContextoDoGateway contexto, ContextoDoEnvi
     }
 
     [Then("^o Validador PCM deve receber \"chamada\\.capturada\"(?: sem corpo)?$")]
-    public void EntaoPcmRecebeChamada()
+    public async Task EntaoPcmRecebeChamada()
     {
+        if (_daColeta)
+        {
+            Assert.NotEmpty((await coleta.AmbienteAsync()).Eventos<OpenFinance.Coletor.Contrato.Eventos.ChamadaCapturada>());
+            return;
+        }
+
         Assert.Equal("chamada.capturada", _chamada.GetProperty("eventType").GetString());
         Assert.False(_chamada.TryGetProperty("body", out _));
     }

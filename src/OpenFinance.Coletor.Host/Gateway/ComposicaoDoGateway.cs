@@ -1,9 +1,12 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using MongoDB.Driver;
 using OpenFinance.Coletor.Captura.Consentimentos;
+using OpenFinance.Coletor.Captura.Cota;
 using OpenFinance.Coletor.Captura.Gateway;
 using OpenFinance.Coletor.Captura.Gateway.Dominio;
 using OpenFinance.Coletor.Host.Coleta;
+using OpenFinance.Coletor.Infra.Coleta;
 using OpenFinance.Coletor.Infra.Consentimentos;
 using OpenFinance.Coletor.Operacao.Saude;
 using OpenFinance.Coletor.Pseudonimo.Dominio;
@@ -90,6 +93,12 @@ internal static partial class ComposicaoDoGateway
                 new RegistroDeConsentimentosMongo(sp.GetRequiredService<IMongoDatabase>()),
                 sp.GetRequiredService<TimeProvider>(),
                 () => sp.GetRequiredService<IVersoesDaChave>().Ativa.Versao));
+        }
+
+        // A contagem do consumo dos produtos na cota da instituição (spec 005, RN35).
+        if (!string.Equals(builder.Configuration["Coletor:Gateway:ContarConsumo"], "false", StringComparison.OrdinalIgnoreCase))
+        {
+            servicos.TryAddSingleton<IContagemDeConsumo>(sp => new CotaRedis(sp.GetRequiredService<StackExchange.Redis.IConnectionMultiplexer>(), new OpenFinance.Coletor.Coleta.Execucao.OpcoesDaColetaAtiva()));
         }
 
         servicos.AdicionarGateway(opcoes);

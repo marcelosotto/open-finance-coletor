@@ -11,7 +11,6 @@ Funcionalidade: Agendar e coletar ativamente os fluxos dos consentimentos
     E a conta dela está "AVAILABLE" na API de Recursos
 
   # RN10
-  @spec-005
   Cenário: A chamada da coleta ativa também é capturada
     Quando o Coletor coleta as transações da conta de Mariana
     Então deve existir um evento "chamada.capturada" com a origem "coleta"
@@ -39,7 +38,6 @@ Funcionalidade: Agendar e coletar ativamente os fluxos dos consentimentos
     Então o fluxo deve valer sem deploy
 
   # RN13
-  @spec-005
   Esquema do Cenário: A janela sai da data coberta
     Dado que hoje é 2026-11-22
     E a data coberta do fluxo é <coberta>
@@ -53,48 +51,41 @@ Funcionalidade: Agendar e coletar ativamente os fluxos dos consentimentos
       | 2026-10-01 | /transactions         | 2026-10-01 |
 
   # RN14
-  @spec-005
   Cenário: As datas vão sempre em par
     Quando o Coletor chama "/transactions" da conta de Mariana
     Então a URL deve ter "fromBookingDate" e "toBookingDate"
 
   # RN14
-  @spec-005
   Cenário: Pagamentos de empréstimo são uma foto
     Dado que Mariana tem um empréstimo no Banco Estável
     Quando o Coletor coleta o fluxo "pagamentos"
     Então a chamada deve ser "/contracts/{contractId}/payments" sem datas
 
   # RN15
-  @spec-005
   Cenário: O dia coberto entra de novo
     Dado que a data coberta é 2026-11-21
     Quando o Coletor coleta o fluxo
     Então a janela deve começar em 2026-11-21
 
   # RN15
-  @spec-005
   Cenário: Identificador provisório que muda não é erro do Coletor
     Dado que uma transação veio com identificador provisório em "TRANSACAO_PROCESSANDO"
     E no dia seguinte veio "TRANSACAO_EFETIVADA" com o identificador definitivo
     Então o Coletor deve entregar as duas respostas como vieram
 
   # RN16
-  @spec-005
   Cenário: A data coberta só avança com todas as páginas aceitas
     Dado uma coleta de 3 páginas
     E a página 3 ainda não foi aceita pelos dois ingestores
     Então a data coberta não deve avançar
 
   # RN16
-  @spec-005
   Cenário: Coleta interrompida recomeça da primeira página
     Dado que a instância caiu depois da página 2
     Quando o fluxo é coletado de novo
     Então a coleta deve começar pela página 1 da mesma janela
 
   # RN17
-  @spec-005
   Cenário: A periodicidade não passa da cota
     Dado que o endpoint tem cota mensal de 8
     Quando o engenheiro configura a periodicidade diária
@@ -151,7 +142,6 @@ Funcionalidade: Agendar e coletar ativamente os fluxos dos consentimentos
     Então deve existir um só fluxo de transações para a conta dela
 
   # RN19
-  @spec-005
   Cenário: O Coletor não guarda refresh token
     Quando o Coletor precisa chamar o Banco Estável
     Então deve chamar o proxy do fornecedor com o token do proxy

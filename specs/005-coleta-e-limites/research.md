@@ -113,7 +113,7 @@ Cada decisão traz o motivo e as alternativas. Nenhum ponto ficou como "NEEDS CL
 
 ## R12. Periodicidade contra a cota
 
-- **Decisão:** a validação da configuração de fluxos ganha a regra da RN17. Para cada fluxo ligado, o número de chamadas no mês pela periodicidade (30 / dias, ou 1 por mês) precisa caber em 20% do `LimiteMensal` do endpoint do fluxo no catálogo. Uma configuração que não cabe é recusada com o fluxo nomeado.
+- **Decisão:** a validação da configuração de fluxos ganha a regra da RN17. Para cada fluxo ligado, o número de chamadas no mês pela periodicidade (30 / dias, ou 1 por mês) precisa caber em 20% do `LimiteMensal` do endpoint que a rotina do fluxo usa. Esse endpoint é a variante recente quando existe: o `/transactions-current` tem cota de 240, e o `/transactions`, de 8, só é chamado quando a coleta está atrasada. Uma configuração que não cabe é recusada com o fluxo nomeado.
 - **Motivo:** [RN17](../../docs/01-requisitos/regras-de-negocio.md#rn17). O catálogo da spec 001 já tem o limite.
 
 ## R13. Banco falso nos testes

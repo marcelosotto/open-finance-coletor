@@ -1,0 +1,131 @@
+using System.Net.Http.Headers;
+using System.Text;
+using OpenFinance.Coletor.Coleta;
+using OpenFinance.Coletor.Coleta.Execucao;
+using OpenFinance.Coletor.Infra.Coleta;
+using OpenFinance.Coletor.Testes.Compartilhado;
+using OpenFinance.Coletor.Testes.Compartilhado.Coleta;
+using Testcontainers.ClickHouse;
+
+namespace OpenFinance.Coletor.Testes.Integracao.Coleta;
+
+/// <summary>O ClickHouse do Testcontainers, só para a base de transações.</summary>
+public sealed class ClickHouseFixture : IAsyncLifetime
+{
+    private readonly ClickHouseContainer _clickhouse = new ClickHouseBuilder("clickhouse/clickhouse-server:25.8").WithUsername("coletor").WithPassword("coletor-local").Build();
+
+    public Uri Url => new($"http://{_clickhouse.Hostname}:{_clickhouse.GetMappedPublicPort(8123)}/");
+
+    public async ValueTask InitializeAsync()
+    {
+        try
+        {
+            await _clickhouse.StartAsync();
+        }
+        catch (Exception erro)
+        {
+            throw new InvalidOperationException($"infraestrutura indisponível: {erro.Message}", erro);
+        }
+    }
+
+    public ValueTask DisposeAsync() => _clickhouse.DisposeAsync();
+}
+
+/// <summary>A base de transações no ClickHouse (T027, US6, RN47).</summary>
+public sealed class BaseDeTransacoesTests(ClickHouseFixture clickhouse) : IClassFixture<ClickHouseFixture>
+{
+    private const string Corpo = """{"data":[{"transactionId":"t1","amount":{"amount":"1.00"}},{"transactionId":"t2"}],"meta":{"totalRecords":2},"links":{}}""";
+
+    private (BaseDeTransacoesClickHouse Base, OpcoesDaBaseDeTransacoes Opcoes, Medidas Medidas, MetricasDaColeta Metricas, HttpClient Cliente) Criar(string banco, Uri? url = null)
+    {
+        var opcoes = new OpcoesDaBaseDeTransacoes { Ligada = true, Url = url ?? clickhouse.Url, Usuario = "coletor", Senha = "coletor-local", Banco = banco, RetencaoEmDias = 90 };
+        var medidas = new Medidas();
+        var metricas = new MetricasDaColeta(medidas.Fabrica);
+        var cliente = new HttpClient();
+        return (new BaseDeTransacoesClickHouse(cliente, opcoes, metricas, Microsoft.Extensions.Logging.Abstractions.NullLogger<BaseDeTransacoesClickHouse>.Instance), opcoes, medidas, metricas, cliente);
+    }
+
+    private static PaginaColetada Pagina(DateTimeOffset em) =>
+        new("bbbbbbbb-2222-4222-8222-222222222222", "contas", "transacoes", "conta-1", "hash-do-cliente", "local-1", "corr-1", 1, em, Encoding.UTF8.GetBytes(Corpo));
+
+    [Fact]
+    public async Task A_pagina_e_gravada_com_o_pseudonimo_na_tabela_particionada_com_ttl()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var banco = $"t{Guid.NewGuid():N}";
+        var (baseDeTransacoes, _, medidas, metricas, cliente) = Criar(banco);
+        using (medidas)
+        using (metricas)
+        using (cliente)
+        {
+            await baseDeTransacoes.CriarAsync(ct);
+            await baseDeTransacoes.CriarAsync(ct);
+            await baseDeTransacoes.GravarAsync(Pagina(DateTimeOffset.UtcNow), ct);
+
+            Assert.Equal("2", (await ConsultarAsync($"SELECT count() FROM {banco}.transacoes WHERE documentHash = 'hash-do-cliente'")).Trim());
+            var tabela = await ConsultarAsync($"SHOW CREATE TABLE {banco}.transacoes");
+            Assert.Contains("PARTITION BY toYYYYMM(coletadoEm)", tabela, StringComparison.Ordinal);
+            Assert.Contains("TTL", tabela, StringComparison.Ordinal);
+            Assert.Contains("toIntervalDay(90)", tabela, StringComparison.Ordinal);
+            Assert.Equal(1, medidas.Soma("coletor.coleta.base_de_transacoes", ("resultado", "gravada")));
+            Assert.True(baseDeTransacoes.Ligada);
+        }
+    }
+
+    [Fact]
+    public async Task A_particao_vencida_sai_pela_retencao()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var banco = $"t{Guid.NewGuid():N}";
+        var (baseDeTransacoes, opcoes, medidas, metricas, cliente) = Criar(banco);
+        using (medidas)
+        using (metricas)
+        using (cliente)
+        {
+            opcoes.RetencaoEmDias = 30;
+            await baseDeTransacoes.CriarAsync(ct);
+            await baseDeTransacoes.GravarAsync(Pagina(DateTimeOffset.UtcNow.AddDays(-60)), ct);
+            await baseDeTransacoes.GravarAsync(Pagina(DateTimeOffset.UtcNow), ct);
+
+            await ConsultarAsync($"OPTIMIZE TABLE {banco}.transacoes FINAL");
+
+            Assert.Equal("2", (await ConsultarAsync($"SELECT count() FROM {banco}.transacoes")).Trim());
+        }
+    }
+
+    [Fact]
+    public async Task Uma_falha_na_gravacao_e_contada_e_nao_lanca()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (baseDeTransacoes, _, medidas, metricas, cliente) = Criar("inexistente", new Uri("http://127.0.0.1:1/"));
+        using (medidas)
+        using (metricas)
+        using (cliente)
+        {
+            await baseDeTransacoes.GravarAsync(Pagina(DateTimeOffset.UtcNow), ct);
+
+            Assert.Equal(1, medidas.Soma("coletor.coleta.base_de_transacoes", ("resultado", "falha")));
+        }
+    }
+
+    [Fact]
+    public async Task Desligada_nada_e_gravado()
+    {
+        var desligada = new BaseDeTransacoesDesligada();
+
+        await desligada.GravarAsync(Pagina(DateTimeOffset.UtcNow), CancellationToken.None);
+
+        Assert.False(desligada.Ligada);
+        Assert.Equal(string.Empty, BaseDeTransacoesClickHouse.Linhas(Pagina(DateTimeOffset.UtcNow) with { Corpo = Encoding.UTF8.GetBytes("""{"meta":{}}""") }));
+    }
+
+    private async Task<string> ConsultarAsync(string consulta)
+    {
+        using var cliente = new HttpClient();
+        using var pedido = new HttpRequestMessage(HttpMethod.Post, new Uri(clickhouse.Url, "?query=" + Uri.EscapeDataString(consulta)));
+        pedido.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes("coletor:coletor-local")));
+        using var resposta = await cliente.SendAsync(pedido);
+        resposta.EnsureSuccessStatusCode();
+        return await resposta.Content.ReadAsStringAsync();
+    }
+}

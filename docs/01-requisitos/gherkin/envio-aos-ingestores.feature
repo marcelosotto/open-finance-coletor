@@ -20,7 +20,6 @@ Funcionalidade: Enviar os eventos ao ingestor de cada Validador
       | POST 201 em /consents                   | "chamada.capturada" | nada                                         |
 
     # A paginação completa depende da coleta ativa: entra com a spec 005.
-    @spec-005
     Exemplos: Paginação da coleta ativa
       | chamada                                 | pcm                 | mqd                                          |
       | GET que fecha uma paginação completa    | "chamada.capturada" | "resposta.capturada" e "paginacao.concluida" |
@@ -44,7 +43,6 @@ Funcionalidade: Enviar os eventos ao ingestor de cada Validador
     Então os 1000 eventos devem ser enviados depois
 
   # RN16, RN62. Depende da coleta ativa: entra com a spec 005. A spec 002 só registra o aceite por destino.
-  @spec-005
   Cenário: A data coberta espera o aceite dos dois ingestores
     Dado que o Validador PCM aceitou todas as páginas de uma coleta
     Mas o Validador MQD ainda não aceitou a última página

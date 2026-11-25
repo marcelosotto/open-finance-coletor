@@ -18,6 +18,12 @@ public sealed class MetricasDaColeta : IDisposable
     private readonly Counter<long> _perdidos;
     private readonly Counter<long> _recusadas;
     private readonly Counter<long> _falhasDaExecucao;
+    private readonly Counter<long> _coletas;
+    private readonly Counter<long> _requisicoes;
+    private readonly Counter<long> _esperasDeFicha;
+    private readonly Counter<long> _reservas;
+    private readonly Counter<long> _consumoDosProdutos;
+    private readonly Counter<long> _paginasNaBase;
     private readonly bool _dono;
     private Func<IEnumerable<Measurement<long>>> _porEstado = () => [];
     private Func<IEnumerable<Measurement<long>>> _vencidos = () => [];
@@ -36,6 +42,12 @@ public sealed class MetricasDaColeta : IDisposable
         _perdidos = _medidor.CreateCounter<long>("coletor.leases.perdidos", description: "Leases perdidos no meio da execução: a execução é cancelada.");
         _recusadas = _medidor.CreateCounter<long>("coletor.fluxos.gravacoes_recusadas", description: "Gravações de resultado recusadas porque o lease não era mais da instância (RN21).");
         _falhasDaExecucao = _medidor.CreateCounter<long>("coletor.fluxos.falhas_na_execucao", description: "Execuções que lançaram erro: o lease vence e o fluxo volta à fila.");
+        _coletas = _medidor.CreateCounter<long>("coletor.coleta.coletas", description: "Coletas terminadas, por desfecho e família.");
+        _requisicoes = _medidor.CreateCounter<long>("coletor.coleta.requisicoes", description: "Requisições ao proxy, por status ou desfecho.");
+        _esperasDeFicha = _medidor.CreateCounter<long>("coletor.coleta.esperas_de_ficha", description: "Vezes que a coleta esperou o minuto seguinte por falta de ficha de TPM.");
+        _reservas = _medidor.CreateCounter<long>("coletor.coleta.reservas", description: "Reservas de cota, por resultado (aceita, teto).");
+        _consumoDosProdutos = _medidor.CreateCounter<long>("coletor.coleta.consumo_dos_produtos", description: "Respostas 2XX dos produtos contadas na cota, por resultado (contada, perdida).");
+        _paginasNaBase = _medidor.CreateCounter<long>("coletor.coleta.base_de_transacoes", description: "Páginas gravadas na base de transações, por resultado (gravada, falha).");
         _medidor.CreateObservableGauge("coletor.consentimentos.por_estado", () => _porEstado(), description: "Consentimentos na base, por estado.");
         _medidor.CreateObservableGauge("coletor.fluxos.vencidos", () => _vencidos(), description: "Fluxos na fila e vencidos, por transmissora.");
     }
@@ -67,6 +79,19 @@ public sealed class MetricasDaColeta : IDisposable
     public void GravacaoRecusada(string transmissora) => _recusadas.Add(1, new KeyValuePair<string, object?>("transmissora", transmissora));
 
     public void FalhaNaExecucao(string transmissora) => _falhasDaExecucao.Add(1, new KeyValuePair<string, object?>("transmissora", transmissora));
+
+    public void Coleta(string desfecho, string familia) =>
+        _coletas.Add(1, new KeyValuePair<string, object?>("desfecho", desfecho), new KeyValuePair<string, object?>("familia", familia));
+
+    public void Requisicao(string resultado) => _requisicoes.Add(1, new KeyValuePair<string, object?>("resultado", resultado));
+
+    public void EsperaDeFicha() => _esperasDeFicha.Add(1);
+
+    public void Reserva(string resultado) => _reservas.Add(1, new KeyValuePair<string, object?>("resultado", resultado));
+
+    public void ConsumoDosProdutos(string resultado) => _consumoDosProdutos.Add(1, new KeyValuePair<string, object?>("resultado", resultado));
+
+    public void PaginaNaBase(string resultado) => _paginasNaBase.Add(1, new KeyValuePair<string, object?>("resultado", resultado));
 
     /// <summary>A última contagem periódica (T064): consentimentos por estado e fluxos vencidos por transmissora.</summary>
     public void Contagem(IReadOnlyDictionary<string, long> porEstado, IReadOnlyDictionary<string, long> vencidos)
