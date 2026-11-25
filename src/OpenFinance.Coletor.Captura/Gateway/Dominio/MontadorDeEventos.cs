@@ -36,7 +36,8 @@ public static class MontadorDeEventos
         OpcoesDoFiltroMqd filtro,
         OrigemDosEventos origem,
         DateTimeOffset agora,
-        Func<string, string?>? contaDoCache = null)
+        Func<string, string?>? contaDoCache = null,
+        string? correlationId = null)
     {
         ArgumentNullException.ThrowIfNull(registro);
         ArgumentNullException.ThrowIfNull(consentimento);
@@ -58,7 +59,8 @@ public static class MontadorDeEventos
         var chamada = new ChamadaCapturada
         {
             EventId = IdDoEvento.De(TiposDeEvento.ChamadaCapturada, registro.CaptureId),
-            Source = Origens.Trafego,
+            Source = correlationId is null ? Origens.Trafego : Origens.Coleta,
+            CorrelationId = correlationId,
             Environment = origem.Environment,
             Producer = origem.Producer,
             ProducedAt = agora,
@@ -99,7 +101,8 @@ public static class MontadorDeEventos
         var resposta = new RespostaCapturada
         {
             EventId = IdDoEvento.De(TiposDeEvento.RespostaCapturada, registro.CaptureId),
-            Source = Origens.Trafego,
+            Source = correlationId is null ? Origens.Trafego : Origens.Coleta,
+            CorrelationId = correlationId,
             Environment = origem.Environment,
             Producer = origem.Producer,
             ProducedAt = agora,

@@ -70,9 +70,10 @@ services:
       retries: 30
 
   topico-consentimentos:
-    # Cria o tópico dos eventos de consentimento (spec 004) e termina.
+    # Cria o tópico dos eventos de consentimento (spec 004) e termina. Se o tópico já existe, só confere, para o compose
+    # subir de novo sem erro.
     image: redpandadata/redpanda:v25.2.9
-    entrypoint: ["rpk", "topic", "create", "consentimentos", "-p", "3", "--brokers", "redpanda:9092"]
+    entrypoint: ["/bin/sh", "-c", "rpk topic create consentimentos -p 3 --brokers redpanda:9092 || rpk topic describe consentimentos --brokers redpanda:9092"]
     depends_on:
       redpanda:
         condition: service_healthy
@@ -90,6 +91,8 @@ services:
       Simulador__Mongo__Conexao: mongodb://mongodb:27017/simulador?replicaSet=rs0
       Simulador__Redis__Conexao: redis:6379,defaultDatabase=1
       Simulador__ReceptoraPadrao__Nome: Instituicao A
+      # O endpointUriPrefix dos consentimentos aponta para o Simulator na rede do compose, não para o localhost.
+      Simulador__Proxy__EnderecoDosBancos: http://simulator:8080
     depends_on:
       mongodb:
         condition: service_healthy
@@ -152,6 +155,16 @@ services:
       # Base de consentimentos e conferência (spec 004). A lista vem do Simulator, no perfil "simulator".
       Coletor__Kafka__Servidores: redpanda:9092
       Coletor__Consentimentos__Lista__Url: http://simulator:8081/admin/proxy/consentimentos
+      # Coleta ativa (spec 005): pelo proxy do Simulator, com um token fixo, que o Simulator aceita. Nunca usar fora do local.
+      Coletor__Coleta__Proxy__Url: http://simulator:8080/proxy
+      Coletor__Coleta__Proxy__Token: token-do-proxy-local
+      Coletor__Coleta__ClientOrgId: aaaaaaaa-1111-4111-8111-111111111111
+      Coletor__Coleta__ClientSSId: cccccccc-3333-4333-8333-333333333333
+      # Base de transações (RN47): ligada só no local; em produção, desligada até o jurídico.
+      Coletor__BaseDeTransacoes__Ligada: "true"
+      Coletor__BaseDeTransacoes__Url: http://clickhouse:8123/
+      Coletor__BaseDeTransacoes__Usuario: coletor
+      Coletor__BaseDeTransacoes__Senha: coletor-local
       # Identificadores e chave fictícios do ambiente local. Nunca usar fora dele.
       Coletor__Gateway__ClientOrgId: aaaaaaaa-1111-4111-8111-111111111111
       Coletor__Gateway__ClientSSId: cccccccc-3333-4333-8333-333333333333
@@ -161,6 +174,8 @@ services:
     depends_on:
       topico-consentimentos:
         condition: service_completed_successfully
+      clickhouse:
+        condition: service_healthy
       proxy-falso:
         condition: service_healthy
       mongodb:

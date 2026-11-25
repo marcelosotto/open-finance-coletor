@@ -1,0 +1,253 @@
+using OpenFinance.Coletor.Captura.Cota;
+using OpenFinance.Coletor.Contrato.Eventos;
+using OpenFinance.Coletor.Dominio.Coleta;
+using OpenFinance.Coletor.Dominio.Fluxos;
+using OpenFinance.Coletor.Testes.Compartilhado.Coleta;
+using OpenFinance.Coletor.Testes.Integracao.Infraestrutura;
+
+namespace OpenFinance.Coletor.Testes.Integracao.Coleta;
+
+/// <summary>A execução da coleta contra o banco falso, o MongoDB e o Redis (T011, T014, T024, US1, US2, US5).</summary>
+public sealed class ExecucaoDaColetaTests(ContainersFixture containers) : IAsyncLifetime
+{
+    private AmbienteDaColetaAtiva _ambiente = null!;
+    private LogsEmMemoria _logs = null!;
+
+    private static DateOnly Hoje => FusoDaColeta.Hoje(DateTimeOffset.UtcNow);
+
+    public async ValueTask InitializeAsync()
+    {
+        _logs = new LogsEmMemoria();
+        _ambiente = await AmbienteDaColetaAtiva.CriarAsync(containers.ConexaoDoMongo, containers.ConexaoDoRedis, _logs);
+    }
+
+    public async ValueTask DisposeAsync() => await _ambiente.DisposeAsync();
+
+    [Fact]
+    public async Task Sem_data_coberta_coleta_doze_meses_em_tres_paginas_e_avanca_com_o_aceite()
+    {
+        var resultado = await _ambiente.Execucao.ExecutarAsync(_ambiente.Transacoes(), CancellationToken.None);
+
+        Assert.Equal(DesfechoDaColeta.Sucesso, resultado.Desfecho);
+        Assert.Equal(Hoje, resultado.DataCoberta);
+        Assert.Null(resultado.ProximoVencimento);
+        var recebidas = _ambiente.Banco.Recebidas;
+        Assert.Equal(3, recebidas.Count);
+        Assert.Equal("/open-banking/accounts/v2/accounts/conta-mariana-1/transactions", recebidas[0].Caminho);
+        Assert.Contains($"fromBookingDate={Hoje.AddMonths(-12):yyyy-MM-dd}&toBookingDate={Hoje:yyyy-MM-dd}&page-size=1000", recebidas[0].Consulta, StringComparison.Ordinal);
+        Assert.Contains("pagination-key=k1", recebidas[1].Consulta, StringComparison.Ordinal);
+        Assert.All(recebidas, r => Assert.Equal("Bearer token-do-proxy-local", r.Autorizacao));
+        Assert.Equal(3, recebidas.Select(r => r.Fapi).Distinct().Count());
+
+        var chamadas = _ambiente.Eventos<ChamadaCapturada>();
+        Assert.Equal(3, chamadas.Count);
+        Assert.All(chamadas, c => Assert.Equal(Origens.Coleta, c.Source));
+        Assert.Single(chamadas.Select(c => c.CorrelationId).Distinct());
+        Assert.Equal(3, _ambiente.Eventos<RespostaCapturada>().Count);
+        var resumo = Assert.Single(_ambiente.Eventos<PaginacaoConcluida>());
+        Assert.Equal(3, resumo.Pages.Count);
+        Assert.Equal(2500, resumo.Pages[0].TotalRecordsDeclared);
+        Assert.Equal(2500, resumo.Pages.Sum(p => p.Records));
+        Assert.Equal(resultado.CorrelationId, resumo.CorrelationId);
+        Assert.Contains(resultado.CorrelationId, _ambiente.Aceites.Apagados);
+        Assert.Equal(3, _ambiente.BaseDeTransacoes.Paginas.Count);
+    }
+
+    [Fact]
+    public async Task Com_a_data_coberta_recente_usa_o_transactions_current()
+    {
+        var resultado = await _ambiente.Execucao.ExecutarAsync(_ambiente.Transacoes(Hoje.AddDays(-1)), CancellationToken.None);
+
+        Assert.Equal(DesfechoDaColeta.Sucesso, resultado.Desfecho);
+        Assert.EndsWith("/transactions-current", _ambiente.Banco.Recebidas[0].Caminho, StringComparison.Ordinal);
+        Assert.Contains($"fromBookingDate={Hoje.AddDays(-1):yyyy-MM-dd}", _ambiente.Banco.Recebidas[0].Consulta, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Sem_o_aceite_a_data_coberta_nao_avanca()
+    {
+        _ambiente.Aceites.Segurar = true;
+        _ambiente.Opcoes.Aceite.Prazo = TimeSpan.FromMilliseconds(200);
+
+        var resultado = await _ambiente.Execucao.ExecutarAsync(_ambiente.Transacoes(), CancellationToken.None);
+
+        Assert.Equal(DesfechoDaColeta.FalhaNoEnvio, resultado.Desfecho);
+        Assert.Null(resultado.DataCoberta);
+        Assert.NotNull(resultado.ProximoVencimento);
+    }
+
+    [Fact]
+    public async Task Pagamentos_sao_uma_foto_sem_datas_nem_resumo()
+    {
+        var resultado = await _ambiente.Execucao.ExecutarAsync(
+            _ambiente.Transacoes(familia: Familias.Emprestimo, fluxo: "pagamentos", resourceId: "contrato-1"), CancellationToken.None);
+
+        Assert.Equal(DesfechoDaColeta.Sucesso, resultado.Desfecho);
+        var unica = Assert.Single(_ambiente.Banco.Recebidas);
+        Assert.Equal("/open-banking/loans/v2/contracts/contrato-1/payments", unica.Caminho);
+        Assert.Equal(string.Empty, unica.Consulta);
+        Assert.Empty(_ambiente.Eventos<PaginacaoConcluida>());
+    }
+
+    [Fact]
+    public async Task O_fluxo_recursos_chama_a_api_de_recursos_e_aplica_o_resultado()
+    {
+        _ambiente.Banco.Recursos.Add(("ACCOUNT", "conta-mariana-1", "AVAILABLE"));
+        _ambiente.Banco.Recursos.Add(("ACCOUNT", "conta-mariana-2", "TEMPORARILY_UNAVAILABLE"));
+        var recursos = _ambiente.Transacoes(familia: Familias.Recursos, fluxo: Familias.Recursos, resourceId: "urn:bancoestavel:MARIANA01");
+
+        var resultado = await _ambiente.Execucao.ExecutarAsync(recursos, CancellationToken.None);
+
+        Assert.Equal(DesfechoDaColeta.Sucesso, resultado.Desfecho);
+        Assert.Equal("/open-banking/resources/v3/resources", _ambiente.Banco.Recebidas[0].Caminho);
+        Assert.True((await _ambiente.Coleta.FluxoAsync($"{_ambiente.Transmissora}:contas:conta-mariana-1:transacoes"))["recursoDisponivel"].AsBoolean);
+        Assert.False((await _ambiente.Coleta.FluxoAsync($"{_ambiente.Transmissora}:contas:conta-mariana-2:transacoes"))["recursoDisponivel"].AsBoolean);
+        Assert.Empty(_ambiente.BaseDeTransacoes.Paginas);
+    }
+
+    [Fact]
+    public async Task O_banco_com_maximo_menor_e_aceito_pagina_por_pagina()
+    {
+        _ambiente.Banco.MaximoPorPagina = 500;
+
+        var resultado = await _ambiente.Execucao.ExecutarAsync(_ambiente.Transacoes(), CancellationToken.None);
+
+        Assert.Equal(DesfechoDaColeta.Sucesso, resultado.Desfecho);
+        Assert.Equal(5, _ambiente.Banco.Recebidas.Count);
+        Assert.Equal(5, Assert.Single(_ambiente.Eventos<PaginacaoConcluida>()).Pages.Count);
+    }
+
+    [Fact]
+    public async Task Uma_pagina_com_500_e_repetida_na_mesma_url_e_a_cota_conta_uma_vez()
+    {
+        _ambiente.Banco.Falhar(2, new FalhaProgramada(500), new FalhaProgramada(500));
+
+        var resultado = await _ambiente.Execucao.ExecutarAsync(_ambiente.Transacoes(), CancellationToken.None);
+
+        Assert.Equal(DesfechoDaColeta.Sucesso, resultado.Desfecho);
+        var pagina2 = _ambiente.Banco.Recebidas.Where(r => r.Consulta.Contains("page=2", StringComparison.Ordinal)).ToList();
+        Assert.Equal(3, pagina2.Count);
+        Assert.Single(pagina2.Select(r => r.Consulta).Distinct());
+        Assert.Equal((1, 0, 0), await LerCotaAsync());
+    }
+
+    [Fact]
+    public async Task Timeout_em_todas_as_tentativas_encerra_com_timeout()
+    {
+        _ambiente.Opcoes.Timeout = TimeSpan.FromMilliseconds(300);
+        var lento = new FalhaProgramada(200, Atraso: TimeSpan.FromSeconds(2));
+        _ambiente.Banco.Falhar(2, lento, lento, lento, lento);
+
+        var resultado = await _ambiente.Execucao.ExecutarAsync(_ambiente.Transacoes(), CancellationToken.None);
+
+        Assert.Equal(DesfechoDaColeta.Timeout, resultado.Desfecho);
+        Assert.Contains(_ambiente.Eventos<ChamadaCapturada>(), c => c.StatusCode == 408);
+        Assert.Empty(_ambiente.Eventos<PaginacaoConcluida>());
+    }
+
+    [Fact]
+    public async Task Chave_recusada_com_422_encerra_sem_repetir_e_o_422_e_capturado()
+    {
+        _ambiente.Banco.Falhar(2, new FalhaProgramada(422, Corpo: """{"errors":[{"code":"PAGINATION_KEY_EXPIRED","title":"x","detail":"x"}]}"""));
+
+        var resultado = await _ambiente.Execucao.ExecutarAsync(_ambiente.Transacoes(), CancellationToken.None);
+
+        Assert.Equal(DesfechoDaColeta.PaginacaoRecusada, resultado.Desfecho);
+        Assert.Single(_ambiente.Banco.Recebidas, r => r.Consulta.Contains("page=2", StringComparison.Ordinal));
+        Assert.Contains(_ambiente.Eventos<ChamadaCapturada>(), c => c.StatusCode == 422);
+        Assert.Empty(_ambiente.Eventos<PaginacaoConcluida>());
+    }
+
+    [Fact]
+    public async Task Um_429_na_primeira_pagina_volta_no_retry_after_e_devolve_a_reserva()
+    {
+        _ambiente.Banco.Falhar(1, new FalhaProgramada(429, RetryAfter: 30));
+        var antes = DateTimeOffset.UtcNow;
+
+        var resultado = await _ambiente.Execucao.ExecutarAsync(_ambiente.Transacoes(), CancellationToken.None);
+
+        Assert.Equal(DesfechoDaColeta.AguardandoRetry, resultado.Desfecho);
+        Assert.InRange(resultado.ProximoVencimento!.Value, antes.AddSeconds(29), DateTimeOffset.UtcNow.AddSeconds(31));
+        Assert.Equal((0, 0, 0), await LerCotaAsync());
+    }
+
+    [Fact]
+    public async Task Um_429_numa_pagina_seguinte_espera_e_repete_a_mesma_pagina()
+    {
+        _ambiente.Banco.Falhar(3, new FalhaProgramada(429, RetryAfter: 1));
+
+        var resultado = await _ambiente.Execucao.ExecutarAsync(_ambiente.Transacoes(), CancellationToken.None);
+
+        Assert.Equal(DesfechoDaColeta.Sucesso, resultado.Desfecho);
+        var pagina3 = _ambiente.Banco.Recebidas.Where(r => r.Consulta.Contains("page=3", StringComparison.Ordinal)).ToList();
+        Assert.Equal(2, pagina3.Count);
+        Assert.True(pagina3[1].Em - pagina3[0].Em >= TimeSpan.FromMilliseconds(900));
+    }
+
+    [Fact]
+    public async Task Um_423_leva_ao_mes_seguinte()
+    {
+        _ambiente.Banco.Falhar(1, new FalhaProgramada(423));
+
+        var resultado = await _ambiente.Execucao.ExecutarAsync(_ambiente.Transacoes(), CancellationToken.None);
+
+        Assert.Equal(DesfechoDaColeta.LimiteMensal, resultado.Desfecho);
+        Assert.Equal(MesDaCota.InicioDoMesSeguinte(DateTimeOffset.UtcNow), resultado.ProximoVencimento);
+    }
+
+    [Fact]
+    public async Task Um_401_do_proxy_pede_token_novo_uma_vez()
+    {
+        _ambiente.Banco.Falhar(1, new FalhaProgramada(401), new FalhaProgramada(401));
+
+        var resultado = await _ambiente.Execucao.ExecutarAsync(_ambiente.Transacoes(), CancellationToken.None);
+
+        Assert.Equal(DesfechoDaColeta.NaoAutorizado, resultado.Desfecho);
+        Assert.Equal(2, _ambiente.Banco.Recebidas.Count);
+    }
+
+    [Fact]
+    public async Task Sem_cota_nao_chama()
+    {
+        var chave = Chave("/open-banking/accounts/v2/accounts/{accountId}/transactions");
+        // A cota do /transactions é 8: a coleta só pode usar 1 no mês (20%).
+        Assert.True(await _ambiente.Cota.ReservarAsync(chave, 8, CancellationToken.None));
+        await _ambiente.Cota.ConfirmarAsync(chave, CancellationToken.None);
+
+        var resultado = await _ambiente.Execucao.ExecutarAsync(_ambiente.Transacoes(), CancellationToken.None);
+
+        Assert.Equal(DesfechoDaColeta.SemCota, resultado.Desfecho);
+        Assert.Empty(_ambiente.Banco.Recebidas);
+    }
+
+    [Fact]
+    public async Task Uma_versao_desligada_nao_e_usada()
+    {
+        _ambiente.Opcoes.VersoesDesligadas.Add("accounts:v2");
+
+        var resultado = await _ambiente.Execucao.ExecutarAsync(_ambiente.Transacoes(), CancellationToken.None);
+
+        // O catálogo só tem a v2 de Contas: desligada, não há versão para a coleta, e nada é chamado.
+        Assert.Equal(DesfechoDaColeta.FalhaTransitoria, resultado.Desfecho);
+        Assert.Empty(_ambiente.Banco.Recebidas);
+    }
+
+    [Fact]
+    public async Task Nenhum_token_vai_para_os_eventos_nem_os_logs()
+    {
+        await _ambiente.Execucao.ExecutarAsync(_ambiente.Transacoes(), CancellationToken.None);
+
+        var eventos = string.Join('\n', _ambiente.Envio.Eventos.Select(e => System.Text.Json.JsonSerializer.Serialize<object>(e)));
+        Assert.DoesNotContain("token-do-proxy-local", eventos, StringComparison.Ordinal);
+        Assert.DoesNotContain("token-do-proxy-local", _logs.Tudo, StringComparison.Ordinal);
+    }
+
+    private ChaveDaCota Chave(string endpoint)
+    {
+        var consentimento = _ambiente.Coleta.ConsentimentoAsync("urn:bancoestavel:MARIANA01").GetAwaiter().GetResult()!;
+        return new ChaveDaCota(_ambiente.Transmissora, endpoint, "conta-mariana-1", consentimento["documentHash"].AsString, MesDaCota.Chave(DateTimeOffset.UtcNow));
+    }
+
+    private async Task<(long, long, long)> LerCotaAsync() =>
+        await _ambiente.Cota.LerAsync(Chave("/open-banking/accounts/v2/accounts/{accountId}/transactions"));
+}

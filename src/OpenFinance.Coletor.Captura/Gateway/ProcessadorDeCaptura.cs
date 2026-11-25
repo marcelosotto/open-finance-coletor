@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using OpenFinance.Coletor.Captura.Consentimentos;
+using OpenFinance.Coletor.Captura.Cota;
 using OpenFinance.Coletor.Captura.Envio;
 using OpenFinance.Coletor.Captura.Gateway.Dominio;
 using OpenFinance.Coletor.Catalogo;
@@ -35,7 +36,8 @@ public sealed partial class ProcessadorDeCaptura(
     MetricasDoGateway metricas,
     MetricasDoEnvio metricasDoEnvio,
     TimeProvider relogio,
-    ILogger<ProcessadorDeCaptura> log) : BackgroundService
+    ILogger<ProcessadorDeCaptura> log,
+    IContagemDeConsumo? contagem = null) : BackgroundService
 {
     private readonly OrigemDosEventos _origem = new(
         opcoes.ClientOrgId,
@@ -71,6 +73,8 @@ public sealed partial class ProcessadorDeCaptura(
             {
                 envio.TentarEnfileirar(eventos[i]);
             }
+
+            await ContarConsumoAsync(registro, consentimento, endpoint, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -82,6 +86,38 @@ public sealed partial class ProcessadorDeCaptura(
         {
             metricas.FalhaNaMedicao("processamento");
             LogDoGateway.FalhaNaMedicao(log, "processamento", erro.GetType().Name);
+        }
+    }
+
+    /// <summary>
+    /// Soma a resposta 2XX do produto à cota da instituição, quando o endpoint tem limite operacional (RN35, ADR-007).
+    /// Uma falha é contada e não muda nada.
+    /// </summary>
+    private async Task ContarConsumoAsync(RegistroDeCaptura registro, ConsentimentoResolvido consentimento, EndpointIdentificado endpoint, CancellationToken cancellationToken)
+    {
+        if (contagem is null || registro.Status is not (>= 200 and < 300) || endpoint.Classe?.LimiteMensal is null
+            || endpoint.UnknownEndpoint || consentimento.DocumentHash is not { } cliente)
+        {
+            return;
+        }
+
+        try
+        {
+            var objeto = LeituraDaRota.Recurso(endpoint.Endpoint, registro.Rota) ?? registro.ConsentId;
+            var mes = relogio.GetUtcNow().ToOffset(TimeSpan.FromHours(-3)).ToString("yyyyMM", System.Globalization.CultureInfo.InvariantCulture);
+            await contagem.ContarAsync(new ChaveDaCota(consentimento.ServerOrgId.ToString("D"), endpoint.Endpoint, objeto, cliente, mes), cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+#pragma warning disable CA1031 // Uma contagem perdida não para nada (ADR-007): conta e segue.
+        catch (Exception erro)
+#pragma warning restore CA1031
+        {
+            metricas.FalhaNaMedicao("cota");
+            LogDoGateway.FalhaNaMedicao(log, "cota", erro.GetType().Name);
         }
     }
 

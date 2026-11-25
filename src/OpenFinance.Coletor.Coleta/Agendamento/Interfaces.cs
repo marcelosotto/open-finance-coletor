@@ -10,10 +10,14 @@ public sealed record FluxoPego(
     string Fluxo,
     string Periodicidade,
     string LeaseDono,
-    long LeaseNumero);
+    long LeaseNumero,
+    DateOnly? DataCoberta = null);
 
-/// <summary>O desfecho que a execução devolve. A spec 005 define os valores.</summary>
-public sealed record ResultadoDaExecucao(string Desfecho);
+/// <summary>
+/// O desfecho que a execução devolve (spec 005, FR-007), com o próximo vencimento (nulo: a periodicidade), a data
+/// coberta nova (nula: não muda) e a paginação.
+/// </summary>
+public sealed record ResultadoDaExecucao(string Desfecho, DateTimeOffset? ProximoVencimento = null, DateOnly? DataCoberta = null, string? CorrelationId = null);
 
 /// <summary>
 /// A execução de um fluxo (FR-021). A spec 005 entrega a implementação real; sem uma registrada, o agendador não

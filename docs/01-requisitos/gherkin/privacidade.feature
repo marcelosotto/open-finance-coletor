@@ -12,7 +12,6 @@ Funcionalidade: Proteger o dado pessoal desde a captura
     Então o evento não deve estar mais no buffer durável
 
   # RN47, RN70. Depende da base de transações: entra com a spec 005.
-  @spec-005
   Cenário: A base de transações respeita a retenção
     Dado que o prazo de retenção da base de transações passou para um mês
     Então a partição daquele mês deve ter sido apagada

@@ -51,7 +51,7 @@ flowchart TB
 |---|---|
 | Sistemas que chamam e APIs que respondem → Coletor | A biblioteca mede as duas pontas do mesmo jeito: um handler no lado `CLIENT` e um middleware no lado `SERVER`. Ela nunca fica no caminho da chamada ([RN01](../../01-requisitos/regras-de-negocio.md#rn01), [ADR-003](../../05-adr/ADR-003-captura-por-biblioteca.md)). |
 | Sistema de consentimentos → Coletor | Avisa por evento a criação e a revogação. O Coletor confere a lista periodicamente ([RN18](../../01-requisitos/regras-de-negocio.md#rn18)). |
-| Coletor → Sistema de tokens | Pede o token de acesso na hora da coleta e não guarda refresh token ([RN19](../../01-requisitos/regras-de-negocio.md#rn19)). |
+| Coletor → Proxy do fornecedor | A coleta ativa chama as transmissoras pelo proxy, com o token do proxy. O proxy cuida do mTLS e do token do consentimento. O Coletor não guarda token nem refresh token ([RN19](../../01-requisitos/regras-de-negocio.md#rn19), [ADR-010](../../05-adr/ADR-010-gateway-de-medicao.md)). |
 | Coletor → Transmissoras | Faz a coleta ativa, como qualquer receptora, dentro dos limites oficiais. Nos ambientes de teste, a transmissora é o Simulator ([PR08](../../00-visao-geral/premissas.md#pr08)). |
 | Coletor → Validadores | Envia ao ingestor de cada Validador. O Validador PCM nunca recebe o corpo ([contrato de envio](../../01-requisitos/contrato-de-envio.md), [PR05](../../00-visao-geral/premissas.md#pr05)). |
 | Fornecedor de Open Finance → Validador PCM | Não passa pelo Coletor. O Validador PCM compara a medição da biblioteca com o que o fornecedor reporta à PCM oficial. |
