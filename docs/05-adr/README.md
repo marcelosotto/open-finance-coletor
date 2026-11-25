@@ -16,3 +16,4 @@ Todas ficam como **Proposto** até a aprovação. O staff de engenharia aprova a
 | [008](ADR-008-catalogo-das-specs.md) | Catálogo de endpoints a partir das specs oficiais fixadas por commit | Proposto |
 | [009](ADR-009-componente-de-pseudonimo.md) | Componente de pseudônimo em pacote próprio, usado também pelo BFF | Proposto, depende do time de segurança |
 | [010](ADR-010-gateway-de-medicao.md) | O Coletor como gateway de medição na frente do proxy do fornecedor | Proposto, depende do staff de engenharia e do time de segurança |
+| [011](ADR-011-contrato-de-consentimentos.md) | O Coletor propõe o contrato de consentimentos | Proposto, depende do time do sistema de consentimentos |

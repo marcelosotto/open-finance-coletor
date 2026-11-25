@@ -68,9 +68,6 @@ public sealed class GanchosDoEnvio(ContextoDoEnvio contexto, IUnitTestRuntimePro
     [BeforeScenario("spec-005")]
     public void AdiadoParaA005() => testes.TestIgnore("Adiado: depende da coleta ativa da spec 005.");
 
-    [BeforeScenario("spec-004")]
-    public void AdiadoParaA004() => testes.TestIgnore("Adiado: depende do registro real de consentimentos da spec 004.");
-
     [BeforeScenario("spec-008")]
     public void AdiadoParaA008() => testes.TestIgnore("Adiado: depende da API de operação da spec 008.");
 

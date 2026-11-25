@@ -1,6 +1,10 @@
 using Microsoft.Extensions.Options;
+using MongoDB.Driver;
+using OpenFinance.Coletor.Captura.Consentimentos;
 using OpenFinance.Coletor.Captura.Gateway;
 using OpenFinance.Coletor.Captura.Gateway.Dominio;
+using OpenFinance.Coletor.Host.Coleta;
+using OpenFinance.Coletor.Infra.Consentimentos;
 using OpenFinance.Coletor.Operacao.Saude;
 using OpenFinance.Coletor.Pseudonimo.Dominio;
 
@@ -77,11 +81,34 @@ internal static partial class ComposicaoDoGateway
                 }
             });
         servicos.AddSingleton<IFiltroMqdAtual, FiltroMqdDaConfiguracao>();
-        servicos.AddOptions<OpcoesDoPseudonimo>().Bind(builder.Configuration.GetSection(OpcoesDoPseudonimo.Secao));
-        servicos.AddSingleton<IVersoesDaChave>(Versoes);
+        AdicionarVersoesDaChave(builder);
+        if (opcoes.FonteDosConsentimentos == OpcoesDoGateway.FonteBase)
+        {
+            // A base de consentimentos da spec 004, com o cache de 5 minutos da spec 003 (FR-009).
+            ComposicaoDaColeta.AdicionarBanco(builder);
+            servicos.AddSingleton<IRegistroDeConsentimentos>(sp => new RegistroComCache(
+                new RegistroDeConsentimentosMongo(sp.GetRequiredService<IMongoDatabase>()),
+                sp.GetRequiredService<TimeProvider>(),
+                () => sp.GetRequiredService<IVersoesDaChave>().Ativa.Versao));
+        }
+
         servicos.AdicionarGateway(opcoes);
         servicos.AdicionarVerificacao<VerificacaoDoFiltroMqd>();
         return true;
+    }
+
+    /// <summary>
+    /// A seção <c>Coletor:Pseudonimo</c> e as versões da chave, uma vez só, para o gateway e a coleta (spec 004).
+    /// </summary>
+    internal static void AdicionarVersoesDaChave(WebApplicationBuilder builder)
+    {
+        if (builder.Services.Any(s => s.ServiceType == typeof(IVersoesDaChave)))
+        {
+            return;
+        }
+
+        builder.Services.AddOptions<OpcoesDoPseudonimo>().Bind(builder.Configuration.GetSection(OpcoesDoPseudonimo.Secao));
+        builder.Services.AddSingleton<IVersoesDaChave>(Versoes);
     }
 
     /// <summary>

@@ -7,6 +7,8 @@
     <ProjectReference Include="..\..\src\OpenFinance.Coletor.Host\OpenFinance.Coletor.Host.csproj" />
     <ProjectReference Include="..\..\src\OpenFinance.Coletor.Captura\OpenFinance.Coletor.Captura.csproj" />
     <ProjectReference Include="..\..\src\OpenFinance.Coletor.Infra\OpenFinance.Coletor.Infra.csproj" />
+    <ProjectReference Include="..\..\src\OpenFinance.Coletor.Coleta\OpenFinance.Coletor.Coleta.csproj" />
+    <ProjectReference Include="..\..\src\OpenFinance.Coletor.Dominio\OpenFinance.Coletor.Dominio.csproj" />
     <ProjectReference Include="..\..\tools\OpenFinance.Coletor.IngestorFalso\OpenFinance.Coletor.IngestorFalso.csproj" />
     <ProjectReference Include="../../tools/OpenFinance.Coletor.ProxyFalso/OpenFinance.Coletor.ProxyFalso.csproj" />
     <ProjectReference Include="..\..\src\OpenFinance.Coletor.Pseudonimo\OpenFinance.Coletor.Pseudonimo.csproj" />
@@ -20,11 +22,13 @@
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <PackageReference Include="Testcontainers.MongoDb" />
     <PackageReference Include="Testcontainers.Redis" />
+    <PackageReference Include="Testcontainers.Redpanda" />
     <PackageReference Include="OpenTelemetry.Exporter.InMemory" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../Compartilhado/*.cs" Link="Compartilhado/%(Filename)%(Extension)" />
     <Compile Include="../Compartilhado/Gateway/*.cs" Link="Compartilhado/Gateway/%(Filename)%(Extension)" />
+    <Compile Include="../Compartilhado/Coleta/*.cs" Link="Compartilhado/Coleta/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

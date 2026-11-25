@@ -78,6 +78,46 @@ Os descartes do gateway também somam em `coletor.envio.descartes`, no destino `
 
 O filtro do MQD fica na seção `Coletor:FiltroMqd` e muda sem reiniciar. A versão em uso aparece em `/saude/pronto`, na dependência `Filtro do MQD: {versão}`.
 
+## Métricas e alertas da base de consentimentos
+O papel `coleta` (spec 004) publica o medidor `OpenFinance.Coletor.Coleta`:
+
+| Métrica | Tipo | Dimensões |
+|---|---|---|
+| `coletor.consentimentos.versoes` | contador, versões de consentimento lidas | `resultado` (`gravado`, `sem_mudanca`, `evento_invalido`), `origem` (`evento` ou `lista`) |
+| `coletor.consentimentos.conferencia.duracao` | histograma, em segundos, de cada rodada | `tipo` (`mudancas` ou `inteira`) |
+| `coletor.consentimentos.conferencia.falhas` | contador, rodadas que falharam | `tipo` |
+| `coletor.consentimentos.ausentes` | contador, ativos ausentes da lista inteira | — |
+| `coletor.consentimentos.consumo.falhas` | contador, falhas do Kafka ou da gravação de um evento | — |
+
+Os logs com nome próprio são:
+- `Consentimentos.EventoInvalido` (aviso): uma versão fora do contrato foi descartada, com o `consentId` e o campo;
+- `Consentimentos.FonteFalhou`, `Consentimentos.GravacaoFalhou` e `Consentimentos.ErroDoBroker` (erro): o consumo tenta de novo sozinho;
+- `Conferencia.Falhou` (erro): a lista falhou no meio, nada foi bloqueado por ausência, e a rodada seguinte repete o intervalo;
+- `Conferencia.Ausente` e `Conferencia.Ausentes` (aviso): consentimentos ativos que sumiram da lista inteira. Os fluxos seguem, e alguém confere na fonte. Até 100 `consentId` vão para o log; o total vai na métrica.
+
+Nenhum log leva o documento, a conta nem o objeto do consentimento.
+
+O mesmo medidor traz as métricas dos fluxos e do agendador:
+
+| Métrica | Tipo | Dimensões |
+|---|---|---|
+| `coletor.consentimentos.por_estado` | medidor, consentimentos na base, contados a cada 60 s | `estado` |
+| `coletor.fluxos.vencidos` | medidor, fluxos na fila e vencidos, contados a cada 60 s | `transmissora` |
+| `coletor.fluxos.pegos` | contador, fluxos pegos por claim | `transmissora` |
+| `coletor.leases.renovados` | contador | — |
+| `coletor.leases.perdidos` | contador, posses perdidas no meio da execução | — |
+| `coletor.fluxos.gravacoes_recusadas` | contador, gravações recusadas pelo número do lease ([RN21](../01-requisitos/regras-de-negocio.md#rn21)) | `transmissora` |
+| `coletor.fluxos.falhas_na_execucao` | contador | `transmissora` |
+
+Os logs com nome próprio do agendador e dos fluxos são:
+- `Agendamento.GravacaoRecusada` e `Agendamento.LeasePerdido` (aviso): uma instância perdeu a posse de um fluxo; outra o pegou;
+- `Agendamento.ExecucaoFalhou` e `Agendamento.CicloFalhou` (erro): o lease vence e o fluxo volta à fila;
+- `Agendamento.SemExecucao` (aviso): o processo subiu sem a execução de fluxo, que é da spec 005, e o agendador não roda;
+- `Fluxos.Ligado` (informação), `Fluxos.ConfiguracaoRecusada` e `Fluxos.ReconciliacaoFalhou` (erro): a configuração de fluxos em `Coletor:Fluxos` muda sem reiniciar; uma configuração nova inválida é recusada e a anterior continua;
+- `Pseudonimo.ListaInteiraPedida` (informação): a base tem pseudônimos de outra versão da chave, e a lista inteira foi pedida para regravá-los.
+
+Alertas sugeridos até a spec 007: qualquer `coletor.consentimentos.conferencia.falhas` em duas rodadas seguidas; `coletor.consentimentos.ausentes` acima de zero; `coletor.consentimentos.versoes` com `evento_invalido`; `coletor.fluxos.gravacoes_recusadas` crescendo; `coletor.fluxos.vencidos` de uma transmissora parado em alta.
+
 ## Saúde do processo e portão de merge
 - `/saude/vivo` responde 200 enquanto o processo está de pé. `/saude/pronto` responde 200 só com o MongoDB, o Redis, o catálogo e os dois destinos do envio prontos (um destino fica fora sem URL configurada ou pausado por 401); senão, 503 em `application/problem+json`, com o estado de cada dependência ([RN85](../01-requisitos/regras-de-negocio.md#rn85)). As duas rotas ficam sem autenticação, para a orquestração.
 - O branch `main` exige o job "Portões de qualidade" de `.github/workflows/ci.yml` antes do merge: formatação, análise estática, hashes das specs, catálogo gerado, testes com os cenários Gherkin, cobertura de 100% no domínio e 80% no total, e a imagem ([RNF10](../01-requisitos/requisitos.md#rnf10)). Quem configura a proteção é o dono do repositório.

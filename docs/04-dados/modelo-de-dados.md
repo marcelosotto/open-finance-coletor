@@ -56,7 +56,7 @@ erDiagram
     string resourceId FK
     string familia
     string fluxo
-    string estado "ativo, bloqueado, em_quarentena"
+    string estado "ativo, desligado, bloqueado, em_quarentena"
     date dataCoberta
     date dataCobertaAnterior
     datetime proximoVencimento
@@ -66,6 +66,7 @@ erDiagram
     datetime ultimaColetaEm
     string leaseDono
     datetime leaseAte
+    long leaseNumero "cresce a cada claim; cerca da gravação"
   }
   EVENTO_BUFFER {
     string eventId PK
@@ -150,8 +151,10 @@ erDiagram
 ## MongoDB
 | Coleção | Conteúdo | Índices e observações |
 |---|---|---|
-| `consentimentos` | Cópia mínima do que o sistema de consentimentos informa por evento: status, permissões, `rejection` oficial (`rejectedBy` e `reason.code`), recursos e pseudônimo. Os recursos da família Contas levam o `accountHash` ([UC03](../01-requisitos/casos-de-uso/README.md#uc03), [RN76](../01-requisitos/regras-de-negocio.md#rn76)) | Por `consentId`. `{ pseudonimo: 1, versaoDaChave: 1 }` e `{ "recursos.accountHash": 1 }` para a consulta do back-office ([RNF14](../01-requisitos/requisitos.md#rnf14)). Sem documento nem conta em claro. `conferidoEm` para a conferência periódica |
-| `fluxos` | Um documento por recurso × fluxo: estado, data coberta, vencimento, falhas, lease | `{ transmissora: 1, proximoVencimento: 1 }` para o claim; `{ consentId: 1 }` para bloquear por consentimento; parcial `{ estado: 1, transmissora: 1 }` só para `bloqueado` e `em_quarentena`. Chave de shard planejada: `{ transmissora: 1, _id: "hashed" }` |
+| `consentimentos` | Cópia mínima do que o sistema de consentimentos informa por evento: status, permissões, `rejection` oficial (`rejectedBy` e `reason.code`), recursos e pseudônimo. Os recursos da família Contas levam o `accountHash` ([UC03](../01-requisitos/casos-de-uso/README.md#uc03), [RN76](../01-requisitos/regras-de-negocio.md#rn76)) | Por `consentId`. `{ pseudonimo: 1, versaoDaChave: 1 }` e `{ "recursos.accountHash": 1 }` para a consulta do back-office ([RNF14](../01-requisitos/requisitos.md#rnf14)). Sem documento nem conta em claro. `conferidoEm` para a conferência periódica, e `{ estado: 1, conferidoEm: 1 }` para os ausentes da lista inteira. Gravação condicional pela versão mais nova (`atualizadoEm`) |
+| `fluxos` | Um documento por recurso × fluxo, mais o fluxo `recursos` de cada consentimento: estado, data coberta, vencimento, falhas, lease com `leaseNumero`, e as cópias do consentimento e do recurso usadas no claim (`consentimentoAutorizado`, `expiraEm`, `recursoDisponivel`) | `{ transmissora: 1, proximoVencimento: 1 }` para o claim; `{ consentId: 1 }` para bloquear por consentimento; parcial `{ estado: 1, transmissora: 1 }` só para `bloqueado` e `em_quarentena`. Chave de shard planejada: `{ transmissora: 1, _id: "hashed" }` |
+| `conferencias` | Uma rodada da conferência de consentimentos: tipo (do que mudou ou lista inteira), `atualizadoDesde`, início, fim, resultado e contagens ([RN18a](../01-requisitos/regras-de-negocio.md#rn18a)). O início da última que deu certo define o `atualizadoDesde` da seguinte | `{ resultado: 1, tipo: 1, inicio: -1 }`. TTL de 30 dias |
+| `travas` | Travas com lease de quem roda uma tarefa única entre as instâncias, como a conferência de consentimentos, e o pedido de leitura inteira da lista depois da troca da chave ([RN18a](../01-requisitos/regras-de-negocio.md#rn18a), [RN77](../01-requisitos/regras-de-negocio.md#rn77)) | Por `_id`, o nome da trava |
 | `buffer_de_envio` | Eventos da coleta ativa ainda não aceitos pelo ingestor, um documento por evento × destino, com lease de envio ([RN62](../01-requisitos/regras-de-negocio.md#rn62)). Traz `correlationId` e `sequencia`, para a página seguinte esperar o aceite da anterior ([RN65](../01-requisitos/regras-de-negocio.md#rn65)), e `prazoAte` | `{ destino: 1, proximaTentativaEm: 1, leaseAte: 1 }` para reservar lote; `{ destino: 1, correlationId: 1, sequencia: 1 }` para a ordem; `{ prazoAte: 1 }` para a desistência. Gravação com `writeConcern: majority` ([RNF04](../01-requisitos/requisitos.md#rnf04)). O documento sai quando é aceito ou quando o prazo de envio de 15 minutos acaba ([RN63](../01-requisitos/regras-de-negocio.md#rn63)) |
 | `aceites` | Registro mínimo do aceite da coleta ativa: `eventId`, destino, `correlationId` e hora, sem dado do evento ([RN62](../01-requisitos/regras-de-negocio.md#rn62)) | `{ correlationId: 1, destino: 1 }` para o worker conferir as páginas aceitas pelos dois destinos ([RN16](../01-requisitos/regras-de-negocio.md#rn16)). Sai quando a coleta termina ou é marcada como não finalizada, com TTL de segurança de 7 dias |
 | `desistencias` | `correlationId` e destino das paginações cujo envio desistiu depois do prazo, para a coleta marcar como não finalizada ([RN63](../01-requisitos/regras-de-negocio.md#rn63)) | Um documento por `correlationId` × destino. TTL de 7 dias |

@@ -4,10 +4,14 @@
     <ProjectReference Include="..\OpenFinance.Coletor.Operacao\OpenFinance.Coletor.Operacao.csproj" />
     <!-- Só para implementar o buffer durável (IBufferDeEnvio). A Captura nunca referencia a Infra (research R1). -->
     <ProjectReference Include="..\OpenFinance.Coletor.Captura\OpenFinance.Coletor.Captura.csproj" />
+    <!-- As implementações das interfaces da coleta (spec 004, research R1). -->
+    <ProjectReference Include="..\OpenFinance.Coletor.Coleta\OpenFinance.Coletor.Coleta.csproj" />
+    <ProjectReference Include="..\OpenFinance.Coletor.Pseudonimo\OpenFinance.Coletor.Pseudonimo.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="MongoDB.Driver" />
     <PackageReference Include="StackExchange.Redis" />
+    <PackageReference Include="Confluent.Kafka" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="OpenFinance.Coletor.Testes.Unidade" />

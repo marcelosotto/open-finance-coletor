@@ -11,6 +11,7 @@ Funcionalidade: Agendar e coletar ativamente os fluxos dos consentimentos
     E a conta dela está "AVAILABLE" na API de Recursos
 
   # RN10
+  @spec-005
   Cenário: A chamada da coleta ativa também é capturada
     Quando o Coletor coleta as transações da conta de Mariana
     Então deve existir um evento "chamada.capturada" com a origem "coleta"
@@ -38,6 +39,7 @@ Funcionalidade: Agendar e coletar ativamente os fluxos dos consentimentos
     Então o fluxo deve valer sem deploy
 
   # RN13
+  @spec-005
   Esquema do Cenário: A janela sai da data coberta
     Dado que hoje é 2026-11-22
     E a data coberta do fluxo é <coberta>
@@ -51,41 +53,48 @@ Funcionalidade: Agendar e coletar ativamente os fluxos dos consentimentos
       | 2026-10-01 | /transactions         | 2026-10-01 |
 
   # RN14
+  @spec-005
   Cenário: As datas vão sempre em par
     Quando o Coletor chama "/transactions" da conta de Mariana
     Então a URL deve ter "fromBookingDate" e "toBookingDate"
 
   # RN14
+  @spec-005
   Cenário: Pagamentos de empréstimo são uma foto
     Dado que Mariana tem um empréstimo no Banco Estável
     Quando o Coletor coleta o fluxo "pagamentos"
     Então a chamada deve ser "/contracts/{contractId}/payments" sem datas
 
   # RN15
+  @spec-005
   Cenário: O dia coberto entra de novo
     Dado que a data coberta é 2026-11-21
     Quando o Coletor coleta o fluxo
     Então a janela deve começar em 2026-11-21
 
   # RN15
+  @spec-005
   Cenário: Identificador provisório que muda não é erro do Coletor
     Dado que uma transação veio com identificador provisório em "TRANSACAO_PROCESSANDO"
     E no dia seguinte veio "TRANSACAO_EFETIVADA" com o identificador definitivo
     Então o Coletor deve entregar as duas respostas como vieram
 
   # RN16
+  @spec-005
   Cenário: A data coberta só avança com todas as páginas aceitas
     Dado uma coleta de 3 páginas
     E a página 3 ainda não foi aceita pelos dois ingestores
     Então a data coberta não deve avançar
 
   # RN16
+  @spec-005
   Cenário: Coleta interrompida recomeça da primeira página
     Dado que a instância caiu depois da página 2
     Quando o fluxo é coletado de novo
     Então a coleta deve começar pela página 1 da mesma janela
 
   # RN17
+  @spec-005
   Cenário: A periodicidade não passa da cota
     Dado que o endpoint tem cota mensal de 8
     Quando o engenheiro configura a periodicidade diária
@@ -102,7 +111,47 @@ Funcionalidade: Agendar e coletar ativamente os fluxos dos consentimentos
     Quando roda a conferência periódica com o sistema de consentimentos
     Então os fluxos dele devem ficar bloqueados
 
+  # RN18a
+  Cenário: A conferência cria o consentimento cujo evento de criação se perdeu
+    Dado que o evento de criação do consentimento de João se perdeu
+    Quando roda a conferência periódica com o sistema de consentimentos
+    Então o consentimento de João deve estar no Coletor, só com o pseudônimo do documento
+
+  # RN18a
+  Cenário: Consentimento que sumiu da lista inteira é alertado, sem bloqueio
+    Dado que a lista inteira do sistema de consentimentos não traz o consentimento ativo de Mariana
+    Quando roda a conferência diária
+    Então os fluxos dele devem continuar na fila
+    E a ausência deve ser contada e alertada com o consentId
+
+  # RN18a
+  Cenário: A conferência de hora em hora busca só o que mudou
+    Dado que a última conferência que deu certo começou às 09:00
+    E que só o consentimento de João mudou depois disso
+    Quando roda a conferência das 10:00
+    Então a lista deve ser pedida com atualizadoDesde 08:50
+    E só o consentimento de João deve ser regravado
+
+  # RN18a
+  Cenário: Lista que falhou no meio não bloqueia ninguém
+    Dado que o sistema de consentimentos caiu na segunda página da lista
+    Quando roda a conferência periódica
+    Então nenhum fluxo deve ser bloqueado
+    E a falha deve ser contada e alertada
+
+  # RN18a
+  Cenário: Evento mais antigo não desfaz o mais novo
+    Dado que o Coletor já gravou a revogação do consentimento de Mariana
+    Quando chega atrasado o evento de autorização, com atualizadoEm anterior
+    Então os fluxos dele devem continuar bloqueados
+
+  # RN18a
+  Cenário: Evento repetido não cria fluxo em dobro
+    Quando o evento de autorização do consentimento de Mariana chega duas vezes
+    Então deve existir um só fluxo de transações para a conta dela
+
   # RN19
+  @spec-005
   Cenário: O Coletor não guarda refresh token
     Quando o Coletor precisa chamar o Banco Estável
     Então deve pedir o token de acesso na hora ao sistema de tokens

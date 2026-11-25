@@ -1,6 +1,8 @@
 # Ambiente local do Coletor (ADR-002, RNF11). Sobe com: docker compose up -d --wait
 # O perfil "coletor" acrescenta o Host: docker compose --profile coletor up -d --wait
 # Os ingestores falsos dos Validadores (spec 002) e o proxy falso do fornecedor (spec 003) sobem junto. O Simulator entra no lugar do proxy falso quando aceitar o formato {consentId}/{rota}.
+# O perfil "simulator" acrescenta o Simulator como fonte da lista de consentimentos (spec 004), construído do repositório
+# dele ao lado deste (ou de COLETOR_SIMULATOR_DIR): docker compose --profile coletor --profile simulator up -d --build --wait
 # As portas no host têm padrões próprios do Coletor e podem ser trocadas por variável de ambiente.
 name: open-finance-coletor
 
@@ -67,6 +69,33 @@ services:
       timeout: 10s
       retries: 30
 
+  topico-consentimentos:
+    # Cria o tópico dos eventos de consentimento (spec 004) e termina.
+    image: redpandadata/redpanda:v25.2.9
+    entrypoint: ["rpk", "topic", "create", "consentimentos", "-p", "3", "--brokers", "redpanda:9092"]
+    depends_on:
+      redpanda:
+        condition: service_healthy
+    restart: "no"
+
+  simulator:
+    # Fonte da lista de consentimentos no ambiente local (spec 004). Usa o MongoDB e o Redis deste compose, em
+    # banco próprio. A receptora padrão tem nome fictício.
+    profiles: ["simulator"]
+    build: ${COLETOR_SIMULATOR_DIR:-../open-finance-simulator}
+    ports:
+      - "${COLETOR_PORTA_SIMULATOR:-18080}:8080"
+      - "127.0.0.1:${COLETOR_PORTA_SIMULATOR_ADMIN:-18081}:8081"
+    environment:
+      Simulador__Mongo__Conexao: mongodb://mongodb:27017/simulador?replicaSet=rs0
+      Simulador__Redis__Conexao: redis:6379,defaultDatabase=1
+      Simulador__ReceptoraPadrao__Nome: Instituicao A
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
   ingestor-mqd:
     # Ingestor falso do Validador MQD (spec 002): valida cada evento contra o JSON Schema do contrato.
     build:
@@ -120,6 +149,9 @@ services:
       Coletor__Envio__Destinos__ValidadorMqd__Url: http://ingestor-mqd:8080
       Coletor__Envio__Destinos__ValidadorPcm__Url: http://ingestor-pcm:8080
       Coletor__Gateway__Proxy__Url: http://proxy-falso:8080/proxy
+      # Base de consentimentos e conferência (spec 004). A lista vem do Simulator, no perfil "simulator".
+      Coletor__Kafka__Servidores: redpanda:9092
+      Coletor__Consentimentos__Lista__Url: http://simulator:8081/admin/proxy/consentimentos
       # Identificadores e chave fictícios do ambiente local. Nunca usar fora dele.
       Coletor__Gateway__ClientOrgId: aaaaaaaa-1111-4111-8111-111111111111
       Coletor__Gateway__ClientSSId: cccccccc-3333-4333-8333-333333333333
@@ -127,6 +159,8 @@ services:
       Coletor__Pseudonimo__Versoes__0__Estado: ativa
       Coletor__Pseudonimo__Versoes__0__Chave: Y29sZXRvci1jaGF2ZS1mYWxzYS1kby1hbWJpZW50ZS1sb2NhbA==
     depends_on:
+      topico-consentimentos:
+        condition: service_completed_successfully
       proxy-falso:
         condition: service_healthy
       mongodb:

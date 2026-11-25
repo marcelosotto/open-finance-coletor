@@ -114,22 +114,45 @@ Todos começam como **Rascunho**.
 ## Coleta ativa
 
 ### <a id="uc03"></a>UC03 — Sincronizar consentimentos e recursos
-- **Status:** Rascunho
+- **Status:** Aprovado
 - **Ator:** Sistema de consentimentos
-- **Objetivo:** manter a lista do que deve ser coletado.
-- **Fluxo principal:** 1. O sistema de consentimentos publica um evento de consentimento `AUTHORISED`, com permissões e recursos. 2. O Coletor cria um fluxo por recurso e família coletada ([RN12](../regras-de-negocio.md#rn12)), já vencido. 3. Um consentimento revogado ou vencido bloqueia os fluxos dele ([RN18](../regras-de-negocio.md#rn18)).
-- **Fluxo alternativo — recurso indisponível:** o fluxo nasce, mas fica fora da fila até o recurso ficar `AVAILABLE` ([RN11](../regras-de-negocio.md#rn11)).
-- **Fluxo alternativo — evento perdido:** a conferência periódica compara a lista com o sistema de consentimentos e corrige a diferença ([RN18](../regras-de-negocio.md#rn18)).
-- **Regras:** [RN11](../regras-de-negocio.md#rn11), [RN12](../regras-de-negocio.md#rn12), [RN18](../regras-de-negocio.md#rn18), [RN19](../regras-de-negocio.md#rn19).
+- **Objetivo:** manter no Coletor uma cópia mínima dos consentimentos da instituição e, a partir dela, a lista do que deve ser coletado. A mesma base atende o gateway de medição ([RN03a](../regras-de-negocio.md#rn03a)).
+- **Pré-condição:** o sistema de consentimentos segue o [contrato de consentimentos](../contrato-de-consentimentos.md), proposto pelo Coletor e pendente de confirmação pelo time dono ([Q20](../../07-gerenciamento/perguntas.md#q20), [ADR-011](../../05-adr/ADR-011-contrato-de-consentimentos.md)). No ambiente local, o Simulator faz o papel do sistema de consentimentos.
+- **Fluxo principal:**
+  1. O sistema de consentimentos publica um evento com o consentimento: `consentId`, estado, transmissora (`serverOrgId` e `endpointUriPrefix`), documento do cliente, permissões e expiração.
+  2. O Coletor pseudonimiza o documento ([RN71](../regras-de-negocio.md#rn71)), grava a cópia mínima e descarta o documento em claro.
+  3. Para um consentimento `AUTHORISED`, o Coletor descobre os recursos pela **API de Recursos** da transmissora, como qualquer receptora, e guarda o status de cada um ([RN11](../regras-de-negocio.md#rn11)). Dados Cadastrais não passam por Recursos.
+  4. O Coletor cria um fluxo por recurso e por fluxo ligado na configuração, nas famílias que o consentimento permite ([RN12](../regras-de-negocio.md#rn12)). O fluxo nasce vencido.
+  5. Um evento de revogação, ou a expiração do consentimento, bloqueia os fluxos dele ([RN18](../regras-de-negocio.md#rn18)).
+- **Fluxo alternativo — recurso indisponível:** o fluxo nasce, mas fica fora da fila até a API de Recursos mostrar o recurso `AVAILABLE` ([RN11](../regras-de-negocio.md#rn11)).
+- **Fluxo alternativo — evento perdido:** a cada hora, uma só instância busca os consentimentos que mudaram desde a última conferência, página por página, e corrige a diferença: cria o que falta, atualiza o estado e bloqueia o que veio `REJECTED`. Uma vez por dia, ela lê a lista inteira. Um consentimento que o Coletor tem como ativo e que sumiu da lista inteira não é bloqueado: é contado e alertado ([RN18a](../regras-de-negocio.md#rn18a)).
+- **Fluxo alternativo — evento repetido ou fora de ordem:** o Coletor guarda só a versão mais nova de cada consentimento, pelo `atualizadoEm`, e não cria fluxo em dobro ([RN18a](../regras-de-negocio.md#rn18a)).
+- **Exceções:**
+  - Sistema de consentimentos fora do ar na conferência → o Coletor conta, alerta e tenta na hora seguinte. Nada é bloqueado por falta de resposta.
+  - Evento fora do contrato → descartado, contado com o motivo e alertado ([RN66](../regras-de-negocio.md#rn66)).
+- **Pós-condição:** o gateway e o agendador leem a mesma base de consentimentos. Nenhum documento nem conta em claro foi gravado.
+- **Fora deste caso de uso:** a chamada à API de Recursos é uma chamada à transmissora e passa pela cota e pelo TPM da coleta ativa ([UC05](#uc05), spec 005). O token do consentimento também entra com a coleta ([RN19](../regras-de-negocio.md#rn19)).
+- **Regras:** [RN11](../regras-de-negocio.md#rn11), [RN12](../regras-de-negocio.md#rn12), [RN18](../regras-de-negocio.md#rn18), [RN18a](../regras-de-negocio.md#rn18a), [RN71](../regras-de-negocio.md#rn71) e [RN76](../regras-de-negocio.md#rn76).
+- **Exemplo:** Mariana autoriza o compartilhamento das contas do Banco Estável com a Instituição A. O sistema de consentimentos publica o evento, e o Coletor grava o consentimento com o pseudônimo de Mariana. A API de Recursos mostra a conta `AVAILABLE`, e o fluxo `transacoes` dela nasce vencido. Dias depois, ela revoga. O evento se perde, e na conferência seguinte o Coletor vê o consentimento `REJECTED` e bloqueia o fluxo.
 
 ### <a id="uc04"></a>UC04 — Agendar e fazer claim
-- **Status:** Rascunho
+- **Status:** Aprovado
 - **Ator:** Relógio
-- **Objetivo:** distribuir os fluxos vencidos entre as instâncias, sem duplicar.
-- **Fluxo principal:** 1. A cada ciclo, para cada transmissora, a instância faz claim de até N fluxos vencidos e ativos, sem lease válido. 2. Grava o lease. 3. Renova o lease enquanto trabalha. 4. Libera o lease ao gravar o resultado.
-- **Fluxo alternativo — nada vencido:** espera um intervalo curto e tenta de novo.
-- **Fluxo alternativo — instância cai:** o lease vence e outro worker pega o fluxo ([RN21](../regras-de-negocio.md#rn21)).
+- **Objetivo:** distribuir os fluxos vencidos entre as instâncias, sem duplicar e sem que uma transmissora segure as outras.
+- **Pré-condição:** os fluxos existem ([UC03](#uc03)).
+- **Fluxo principal:**
+  1. Cada instância tem um laço por transmissora ([RN22](../regras-de-negocio.md#rn22)).
+  2. A cada ciclo, o laço faz claim de até N fluxos daquela transmissora (padrão 50, configurável). Entram só os fluxos vencidos, ativos, de consentimento `AUTHORISED`, de recurso `AVAILABLE` e sem lease válido ([RN11](../regras-de-negocio.md#rn11), [RN23](../regras-de-negocio.md#rn23)).
+  3. O claim grava o lease de 2 minutos com a identificação da instância e um número de lease que só cresce ([RN20](../regras-de-negocio.md#rn20)).
+  4. Enquanto trabalha, a instância renova o lease a cada 30 s.
+  5. Ao gravar o resultado, a instância libera o lease e marca o próximo vencimento. A gravação só vale se o lease ainda for dela, com o mesmo número ([RN21](../regras-de-negocio.md#rn21)).
+- **Fluxo alternativo — nada vencido:** o laço espera um intervalo curto (padrão 5 s) e tenta de novo.
+- **Fluxo alternativo — instância cai:** o lease vence em até 2 minutos e outra instância pega o fluxo. A gravação atrasada da instância antiga é recusada e contada ([RN21](../regras-de-negocio.md#rn21)).
+- **Fluxo alternativo — transmissora lenta:** o laço dela anda devagar, e os laços das outras transmissoras seguem no ritmo normal ([RN22](../regras-de-negocio.md#rn22)).
+- **Pós-condição:** cada fluxo vencido foi coletado por uma só instância por vez.
+- **Fora deste caso de uso:** o que a instância faz com o fluxo depois do claim (janela, cota, TPM, paginação e desfecho) é o [UC05](#uc05), na spec 005, e a política de falha é da spec 006.
 - **Regras:** [RN20](../regras-de-negocio.md#rn20) a [RN23](../regras-de-negocio.md#rn23).
+- **Exemplo:** duas instâncias acordam ao mesmo tempo com 100 fluxos vencidos do Banco Estável. Cada uma faz claim de até 50, e nenhum fluxo fica com as duas. Uma delas cai no meio do trabalho, e 2 minutos depois a outra pega os fluxos que ficaram.
 
 ### <a id="uc05"></a>UC05 — Coletar um fluxo
 - **Status:** Rascunho

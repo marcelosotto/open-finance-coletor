@@ -4,6 +4,8 @@ using MongoDB.Driver;
 using OpenFinance.Coletor.Captura.Envio;
 using OpenFinance.Coletor.Captura.Gateway;
 using OpenFinance.Coletor.Catalogo;
+using OpenFinance.Coletor.Coleta;
+using OpenFinance.Coletor.Host.Coleta;
 using OpenFinance.Coletor.Host.Gateway;
 using OpenFinance.Coletor.Infra.Envio;
 using OpenFinance.Coletor.Infra.Saude;
@@ -107,6 +109,7 @@ public static class Composicao
         servicos.AddProblemDetails();
         var papeis = builder.Configuration.GetSection(ColetorOptions.Secao).Get<ColetorOptions>() ?? new ColetorOptions();
         var gateway = ComposicaoDoGateway.Adicionar(builder, papeis);
+        ComposicaoDaColeta.Adicionar(builder, papeis);
         AdicionarEnvio(builder, papeis, gateway);
 
         var otlp = !string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]);
@@ -121,7 +124,7 @@ public static class Composicao
         var telemetria = servicos.AddOpenTelemetry()
             .ConfigureResource(r => r.AddService(NomeDoServico))
             .WithTracing(t => t.AddAspNetCoreInstrumentation())
-            .WithMetrics(m => m.AddAspNetCoreInstrumentation().AddMeter(MetricasDoEnvio.NomeDoMedidor, MetricasDoGateway.NomeDoMedidor));
+            .WithMetrics(m => m.AddAspNetCoreInstrumentation().AddMeter(MetricasDoEnvio.NomeDoMedidor, MetricasDoGateway.NomeDoMedidor, MetricasDaColeta.NomeDoMedidor));
         if (otlp)
         {
             telemetria.WithTracing(t => t.AddOtlpExporter()).WithMetrics(m => m.AddOtlpExporter());

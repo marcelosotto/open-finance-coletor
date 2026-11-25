@@ -79,6 +79,7 @@ internal sealed class AmbienteDoGateway : IAsyncDisposable
             ["Coletor:Mongo:Conexao"] = "mongodb://127.0.0.1:1/?serverSelectionTimeoutMS=100",
             ["Coletor:Redis:Conexao"] = "127.0.0.1:1,connectTimeout=100",
             ["Coletor:Gateway:Proxy:Url"] = proxy.Endereco.ToString(),
+            ["Coletor:Gateway:FonteDosConsentimentos"] = "arquivo",
             ["Coletor:Gateway:ClientOrgId"] = Instituicao.ToString(),
             ["Coletor:Gateway:ClientSSId"] = Software.ToString(),
             ["Coletor:Pseudonimo:Versoes:0:Versao"] = "local-1",

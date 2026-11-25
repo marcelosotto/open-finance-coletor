@@ -26,7 +26,12 @@ public class ConfiguracaoTests
     [InlineData("operacao", false, true)]
     public void Os_papeis_ligam_coleta_e_operacao(string papel, bool coleta, bool operacao)
     {
-        var app = Montar(("Coletor:Mongo:Conexao", "mongodb://localhost"), ("Coletor:Redis:Conexao", "localhost:6379"), ("Coletor:Papeis:0", papel));
+        var app = Montar(
+            ("Coletor:Mongo:Conexao", "mongodb://localhost"),
+            ("Coletor:Redis:Conexao", "localhost:6379"),
+            ("Coletor:Papeis:0", papel),
+            ("Coletor:Kafka:Servidores", "localhost:19192"),
+            ("Coletor:Consentimentos:Lista:Url", "http://lista.exemplo/admin/proxy/consentimentos"));
 
         var opcoes = app.Services.GetRequiredService<IOptions<ColetorOptions>>().Value;
         Assert.Equal(coleta, opcoes.TemPapel("coleta"));

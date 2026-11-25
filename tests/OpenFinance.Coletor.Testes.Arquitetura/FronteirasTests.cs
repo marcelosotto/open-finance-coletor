@@ -70,6 +70,18 @@ public class FronteirasTests
     }
 
     [Fact]
+    public void A_coleta_so_conhece_interfaces_sem_mongodb_kafka_nem_aspnet()
+    {
+        Conferir("Coleta", ["MongoDB", "Confluent.Kafka", "Microsoft.AspNetCore", Prefixo + "Infra", Prefixo + "Host"]);
+    }
+
+    [Fact]
+    public void O_dominio_nao_puxa_kafka_nem_o_pseudonimo()
+    {
+        Conferir("Dominio", ["Confluent.Kafka", Prefixo + "Pseudonimo"]);
+    }
+
+    [Fact]
     public void A_regra_aponta_o_tipo_que_viola()
     {
         var resultado = Types.InAssembly(Carregar("Host")).ShouldNot().HaveDependencyOnAny(Prefixo + "Catalogo").GetResult();
