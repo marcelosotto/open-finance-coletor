@@ -120,6 +120,14 @@ public sealed class BaseDeConsentimentosMongo(IMongoDatabase banco) : IBaseDeCon
         return documentos.ConvertAll(d => (ParaConsentimento(d), (IReadOnlyList<RecursoDaApi>)Recursos(d)));
     }
 
+    public async Task<IReadOnlyDictionary<string, long>> ContarPorEstadoAsync(CancellationToken cancellationToken)
+    {
+        var grupos = await _colecao.Aggregate()
+            .Group(new BsonDocument { ["_id"] = "$estado", ["n"] = new BsonDocument("$sum", 1) })
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        return grupos.ToDictionary(g => g["_id"].AsString, g => g["n"].ToInt64(), StringComparer.Ordinal);
+    }
+
     public Task<bool> HaPseudonimoDeOutraVersaoAsync(string versaoAtiva, CancellationToken cancellationToken) =>
         _colecao.Find(Filtro.Ne("versaoDaChave", versaoAtiva)).Limit(1).AnyAsync(cancellationToken);
 

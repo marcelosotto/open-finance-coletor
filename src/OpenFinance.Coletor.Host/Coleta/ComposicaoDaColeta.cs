@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using MongoDB.Driver;
 using OpenFinance.Coletor.Coleta;
+using OpenFinance.Coletor.Coleta.Agendamento;
 using OpenFinance.Coletor.Coleta.Consentimentos;
 using OpenFinance.Coletor.Coleta.Fluxos;
 using OpenFinance.Coletor.Dominio.Consentimentos;
@@ -66,6 +67,7 @@ internal static class ComposicaoDaColeta
         servicos.AddHostedService<ConsumoDeEventos>();
         servicos.AddHostedService<Conferencia>();
         servicos.AddHostedService<AvisoDaTrocaDaChave>();
+        servicos.AddHostedService<ContagemPeriodica>();
 
         // A configuração de fluxos, relida sem reiniciar (FR-012). Inválida na subida, o processo não sobe.
         servicos.AddOptions<OpcoesDosFluxos>().Bind(configuracao.GetSection(OpcoesDosFluxos.Secao));
@@ -78,6 +80,24 @@ internal static class ComposicaoDaColeta
         servicos.AddSingleton<IConfiguracaoDeFluxosAtual, ConfiguracaoDeFluxosDaConfiguracao>();
         servicos.AddSingleton<AplicacaoDeRecursos>();
         servicos.AddHostedService<ReconciliadorDaConfiguracao>();
+
+        // O agendador (FR-015 a FR-021). Sem IExecucaoDeFluxo registrada, ele loga e não sobe: a execução é da spec 005.
+        var agendamento = (configuracao.GetSection(OpcoesDoAgendamento.Secao).Get<OpcoesDoAgendamento>() ?? new OpcoesDoAgendamento()).Regras();
+        if (agendamento.Validar(OpcoesDoAgendamento.Secao) is { Count: > 0 } falhasDoAgendamento)
+        {
+            throw new OptionsValidationException(OpcoesDoAgendamento.Secao, typeof(OpcoesDoAgendamento), falhasDoAgendamento);
+        }
+
+        servicos.AddSingleton(agendamento);
+        servicos.AddSingleton(sp => new Supervisor(
+            sp.GetRequiredService<IRepositorioDeFluxos>(),
+            sp.GetService<IExecucaoDeFluxo>(),
+            agendamento,
+            sp.GetRequiredService<IdentidadeDaInstancia>(),
+            sp.GetRequiredService<MetricasDaColeta>(),
+            sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<ILoggerFactory>()));
+        servicos.AddHostedService(sp => sp.GetRequiredService<Supervisor>());
         return true;
     }
 

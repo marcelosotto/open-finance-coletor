@@ -137,6 +137,34 @@ public sealed class OpcoesDaConferencia
     }
 }
 
+/// <summary>A seção <c>Coletor:Agendamento</c> (FR-016, FR-017, FR-020).</summary>
+public sealed class OpcoesDoAgendamento
+{
+    public const string Secao = "Coletor:Agendamento";
+
+    public int Teto { get; set; } = 50;
+
+    public TimeSpan Lease { get; set; } = TimeSpan.FromMinutes(2);
+
+    public TimeSpan Renovacao { get; set; } = TimeSpan.FromSeconds(30);
+
+    public TimeSpan Espera { get; set; } = TimeSpan.FromSeconds(5);
+
+    public int Concorrencia { get; set; } = 4;
+
+    public TimeSpan Supervisao { get; set; } = TimeSpan.FromSeconds(30);
+
+    public OpenFinance.Coletor.Dominio.Agendamento.RegrasDoAgendamento Regras() => new()
+    {
+        Teto = Teto,
+        Lease = Lease,
+        Renovacao = Renovacao,
+        Espera = Espera,
+        Concorrencia = Concorrencia,
+        Supervisao = Supervisao,
+    };
+}
+
 /// <summary>Um fluxo em <c>Coletor:Fluxos:Ligados</c>.</summary>
 public sealed class EntradaDoFluxo
 {

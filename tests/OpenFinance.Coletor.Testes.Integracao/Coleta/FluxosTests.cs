@@ -129,6 +129,25 @@ public sealed class FluxosTests(ContainersFixture containers)
         Assert.Equal(EstadosDoFluxo.Bloqueado, (await ambiente.FluxoAsync(Transacoes))["estado"].AsString);
     }
 
+    [Fact]
+    public async Task A_contagem_periodica_soma_os_estados_e_os_vencidos_por_transmissora()
+    {
+        using var ambiente = await ComMarianaAsync(containers.ConexaoDoMongo);
+        await ambiente.Processador.ProcessarItemAsync(Fixtures.Json(Fixtures.Carla(EstadosDoConsentimento.Rejeitado)), CancellationToken.None);
+        await ambiente.Aplicacao.AplicarAsync(Mariana, [Conta], CancellationToken.None);
+
+        var porEstado = await ambiente.Base.ContarPorEstadoAsync(CancellationToken.None);
+        var vencidos = await ambiente.Fluxos.VencidosPorTransmissoraAsync(ambiente.Relogio.GetUtcNow(), CancellationToken.None);
+        await new OpenFinance.Coletor.Coleta.ContagemPeriodica(
+            ambiente.Base, ambiente.Fluxos, ambiente.Metricas, ambiente.Relogio, Microsoft.Extensions.Logging.Abstractions.NullLogger<OpenFinance.Coletor.Coleta.ContagemPeriodica>.Instance)
+            .ContarAsync(CancellationToken.None);
+
+        Assert.Equal(1, porEstado[EstadosDoConsentimento.Autorizado]);
+        Assert.Equal(1, porEstado[EstadosDoConsentimento.Rejeitado]);
+        Assert.Equal(2, vencidos[Fixtures.BancoEstavel]);
+        Assert.Empty(await ambiente.Fluxos.VencidosPorTransmissoraAsync(ambiente.Relogio.GetUtcNow().AddDays(-1), CancellationToken.None));
+    }
+
     private static Task<long> ContarAsync(AmbienteDaColeta ambiente, FilterDefinition<BsonDocument> filtro) =>
         ambiente.Colecao(ColecoesDaColeta.Fluxos).CountDocumentsAsync(filtro);
 }

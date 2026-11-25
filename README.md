@@ -8,7 +8,7 @@ O Coletor faz três coisas:
 O objetivo é encontrar não conformidades antes do regulador.
 
 ## Situação
-A [spec 001](specs/001-fundacao-e-catalogo/spec.md) (fundação e catálogo) está implementada: a solução .NET 10, o ambiente local, o CI e o catálogo de endpoints. A [spec 002](specs/002-contrato-e-envio/spec.md) (contrato e envio) também: os eventos do contrato 0.5.0 com JSON Schema em `contratos/envio/`, o envio aos ingestores com o buffer em memória e o durável, e um ingestor falso para os testes e o ambiente local. O resto da documentação continua em **rascunho**. As [perguntas](docs/07-gerenciamento/perguntas.md) foram respondidas, com quatro exceções:
+A [spec 001](specs/001-fundacao-e-catalogo/spec.md) (fundação e catálogo) está implementada: a solução .NET 10, o ambiente local, o CI e o catálogo de endpoints. A [spec 002](specs/002-contrato-e-envio/spec.md) (contrato e envio) também: os eventos do contrato 0.5.0 com JSON Schema em `contratos/envio/`, o envio aos ingestores com o buffer em memória e o durável, e um ingestor falso para os testes e o ambiente local. A [spec 003](specs/003-gateway-de-medicao/spec.md) (gateway de medição) também. A [spec 004](specs/004-estado-e-agendamento/spec.md) (estado e agendamento) está implementada no branch dela: a base de consentimentos por evento e conferência, os fluxos por recurso e o agendador com claim e lease. O resto da documentação continua em **rascunho**. As [perguntas](docs/07-gerenciamento/perguntas.md) foram respondidas, com quatro exceções:
 - o tratamento do corpo, a retenção e a base de transações dependem do jurídico;
 - onde o Coletor roda em produção e os serviços de apoio dependem do time de infra ([Q14](docs/07-gerenciamento/perguntas.md#q14), [Q15](docs/07-gerenciamento/perguntas.md#q15));
 - o volume ainda precisa ser levantado;
@@ -17,7 +17,21 @@ A [spec 001](specs/001-fundacao-e-catalogo/spec.md) (fundação e catálogo) est
 ## Rodar local
 Pré-requisitos: .NET SDK 10 e Docker com Compose v2. O roteiro completo, com as provas de cada portão, está nos quickstarts da [spec 001](specs/001-fundacao-e-catalogo/quickstart.md), da [spec 002](specs/002-contrato-e-envio/quickstart.md) e da [spec 003](specs/003-gateway-de-medicao/quickstart.md). O `docker compose` sobe também os ingestores falsos dos Validadores, nas portas 18190 (MQD) e 18191 (PCM), e o proxy falso do fornecedor, na porta 18192.
 
-O gateway de medição ([ADR-010](docs/05-adr/ADR-010-gateway-de-medicao.md)) fica no perfil `coletor`, na porta 8180. Os sistemas chamam `/gateway/{consentId}/{rota do Open Finance}` com o token no `Authorization`, como chamariam o proxy. O gateway repassa ao proxy falso, devolve a resposta sem mudança e manda as medições aos ingestores falsos. Os consentimentos de teste ficam em `config/consentimentos-de-teste.json`, e a chave do pseudônimo é a falsa do ambiente local.
+O gateway de medição ([ADR-010](docs/05-adr/ADR-010-gateway-de-medicao.md)) fica no perfil `coletor`, na porta 8180. Os sistemas chamam `/gateway/{consentId}/{rota do Open Finance}` com o token no `Authorization`, como chamariam o proxy. O gateway repassa ao proxy falso, devolve a resposta sem mudança e manda as medições aos ingestores falsos. O gateway lê os consentimentos da base de consentimentos (spec 004), e a chave do pseudônimo é a falsa do ambiente local.
+
+A base de consentimentos vem do tópico `consentimentos` no Redpanda e da lista do Simulator, no perfil `simulator`, construído do repositório dele ao lado deste (ou de `COLETOR_SIMULATOR_DIR`). A ferramenta publica eventos fictícios no tópico. O roteiro está no [quickstart da spec 004](specs/004-estado-e-agendamento/quickstart.md).
+
+```powershell
+docker compose --profile coletor --profile simulator up -d --build --wait
+```
+
+```powershell
+dotnet run --project tools/OpenFinance.Coletor.Ferramentas -- consentimentos exemplo --saida eventos.json
+```
+
+```powershell
+dotnet run --project tools/OpenFinance.Coletor.Ferramentas -- consentimentos publicar --arquivo eventos.json
+```
 
 ```powershell
 docker compose up -d --wait
@@ -33,8 +47,8 @@ dotnet test OpenFinance.Coletor.slnx
 
 | Pasta | Conteúdo |
 |---|---|
-| `src/` | Os projetos do [C4 — Código](docs/02-arquitetura/c4/C4-codigo.md): `Catalogo`, `Contrato`, `Captura` (envio e gateway), `Pseudonimo`, `Operacao` (saúde), `Infra` e `Host` |
-| `tools/OpenFinance.Coletor.Ferramentas` | `specs baixar`, `specs verificar`, `specs diferencas`, `catalogo gerar`, `catalogo conferir`, `cobertura conferir`, `envio carga` e `gateway carga` |
+| `src/` | Os projetos do [C4 — Código](docs/02-arquitetura/c4/C4-codigo.md): `Catalogo`, `Contrato`, `Captura` (envio e gateway), `Pseudonimo`, `Dominio` e `Coleta` (consentimentos, fluxos e agendador), `Operacao` (saúde), `Infra` e `Host` |
+| `tools/OpenFinance.Coletor.Ferramentas` | `specs baixar`, `specs verificar`, `specs diferencas`, `catalogo gerar`, `catalogo conferir`, `cobertura conferir`, `envio carga`, `gateway carga`, `consentimentos exemplo` e `consentimentos publicar` |
 | `tools/OpenFinance.Coletor.IngestorFalso` e `tools/OpenFinance.Coletor.ProxyFalso` | Os ingestores falsos dos Validadores e o proxy falso do fornecedor, para os testes e o ambiente local |
 | `tests/` | Unidade, integração (Testcontainers), arquitetura e aceitação (Reqnroll com os `.feature` de `docs/`) |
 | `specs.lock.json` e `config/tabela-de-endpoints.json` | As specs oficiais fixadas por commit e a tabela oficial F02, iguais às do Simulator |

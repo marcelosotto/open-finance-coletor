@@ -1,6 +1,8 @@
 using MongoDB.Bson;
 using MongoDB.Driver;
+using OpenFinance.Coletor.Coleta.Agendamento;
 using OpenFinance.Coletor.Coleta.Fluxos;
+using OpenFinance.Coletor.Dominio.Agendamento;
 using OpenFinance.Coletor.Dominio.Consentimentos;
 using OpenFinance.Coletor.Dominio.Fluxos;
 using OpenFinance.Coletor.Infra.Coleta;
@@ -153,6 +155,110 @@ public sealed class RepositorioDeFluxosMongo(IMongoDatabase banco) : IRepositori
             Atualizar.Set("ligados", new BsonArray(ligados)),
             new UpdateOptions { IsUpsert = true },
             cancellationToken);
+
+    public async Task<IReadOnlyList<FluxoPego>> PegarAsync(
+        string transmissora, int teto, string dono, DateTimeOffset agora, DateTimeOffset ate, CancellationToken cancellationToken)
+    {
+        var agoraBson = new BsonDateTime(agora.UtcDateTime);
+        var elegivel = Filtro.Eq("transmissora", transmissora)
+            & Filtro.Eq("estado", EstadosDoFluxo.Ativo)
+            & Filtro.Eq("consentimentoAutorizado", true)
+            & Filtro.Eq("recursoDisponivel", true)
+            & (Filtro.Eq("expiraEm", BsonNull.Value) | Filtro.Gt("expiraEm", agoraBson))
+            & Filtro.Lte("proximoVencimento", agoraBson)
+            & (Filtro.Eq("leaseAte", BsonNull.Value) | Filtro.Lte("leaseAte", agoraBson));
+        var lease = Atualizar.Combine(
+            Atualizar.Set("leaseDono", dono),
+            Atualizar.Set("leaseAte", new BsonDateTime(ate.UtcDateTime)),
+            Atualizar.Inc("leaseNumero", 1L));
+        var opcoes = new FindOneAndUpdateOptions<BsonDocument>
+        {
+            Sort = Builders<BsonDocument>.Sort.Ascending("proximoVencimento"),
+            ReturnDocument = ReturnDocument.After,
+        };
+        var pegos = new List<FluxoPego>(teto);
+        while (pegos.Count < teto)
+        {
+            var documento = await _colecao.FindOneAndUpdateAsync(elegivel, lease, opcoes, cancellationToken).ConfigureAwait(false);
+            if (documento is null)
+            {
+                break;
+            }
+
+            pegos.Add(new FluxoPego(
+                documento["_id"].AsString,
+                documento["transmissora"].AsString,
+                documento["consentId"].AsString,
+                documento["familia"].AsString,
+                documento["resourceId"].AsString,
+                documento["fluxo"].AsString,
+                documento["periodicidade"].AsString,
+                dono,
+                documento["leaseNumero"].ToInt64()));
+        }
+
+        return pegos;
+    }
+
+    public async Task<IReadOnlyCollection<string>> RenovarAsync(IReadOnlyCollection<FluxoPego> fluxos, DateTimeOffset ate, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(fluxos);
+        var perdidos = new List<string>();
+        foreach (var fluxo in fluxos)
+        {
+            var resultado = await _colecao.UpdateOneAsync(
+                Posse(fluxo),
+                Atualizar.Set("leaseAte", new BsonDateTime(ate.UtcDateTime)),
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+            if (resultado.MatchedCount == 0)
+            {
+                perdidos.Add(fluxo.Id);
+            }
+        }
+
+        return perdidos;
+    }
+
+    public async Task<bool> GravarResultadoAsync(FluxoPego fluxo, ResultadoDaExecucao resultado, DateTimeOffset agora, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(fluxo);
+        ArgumentNullException.ThrowIfNull(resultado);
+        var gravacao = await _colecao.UpdateOneAsync(
+            Posse(fluxo),
+            Atualizar.Combine(
+                Atualizar.Set("leaseAte", BsonNull.Value),
+                Atualizar.Set("leaseDono", BsonNull.Value),
+                Atualizar.Set("proximoVencimento", new BsonDateTime(Vencimento.Proximo(agora, fluxo.Periodicidade).UtcDateTime)),
+                Atualizar.Set("ultimaExecucaoEm", new BsonDateTime(agora.UtcDateTime)),
+                Atualizar.Set("ultimoDesfecho", resultado.Desfecho)),
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+        return gravacao.MatchedCount == 1;
+    }
+
+    public async Task<IReadOnlyDictionary<string, long>> VencidosPorTransmissoraAsync(DateTimeOffset agora, CancellationToken cancellationToken)
+    {
+        var agoraBson = new BsonDateTime(agora.UtcDateTime);
+        var naFila = Filtro.Eq("estado", EstadosDoFluxo.Ativo)
+            & Filtro.Eq("consentimentoAutorizado", true)
+            & Filtro.Eq("recursoDisponivel", true)
+            & (Filtro.Eq("expiraEm", BsonNull.Value) | Filtro.Gt("expiraEm", agoraBson))
+            & Filtro.Lte("proximoVencimento", agoraBson);
+        var grupos = await _colecao.Aggregate()
+            .Match(naFila)
+            .Group(new BsonDocument { ["_id"] = "$transmissora", ["n"] = new BsonDocument("$sum", 1) })
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        return grupos.ToDictionary(g => g["_id"].AsString, g => g["n"].ToInt64(), StringComparer.Ordinal);
+    }
+
+    public async Task<IReadOnlyList<string>> TransmissorasComFluxoAsync(CancellationToken cancellationToken)
+    {
+        var cursor = await _colecao.DistinctAsync<string>("transmissora", Filtro.Eq("estado", EstadosDoFluxo.Ativo), cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
+        return await cursor.ToListAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static FilterDefinition<BsonDocument> Posse(FluxoPego fluxo) =>
+        Filtro.Eq("_id", fluxo.Id) & Filtro.Eq("leaseDono", fluxo.LeaseDono) & Filtro.Eq("leaseNumero", fluxo.LeaseNumero);
 
     private static FilterDefinition<BsonDocument> DoFluxo(string familia, string fluxo) =>
         Filtro.Eq("familia", familia) & Filtro.Eq("fluxo", fluxo);

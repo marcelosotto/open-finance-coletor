@@ -1,3 +1,4 @@
+using OpenFinance.Coletor.Coleta.Agendamento;
 using OpenFinance.Coletor.Dominio.Consentimentos;
 using OpenFinance.Coletor.Dominio.Fluxos;
 
@@ -34,6 +35,27 @@ public interface IRepositorioDeFluxos
     Task<IReadOnlySet<string>> LigadosAplicadosAsync(CancellationToken cancellationToken);
 
     Task GravarLigadosAplicadosAsync(IReadOnlyCollection<string> ligados, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Pega até <paramref name="teto"/> fluxos elegíveis da transmissora, cada um numa operação atômica, e grava o
+    /// lease desta instância com um número novo (FR-016, research R5).
+    /// </summary>
+    Task<IReadOnlyList<FluxoPego>> PegarAsync(string transmissora, int teto, string dono, DateTimeOffset agora, DateTimeOffset ate, CancellationToken cancellationToken);
+
+    /// <summary>Renova os leases. Devolve os fluxos cuja posse se perdeu (FR-017).</summary>
+    Task<IReadOnlyCollection<string>> RenovarAsync(IReadOnlyCollection<FluxoPego> fluxos, DateTimeOffset ate, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Grava o resultado só se o lease ainda é desta instância com o mesmo número; libera o lease e marca o próximo
+    /// vencimento. Nunca muda o estado (FR-013, FR-018, FR-019). Falso quando a gravação é recusada.
+    /// </summary>
+    Task<bool> GravarResultadoAsync(FluxoPego fluxo, ResultadoDaExecucao resultado, DateTimeOffset agora, CancellationToken cancellationToken);
+
+    /// <summary>Quantos fluxos estão na fila e vencidos em cada transmissora (FR-022).</summary>
+    Task<IReadOnlyDictionary<string, long>> VencidosPorTransmissoraAsync(DateTimeOffset agora, CancellationToken cancellationToken);
+
+    /// <summary>As transmissoras com algum fluxo ativo (FR-015).</summary>
+    Task<IReadOnlyList<string>> TransmissorasComFluxoAsync(CancellationToken cancellationToken);
 }
 
 /// <summary>A configuração de fluxos em vigor, relida sem reiniciar (FR-012, RNF12).</summary>

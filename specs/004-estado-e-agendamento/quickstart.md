@@ -27,10 +27,10 @@ O CI roda o comando `cobertura conferir` da ferramenta sobre os relatórios do `
 ## 3. Claim sem duplicar (SC-001)
 
 ```powershell
-dotnet test tests/OpenFinance.Coletor.Testes.Integracao --filter "FullyQualifiedName~ClaimConcorrente"
+dotnet test tests/OpenFinance.Coletor.Testes.Integracao --filter "FullyQualifiedName~Coleta.AgendamentoTests"
 ```
 
-**Esperado:** 3 agendadores contra o mesmo MongoDB e 10.000 fluxos vencidos, sem nenhum fluxo trabalhado por dois ao mesmo tempo.
+**Esperado:** 3 agendadores contra o mesmo MongoDB e 10.000 fluxos vencidos, sem nenhum fluxo trabalhado por dois ao mesmo tempo. Os mesmos testes cobrem o lease (SC-002, com lease curto) e a transmissora lenta (SC-005, passo 8). No Windows com o Controle de Aplicativo ligado, rode os testes pelo `bash tools/cobertura-no-docker.sh`.
 
 ## 4. Ambiente local com o Simulator
 
@@ -70,7 +70,7 @@ Invoke-WebRequest "http://localhost:8180/gateway/<consentId do Simulator>/open-b
 ## 8. Transmissora lenta (SC-005)
 
 ```powershell
-dotnet test tests/OpenFinance.Coletor.Testes.Integracao --filter "FullyQualifiedName~TransmissoraLenta"
+dotnet test tests/OpenFinance.Coletor.Testes.Integracao --filter "FullyQualifiedName~Uma_transmissora_lenta_nao_segura_as_outras"
 ```
 
 **Esperado:** com 10 s por fluxo no Banco Lento, os fluxos do Banco Estável são pegos em até 10 s depois do vencimento.
@@ -78,7 +78,7 @@ dotnet test tests/OpenFinance.Coletor.Testes.Integracao --filter "FullyQualified
 ## 9. Carga da lista inteira (SC-004)
 
 ```powershell
-dotnet test tests/OpenFinance.Coletor.Testes.Integracao --filter "Category=carga&FullyQualifiedName~ListaInteira"
+$env:COLETOR_CARGA = "1"; dotnet test tests/OpenFinance.Coletor.Testes.Integracao --filter "Category=carga"
 ```
 
-**Esperado:** a lista falsa com 600.000 consentimentos é lida em até 30 minutos. Esse teste não roda no CI: só aqui e antes de cada release.
+**Esperado:** a lista com 600.000 consentimentos é lida em até 30 minutos, a do que mudou com 10.000 em até 1 minuto, e ligar um fluxo para 600.000 consentimentos leva até 10 minutos. Sem `COLETOR_CARGA=1`, os testes aparecem como ignorados, com o motivo: no CI eles não rodam.

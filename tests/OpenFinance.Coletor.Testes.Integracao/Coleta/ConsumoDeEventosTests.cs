@@ -193,6 +193,8 @@ public sealed class ConsumoDeEventosTests(ContainersFixture containers, Redpanda
             IReadOnlyCollection<string> tipos, string? depoisDe, int limite, CancellationToken cancellationToken) =>
             real.ComRecursosDaFamiliaAsync(tipos, depoisDe, limite, cancellationToken);
 
+        public Task<IReadOnlyDictionary<string, long>> ContarPorEstadoAsync(CancellationToken cancellationToken) => real.ContarPorEstadoAsync(cancellationToken);
+
         public Task<bool> HaPseudonimoDeOutraVersaoAsync(string versaoAtiva, CancellationToken cancellationToken) =>
             real.HaPseudonimoDeOutraVersaoAsync(versaoAtiva, cancellationToken);
     }

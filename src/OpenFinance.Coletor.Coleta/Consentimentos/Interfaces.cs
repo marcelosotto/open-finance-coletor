@@ -79,6 +79,9 @@ public interface IBaseDeConsentimentos
     Task<IReadOnlyList<(Consentimento Consentimento, IReadOnlyList<RecursoDaApi> Recursos)>> ComRecursosDaFamiliaAsync(
         IReadOnlyCollection<string> tipos, string? depoisDe, int limite, CancellationToken cancellationToken);
 
+    /// <summary>Quantos consentimentos há em cada estado (FR-022).</summary>
+    Task<IReadOnlyDictionary<string, long>> ContarPorEstadoAsync(CancellationToken cancellationToken);
+
     /// <summary>Se algum consentimento tem o pseudônimo de uma versão da chave diferente da ativa (FR-007).</summary>
     Task<bool> HaPseudonimoDeOutraVersaoAsync(string versaoAtiva, CancellationToken cancellationToken);
 }

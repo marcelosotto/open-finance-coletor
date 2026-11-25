@@ -17,6 +17,12 @@ public sealed class ContextoDaColeta : IAsyncDisposable
 
     internal LogsEmMemoria Logs { get; } = new();
 
+    internal CancellationTokenSource? Parar { get; set; }
+
+    internal Task? Ciclo { get; set; }
+
+    internal OpenFinance.Coletor.Coleta.Agendamento.Supervisor? Supervisor { get; set; }
+
     internal AmbienteDaColeta Ambiente => _ambiente ?? throw new InvalidOperationException("o cenário não montou a coleta.");
 
     internal ListaFalsa Lista => _lista ?? throw new InvalidOperationException("o cenário não montou a lista.");
@@ -39,6 +45,23 @@ public sealed class ContextoDaColeta : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        if (Parar is not null)
+        {
+            await Parar.CancelAsync();
+            if (Ciclo is not null)
+            {
+                await Ciclo;
+            }
+
+            if (Supervisor is not null)
+            {
+                await Supervisor.StopAsync(CancellationToken.None);
+                Supervisor.Dispose();
+            }
+
+            Parar.Dispose();
+        }
+
         _cliente?.Dispose();
         _ambiente?.Dispose();
         if (_lista is not null)
@@ -48,32 +71,10 @@ public sealed class ContextoDaColeta : IAsyncDisposable
     }
 }
 
-/// <summary>Libera o contexto da coleta no fim do cenário e marca os cenários das histórias ainda não entregues.</summary>
+/// <summary>Libera o contexto da coleta no fim do cenário.</summary>
 [Binding]
-public sealed class GanchosDaColeta(ContextoDaColeta contexto, ScenarioContext cenario, Reqnroll.UnitTestProvider.IUnitTestRuntimeProvider testes)
+public sealed class GanchosDaColeta(ContextoDaColeta contexto)
 {
-    /// <summary>
-    /// Os cenários das histórias seguintes desta spec, com a tarefa que os liga. Aparecem como ignorados, com o
-    /// motivo, e saem daqui quando a história entra: não somem em silêncio.
-    /// </summary>
-    private static readonly Dictionary<string, string> Pendentes = new(StringComparer.Ordinal)
-    {
-        ["Dois workers não coletam o mesmo fluxo"] = "US4 (T051)",
-        ["O lease é renovado enquanto o worker trabalha"] = "US4 (T051)",
-        ["Worker que cai devolve o fluxo"] = "US4 (T051)",
-        ["Uma transmissora lenta não segura as outras"] = "US5 (T056)",
-        ["Fluxo fora de ação sai da fila"] = "US5 (T056)",
-    };
-
-    [BeforeScenario(Order = 0)]
-    public void PularHistoriaPendente()
-    {
-        if (Pendentes.TryGetValue(cenario.ScenarioInfo.Title, out var historia))
-        {
-            testes.TestIgnore($"Pendente nesta spec: entra com a {historia} da spec 004.");
-        }
-    }
-
     [AfterScenario]
     public async Task Encerrar() => await contexto.DisposeAsync();
 }

@@ -230,25 +230,25 @@ description: "Lista de tarefas da spec 004: estado e agendamento"
 ### Tests for User Story 4 ⚠️
 
 - [X] T044 [P] [US4] Escrever `tests/OpenFinance.Coletor.Testes.Unidade/Dominio/Agendamento/ElegibilidadeTests.cs`: cada condição do [filtro do claim](data-model.md#elegibilidade-do-claim) exclui o fluxo sozinha, e todas juntas o incluem
-- [ ] T045 [P] [US4] Escrever `tests/OpenFinance.Coletor.Testes.Integracao/Coleta/ClaimConcorrenteTests.cs`:
+- [X] T045 [P] [US4] Escrever `tests/OpenFinance.Coletor.Testes.Integracao/Coleta/ClaimConcorrenteTests.cs`:
   - 3 agendadores e 10.000 fluxos vencidos, com 0 fluxos trabalhados por dois ao mesmo tempo (SC-001);
   - 2 claims de teto 50 sobre 100 fluxos não se cruzam;
   - o teto é respeitado.
-- [ ] T046 [P] [US4] Escrever `tests/OpenFinance.Coletor.Testes.Integracao/Coleta/LeaseTests.cs`:
+- [X] T046 [P] [US4] Escrever `tests/OpenFinance.Coletor.Testes.Integracao/Coleta/LeaseTests.cs`:
   - uma execução de 3 min mantém o lease pela renovação;
   - uma instância parada sem soltar → outra pega o fluxo depois que o lease vence. No CI, com lease de 4 s e renovação de 1 s, a volta acontece em até 4 s + 1 ciclo de espera; a proporção vale para os 2 min do padrão. O tempo de 2 min 10 s com os padrões é medido no quickstart (SC-002);
   - a gravação atrasada da antiga é recusada e contada (FR-018);
   - a gravação libera o lease e marca o próximo vencimento;
   - a gravação depois de um bloqueio não desbloqueia;
   - uma renovação que volta 0 cancela a execução.
-- [ ] T047 [P] [US4] Escrever `tests/OpenFinance.Coletor.Testes.Unidade/Coleta/LacoDaTransmissoraTests.cs`, com o `FakeTimeProvider` e repositório falso: sem fluxo vencido, espera 5 s e não chama a execução; com fluxos, executa até a concorrência configurada e grava cada resultado
+- [X] T047 [P] [US4] Escrever `tests/OpenFinance.Coletor.Testes.Unidade/Coleta/LacoDaTransmissoraTests.cs`, com o `FakeTimeProvider` e repositório falso: sem fluxo vencido, espera 5 s e não chama a execução; com fluxos, executa até a concorrência configurada e grava cada resultado
 
 ### Implementation for User Story 4
 
-- [ ] T048 [US4] Implementar `Elegibilidade` (**já feita na US3**, para os cenários de RN11) e `Lease` em `src/OpenFinance.Coletor.Dominio/Agendamento/`
-- [ ] T049 [US4] Implementar `PegarAsync`, `RenovarAsync` e `GravarResultadoAsync` em `src/OpenFinance.Coletor.Infra/Fluxos/RepositorioDeFluxosMongo.cs`, com o laço de `findOneAndUpdate`, a ordem por `proximoVencimento` e o filtro `{ _id, leaseDono, leaseNumero }` ([R5](research.md#r5-claim-atômico-com-teto), [R6](research.md#r6-lease-renovação-e-cerca))
-- [ ] T050 [US4] Implementar `LacoDaTransmissora` em `src/OpenFinance.Coletor.Coleta/Agendamento/LacoDaTransmissora.cs`: claim, execução com concorrência limitada, renovação a cada 30 s com cancelamento ao perder o lease, gravação e espera curta
-- [ ] T051 [US4] Ligar os passos dos cenários RN20 e RN21 em `tests/OpenFinance.Coletor.Testes.Aceitacao/Passos/AgendamentoPassos.cs`
+- [X] T048 [US4] Implementar `Elegibilidade` (feita na US3, para os cenários de RN11) e `Lease`, com as `RegrasDoAgendamento` em `src/OpenFinance.Coletor.Dominio/Agendamento/`
+- [X] T049 [US4] Implementar `PegarAsync`, `RenovarAsync` e `GravarResultadoAsync` em `src/OpenFinance.Coletor.Infra/Fluxos/RepositorioDeFluxosMongo.cs`, com o laço de `findOneAndUpdate`, a ordem por `proximoVencimento` e o filtro `{ _id, leaseDono, leaseNumero }` ([R5](research.md#r5-claim-atômico-com-teto), [R6](research.md#r6-lease-renovação-e-cerca))
+- [X] T050 [US4] Implementar `LacoDaTransmissora` em `src/OpenFinance.Coletor.Coleta/Agendamento/LacoDaTransmissora.cs`: claim, execução com concorrência limitada, renovação a cada 30 s com cancelamento ao perder o lease, gravação e espera curta
+- [X] T051 [US4] Ligar os passos dos cenários RN20 e RN21 em `tests/OpenFinance.Coletor.Testes.Aceitacao/Passos/AgendamentoPassos.cs`
 
 **Checkpoint**: nenhum fluxo trabalhado por duas instâncias; a queda devolve o fluxo à fila.
 
@@ -262,17 +262,17 @@ description: "Lista de tarefas da spec 004: estado e agendamento"
 
 ### Tests for User Story 5 ⚠️
 
-- [ ] T052 [P] [US5] Escrever `tests/OpenFinance.Coletor.Testes.Integracao/Coleta/TransmissoraLentaTests.cs`:
+- [X] T052 [P] [US5] Escrever `tests/OpenFinance.Coletor.Testes.Integracao/Coleta/TransmissoraLentaTests.cs`:
   - com 10 s por fluxo no Banco Lento, os fluxos do Banco Estável são pegos em até 10 s depois do vencimento (SC-005);
   - uma transmissora nova ganha laço no ciclo seguinte do supervisor;
   - fluxos `bloqueado`, `em_quarentena` e de consentimento vencido não entram no claim (US5, cenários 2 e 3).
-- [ ] T053 [P] [US5] Escrever `tests/OpenFinance.Coletor.Testes.Unidade/Coleta/SupervisorTests.cs`: sem `IExecucaoDeFluxo` registrada, o agendador não sobe e loga o motivo (FR-021); abre um laço por transmissora nova e não abre dois para a mesma
+- [X] T053 [P] [US5] Escrever `tests/OpenFinance.Coletor.Testes.Unidade/Coleta/SupervisorTests.cs`: sem `IExecucaoDeFluxo` registrada, o agendador não sobe e loga o motivo (FR-021); abre um laço por transmissora nova e não abre dois para a mesma
 
 ### Implementation for User Story 5
 
-- [ ] T054 [US5] Implementar `Supervisor` (`BackgroundService`) em `src/OpenFinance.Coletor.Coleta/Agendamento/Supervisor.cs` e `TransmissorasComFluxoAsync` no repositório ([R7](research.md#r7-laços-por-transmissora))
-- [ ] T055 [US5] Registrar o supervisor e o reconciliador em `src/OpenFinance.Coletor.Host/Coleta/ComposicaoDaColeta.cs`, só quando houver uma `IExecucaoDeFluxo` registrada
-- [ ] T056 [US5] Ligar os passos dos cenários RN22 e RN23 em `tests/OpenFinance.Coletor.Testes.Aceitacao/Passos/AgendamentoPassos.cs`
+- [X] T054 [US5] Implementar `Supervisor` (`BackgroundService`) em `src/OpenFinance.Coletor.Coleta/Agendamento/Supervisor.cs` e `TransmissorasComFluxoAsync` no repositório ([R7](research.md#r7-laços-por-transmissora))
+- [X] T055 [US5] Registrar o supervisor e o reconciliador em `src/OpenFinance.Coletor.Host/Coleta/ComposicaoDaColeta.cs`. O supervisor é registrado sempre; sem `IExecucaoDeFluxo`, ele loga `Agendamento.SemExecucao` e não abre laço (FR-021)
+- [X] T056 [US5] Ligar os passos dos cenários RN22 e RN23 em `tests/OpenFinance.Coletor.Testes.Aceitacao/Passos/AgendamentoPassos.cs`
 
 **Checkpoint**: todas as histórias funcionam sozinhas.
 
@@ -280,14 +280,14 @@ description: "Lista de tarefas da spec 004: estado e agendamento"
 
 ## Phase 8: Polish & Cross-Cutting Concerns
 
-- [ ] T057 [P] Implementar `ConsentimentosExemplo` e `ConsentimentosPublicar` em `tools/OpenFinance.Coletor.Ferramentas/Comandos/` e na ajuda de `tools/OpenFinance.Coletor.Ferramentas/Program.cs`, conforme [ferramenta-de-consentimentos.md](contracts/ferramenta-de-consentimentos.md), com o teste em `tests/OpenFinance.Coletor.Testes.Integracao/Ferramentas/ConsentimentosPublicarTests.cs` contra o Redpanda
-- [ ] T058 [P] Escrever `tests/OpenFinance.Coletor.Testes.Integracao/Coleta/PrivacidadeDaColetaTests.cs`: depois de eventos e conferências com documentos e contas conhecidos, percorrer o MongoDB, os logs (`FakeLogger`) e os traces (exportador em memória) e achar 0 valores em claro (SC-006)
-- [ ] T059 [P] Escrever `tests/OpenFinance.Coletor.Testes.Integracao/Coleta/CargaDaListaTests.cs`, com `[Trait("Category", "carga")]`: a lista inteira com 600.000 itens em até 30 min, a do que mudou com 10.000 itens em até 1 min (SC-004), e ligar um fluxo com 600.000 consentimentos em até 10 min (SC-007). No `ci.yml`, excluir `Category=carga` do `dotnet test`
-- [ ] T060 [P] Atualizar `docs/08-operacao/README.md` com os alertas novos: conferência com falha, ausentes da lista inteira, eventos inválidos e gravações recusadas. Atualizar o `README.md` da raiz com o perfil `simulator` e os comandos da ferramenta
-- [ ] T061 Rodar `dotnet format --verify-no-changes`, `dotnet test` com a cobertura (100% no domínio e 80% no total) e `docker compose --profile coletor up -d --wait`
-- [ ] T062 Rodar o [quickstart.md](quickstart.md) de ponta a ponta, com o Simulator, e registrar os tempos de SC-002, SC-004 e SC-005 nas notas do PR. **Depende do merge** do branch `claude/011-proxy-do-fornecedor` no repositório do Simulator, que é decisão do usuário. Sem o merge, os passos 4 a 7 ficam registrados como pendentes no PR
-- [ ] T064 [P] Implementar `ContagemPeriodica` (`BackgroundService`, a cada 60 s, numa só instância pela trava `contagem-da-coleta`) em `src/OpenFinance.Coletor.Coleta/ContagemPeriodica.cs`, que alimenta `consentimentos_por_estado` e `fluxos_vencidos{transmissora}` por agregação no MongoDB (FR-022), com o teste em `tests/OpenFinance.Coletor.Testes.Integracao/Coleta/ContagemPeriodicaTests.cs`
-- [ ] T063 Varrer o diff, os nomes de arquivo e as mensagens de commit pelos termos proibidos (princípio X) antes de cada commit
+- [X] T057 [P] Implementar `ConsentimentosExemplo` e `ConsentimentosPublicar` em `tools/OpenFinance.Coletor.Ferramentas/Comandos/` e na ajuda de `tools/OpenFinance.Coletor.Ferramentas/Program.cs`, conforme [ferramenta-de-consentimentos.md](contracts/ferramenta-de-consentimentos.md), com o teste em `tests/OpenFinance.Coletor.Testes.Integracao/Ferramentas/ConsentimentosPublicarTests.cs` contra o Redpanda
+- [X] T058 [P] Escrever `tests/OpenFinance.Coletor.Testes.Integracao/Coleta/PrivacidadeDaColetaTests.cs`: depois de eventos e conferências com documentos e contas conhecidos, percorrer o MongoDB, os logs (`FakeLogger`) e os traces (exportador em memória) e achar 0 valores em claro (SC-006)
+- [X] T059 [P] Escrever `tests/OpenFinance.Coletor.Testes.Integracao/Coleta/CargaDaColetaTests.cs`, com `[Trait("Category", "carga")]`: a lista inteira com 600.000 itens em até 30 min, a do que mudou com 10.000 itens em até 1 min (SC-004), e ligar um fluxo com 600.000 consentimentos em até 10 min (SC-007). Os testes só rodam com `COLETOR_CARGA=1`; sem ela aparecem como ignorados, com o motivo, e o `ci.yml` fica como está
+- [X] T060 [P] Atualizar `docs/08-operacao/README.md` com os alertas novos: conferência com falha, ausentes da lista inteira, eventos inválidos e gravações recusadas. Atualizar o `README.md` da raiz com o perfil `simulator` e os comandos da ferramenta
+- [X] T061 Rodar `dotnet format --verify-no-changes`, `dotnet test` com a cobertura (100% no domínio e 80% no total) e `docker compose --profile coletor up -d --wait`
+- [ ] T062 Rodar o [quickstart.md](quickstart.md) de ponta a ponta, com o Simulator, e registrar os tempos de SC-002, SC-004 e SC-005 nas notas do PR. **Depende do merge** do branch `claude/011-proxy-do-fornecedor` no repositório do Simulator, que é decisão do usuário. Sem o merge, os passos 4 a 7 ficam registrados como pendentes no PR. **Feito em parte (25/11/2026):** sem o Simulator, o compose com o perfil `coletor` subiu, os eventos de exemplo foram publicados com um pulado, a base ficou com Mariana revogada e o fluxo dela bloqueado, Carla ativa, e nenhum documento em claro. A conferência contra o Simulator e o gateway com um consentimento dele esperam o merge
+- [X] T064 [P] Implementar `ContagemPeriodica` (`BackgroundService`, a cada 60 s; **sem trava**: cada instância conta, para todas exportarem o mesmo valor, e a agregação é barata) em `src/OpenFinance.Coletor.Coleta/ContagemPeriodica.cs`, que alimenta `consentimentos_por_estado` e `fluxos_vencidos{transmissora}` por agregação no MongoDB (FR-022), com o teste em `tests/OpenFinance.Coletor.Testes.Integracao/Coleta/ContagemPeriodicaTests.cs`
+- [X] T063 Varrer o diff, os nomes de arquivo e as mensagens de commit pelos termos proibidos (princípio X) antes de cada commit
 
 ---
 
