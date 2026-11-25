@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using MongoDB.Bson;
 using MongoDB.Driver;
+using OpenFinance.Coletor.Dominio.Agendamento;
 using OpenFinance.Coletor.Dominio.Consentimentos;
 using OpenFinance.Coletor.Dominio.Fluxos;
 using OpenFinance.Coletor.Infra.Coleta;
@@ -30,29 +31,8 @@ public sealed class ConsentimentosPassos(ContextoDaColeta contexto)
     }
 
     [Given(@"a conta dela está ""(.*)"" na API de Recursos")]
-    public Task ContaNaApiDeRecursos(string status)
-    {
-        // O resultado da API de Recursos aplicado ao consentimento (a aplicação real entra com a US3).
-        var ambiente = contexto.Ambiente;
-        return ambiente.Fluxos.GarantirAsync(
-            [
-                new FluxoDesejado
-                {
-                    Transmissora = Fixtures.BancoEstavel,
-                    ConsentId = Mariana,
-                    Familia = "contas",
-                    ResourceId = "conta-mariana-1",
-                    Fluxo = "transacoes",
-                    Estado = EstadosDoFluxo.Ativo,
-                    ConsentimentoAutorizado = true,
-                    RecursoDisponivel = status == "AVAILABLE",
-                    StatusDoRecurso = status,
-                    Periodicidade = "P1D",
-                },
-            ],
-            ambiente.Relogio.GetUtcNow(),
-            CancellationToken.None);
-    }
+    public Task ContaNaApiDeRecursos(string status) =>
+        contexto.Ambiente.Aplicacao.AplicarAsync(Mariana, [new RecursoDaApi("ACCOUNT", "conta-mariana-1", status)], CancellationToken.None);
 
     [When("o sistema de consentimentos publica o evento de revogação do consentimento de Mariana")]
     public Task PublicaRevogacao() => ProcessarEventoAsync(Fixtures.Mariana(EstadosDoConsentimento.Rejeitado, Fixtures.Base.AddMinutes(5)), "consentimento.revogado");
@@ -183,6 +163,71 @@ public sealed class ConsentimentosPassos(ContextoDaColeta contexto)
             Builders<BsonDocument>.Filter.Eq("resourceId", "conta-mariana-1") & Builders<BsonDocument>.Filter.Eq("fluxo", "transacoes"));
         Assert.Equal(1, fluxos);
         Assert.Equal(2, contexto.Ambiente.Medidas.Soma("coletor.consentimentos.versoes", ("resultado", "sem_mudanca")));
+    }
+
+    // RN11
+
+    [Given(@"que o consentimento está ""(.*)""")]
+    public Task ConsentimentoEsta(string estado) =>
+        ProcessarEventoAsync(Fixtures.Mariana(estado, estado == EstadosDoConsentimento.Rejeitado ? Fixtures.Base.AddMinutes(5) : Fixtures.Base));
+
+    [Given(@"o recurso está ""(.*)""")]
+    public Task RecursoEsta(string status) => ContaNaApiDeRecursos(status);
+
+    [Then("o fluxo deve estar na fila")]
+    public async Task FluxoNaFila() => Assert.True(Elegibilidade.NaFila(await SituacaoAsync(FluxoDeMariana), contexto.Ambiente.Relogio.GetUtcNow()));
+
+    [Then("o fluxo não deve estar na fila")]
+    public async Task FluxoForaDaFila() => Assert.False(Elegibilidade.NaFila(await SituacaoAsync(FluxoDeMariana), contexto.Ambiente.Relogio.GetUtcNow()));
+
+    [Given("que o consentimento só tem permissões cadastrais")]
+    public async Task SoPermissoesCadastrais()
+    {
+        var objeto = Fixtures.Joao();
+        objeto["permissoes"] = new JsonArray("CUSTOMERS_PERSONAL_IDENTIFICATIONS_READ", "CUSTOMERS_PERSONAL_ADITTIONALINFO_READ");
+        await ProcessarEventoAsync(objeto);
+        await contexto.Ambiente.Aplicacao.AplicarAsync(Joao, [], CancellationToken.None);
+    }
+
+    [Then("nenhum fluxo de recurso deve ser criado")]
+    public async Task NenhumFluxoDeRecurso() =>
+        Assert.Equal(0, await contexto.Ambiente.Colecao(ColecoesDaColeta.Fluxos).CountDocumentsAsync(Builders<BsonDocument>.Filter.Eq("consentId", Joao)));
+
+    // RN12
+
+    [When("o engenheiro liga um fluxo novo na configuração")]
+    public async Task LigaUmFluxoNovo()
+    {
+        var ambiente = contexto.Ambiente;
+        ambiente.Configuracao.Atual = new ConfiguracaoDeFluxos { Ligados = [] };
+        await ambiente.Reconciliador().ReconciliarAsync(CancellationToken.None);
+        await ProcessarEventoAsync(Fixtures.Joao());
+        await ambiente.Aplicacao.AplicarAsync(Joao, [new RecursoDaApi("ACCOUNT", "conta-joao-1", "AVAILABLE")], CancellationToken.None);
+        Assert.Equal(EstadosDoFluxo.Desligado, (await ambiente.FluxoAsync(FluxoDeMariana))["estado"].AsString);
+
+        // O mesmo processo, sem reiniciar: só a configuração muda.
+        ambiente.Configuracao.Atual = ConfiguracaoDeFluxos.Padrao();
+        await ambiente.Reconciliador().ReconciliarAsync(CancellationToken.None);
+    }
+
+    [Then("o fluxo deve valer sem deploy")]
+    public async Task FluxoValeSemDeploy()
+    {
+        Assert.Equal(EstadosDoFluxo.Ativo, (await contexto.Ambiente.FluxoAsync($"{Fixtures.BancoEstavel}:contas:conta-joao-1:transacoes"))["estado"].AsString);
+        Assert.Equal(EstadosDoFluxo.Ativo, (await contexto.Ambiente.FluxoAsync(FluxoDeMariana))["estado"].AsString);
+    }
+
+    private async Task<SituacaoDoFluxo> SituacaoAsync(string id)
+    {
+        var fluxo = await contexto.Ambiente.FluxoAsync(id);
+        return new SituacaoDoFluxo
+        {
+            Estado = fluxo["estado"].AsString,
+            ConsentimentoAutorizado = fluxo["consentimentoAutorizado"].AsBoolean,
+            RecursoDisponivel = fluxo["recursoDisponivel"].AsBoolean,
+            ExpiraEm = fluxo["expiraEm"].IsBsonNull ? null : new DateTimeOffset(fluxo["expiraEm"].ToUniversalTime()),
+            ProximoVencimento = new DateTimeOffset(fluxo["proximoVencimento"].ToUniversalTime()),
+        };
     }
 
     private async Task ProcessarEventoAsync(JsonObject objeto, string tipo = "consentimento.atualizado") =>

@@ -2,6 +2,7 @@ using MongoDB.Bson;
 using MongoDB.Driver;
 using OpenFinance.Coletor.Coleta.Consentimentos;
 using OpenFinance.Coletor.Dominio.Consentimentos;
+using OpenFinance.Coletor.Dominio.Fluxos;
 using OpenFinance.Coletor.Infra.Coleta;
 
 namespace OpenFinance.Coletor.Infra.Consentimentos;
@@ -23,12 +24,16 @@ public sealed class BaseDeConsentimentosMongo(IMongoDatabase banco) : IBaseDeCon
     {
         ArgumentNullException.ThrowIfNull(consentimento);
         var atualizadoEm = Bson(consentimento.AtualizadoEm);
-        var filtro = Filtro.Eq("_id", consentimento.ConsentId) & Filtro.Lt("atualizadoEm", atualizadoEm);
+        var maisNova = Filtro.Lt("atualizadoEm", atualizadoEm);
         if (consentimento.Estado != EstadosDoConsentimento.Rejeitado)
         {
             // A rejeição é final: só uma versão REJECTED substitui outra REJECTED.
-            filtro &= Filtro.Ne("estado", EstadosDoConsentimento.Rejeitado);
+            maisNova &= Filtro.Ne("estado", EstadosDoConsentimento.Rejeitado);
         }
+
+        // A mesma versão com o pseudônimo de outra chave é regravada: é a troca da chave (FR-007).
+        var outraChave = Filtro.Eq("atualizadoEm", atualizadoEm) & Filtro.Ne("versaoDaChave", consentimento.VersaoDaChave);
+        var filtro = Filtro.Eq("_id", consentimento.ConsentId) & (maisNova | outraChave);
 
         for (var tentativa = 0; tentativa < 3; tentativa++)
         {
@@ -83,6 +88,41 @@ public sealed class BaseDeConsentimentosMongo(IMongoDatabase banco) : IBaseDeCon
         return ids.ConvertAll(d => d["_id"].AsString);
     }
 
+    public async Task<Consentimento?> ObterAsync(string consentId, CancellationToken cancellationToken)
+    {
+        var documento = await _colecao.Find(Filtro.Eq("_id", consentId)).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        return documento is null ? null : ParaConsentimento(documento);
+    }
+
+    public Task GravarRecursosAsync(string consentId, IReadOnlyList<RecursoDaApi> recursos, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(recursos);
+        var lista = new BsonArray(recursos.Count);
+        for (var i = 0; i < recursos.Count; i++)
+        {
+            lista.Add(new BsonDocument { ["tipo"] = recursos[i].Tipo, ["resourceId"] = recursos[i].ResourceId, ["status"] = recursos[i].Status });
+        }
+
+        return _colecao.UpdateOneAsync(Filtro.Eq("_id", consentId), Builders<BsonDocument>.Update.Set("recursos", lista), cancellationToken: cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<(Consentimento Consentimento, IReadOnlyList<RecursoDaApi> Recursos)>> ComRecursosDaFamiliaAsync(
+        IReadOnlyCollection<string> tipos, string? depoisDe, int limite, CancellationToken cancellationToken)
+    {
+        var filtro = Filtro.In("recursos.tipo", tipos);
+        if (depoisDe is not null)
+        {
+            filtro &= Filtro.Gt("_id", depoisDe);
+        }
+
+        var documentos = await _colecao.Find(filtro).Sort(Builders<BsonDocument>.Sort.Ascending("_id")).Limit(limite)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        return documentos.ConvertAll(d => (ParaConsentimento(d), (IReadOnlyList<RecursoDaApi>)Recursos(d)));
+    }
+
+    public Task<bool> HaPseudonimoDeOutraVersaoAsync(string versaoAtiva, CancellationToken cancellationToken) =>
+        _colecao.Find(Filtro.Ne("versaoDaChave", versaoAtiva)).Limit(1).AnyAsync(cancellationToken);
+
     public async Task<bool> VaziaAsync(CancellationToken cancellationToken) =>
         !await _colecao.Find(FilterDefinition<BsonDocument>.Empty).Limit(1).AnyAsync(cancellationToken).ConfigureAwait(false);
 
@@ -118,6 +158,49 @@ public sealed class BaseDeConsentimentosMongo(IMongoDatabase banco) : IBaseDeCon
             u.Set("versaoDaChave", c.VersaoDaChave),
             u.Set("contas", contas),
             u.Set("gravadoEm", Bson(gravadoEm)));
+    }
+
+    private static Consentimento ParaConsentimento(BsonDocument d)
+    {
+        var contas = new List<ContaDoConsentimento>();
+        if (d.TryGetValue("contas", out var lista) && lista.IsBsonArray)
+        {
+            foreach (var conta in lista.AsBsonArray)
+            {
+                contas.Add(new ContaDoConsentimento(conta["accountId"].AsString, conta["accountHash"].AsString));
+            }
+        }
+
+        return new Consentimento
+        {
+            ConsentId = d["_id"].AsString,
+            ServerOrgId = Guid.Parse(d["serverOrgId"].AsString),
+            EndpointUriPrefix = d["endpointUriPrefix"].AsString,
+            Estado = d["estado"].AsString,
+            Permissoes = d["permissoes"].AsBsonArray.Select(p => p.AsString).ToList(),
+            ExpiraEm = d.GetValue("expiraEm", BsonNull.Value) is { IsValidDateTime: true } expira ? new DateTimeOffset(expira.ToUniversalTime()) : null,
+            AtualizadoEm = new DateTimeOffset(d["atualizadoEm"].ToUniversalTime()),
+            Rejeicao = d.GetValue("rejection", BsonNull.Value) is { IsBsonDocument: true } r
+                ? new Rejeicao(r["rejectedBy"].AsString, r["reasonCode"].AsString)
+                : null,
+            DocumentHash = d["documentHash"].AsString,
+            VersaoDaChave = d["versaoDaChave"].AsString,
+            Contas = contas,
+        };
+    }
+
+    private static List<RecursoDaApi> Recursos(BsonDocument d)
+    {
+        var recursos = new List<RecursoDaApi>();
+        if (d.TryGetValue("recursos", out var lista) && lista.IsBsonArray)
+        {
+            foreach (var r in lista.AsBsonArray)
+            {
+                recursos.Add(new RecursoDaApi(r["tipo"].AsString, r["resourceId"].AsString, r["status"].AsString));
+            }
+        }
+
+        return recursos;
     }
 
     /// <summary>O BSON guarda milissegundos: a comparação usa a mesma precisão.</summary>

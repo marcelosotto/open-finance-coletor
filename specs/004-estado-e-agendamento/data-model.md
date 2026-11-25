@@ -25,7 +25,7 @@ Um documento por `consentId`. É a cópia mínima do [contrato de consentimentos
 | `conferidoEm` | datetime | Quando apareceu na última leitura da lista |
 | `gravadoEm` | datetime | Quando o Coletor gravou esta versão |
 
-**Índices:** `_id`; `{ documentHash: 1, versaoDaChave: 1 }` e `{ "contas.accountHash": 1 }`, para a consulta do back-office; `{ estado: 1, conferidoEm: 1 }`, para os ausentes da lista inteira.
+**Índices:** `_id`; `{ documentHash: 1, versaoDaChave: 1 }` e `{ "contas.accountHash": 1 }`, para a consulta do back-office; `{ estado: 1, conferidoEm: 1 }`, para os ausentes da lista inteira; `{ "recursos.tipo": 1, _id: 1 }`, para ligar um fluxo sobre os recursos já conhecidos.
 
 **Gravação:** upsert condicional `atualizadoEm < novo` (research R3).
 
@@ -114,6 +114,8 @@ Uma rodada da conferência por documento (research R8).
 |---|---|---|
 | `conferencia-de-consentimentos` | `dono`, `ate`, `numero` | Só uma instância confere por vez |
 | `pedido-de-lista-inteira` | `pedidoEm`, `versaoDaChave` | Gravado na troca da chave (FR-007). Sai quando a leitura inteira termina com sucesso |
+| `reconciliacao-de-fluxos` | `dono`, `ate`, `numero` | Só uma instância leva a configuração de fluxos aos fluxos por vez |
+| `fluxos-ligados-aplicados` | `ligados` | Os fluxos ligados cuja criação já percorreu os recursos conhecidos. Um fluxo que entra aqui de novo percorre outra vez |
 
 ## Configuração `Coletor:Fluxos`
 

@@ -5,6 +5,9 @@ using MongoDB.Bson;
 using MongoDB.Driver;
 using OpenFinance.Coletor.Coleta;
 using OpenFinance.Coletor.Coleta.Consentimentos;
+using OpenFinance.Coletor.Coleta.Fluxos;
+using OpenFinance.Coletor.Dominio.Consentimentos;
+using OpenFinance.Coletor.Dominio.Fluxos;
 using OpenFinance.Coletor.Infra.Coleta;
 using OpenFinance.Coletor.Infra.Consentimentos;
 using OpenFinance.Coletor.Infra.Fluxos;
@@ -20,9 +23,9 @@ namespace OpenFinance.Coletor.Testes.Compartilhado.Coleta;
 /// </summary>
 internal sealed class AmbienteDaColeta : IDisposable
 {
-    public AmbienteDaColeta(string conexao, Uri? lista = null, ILoggerFactory? logs = null)
+    public AmbienteDaColeta(string conexao, Uri? lista = null, ILoggerFactory? logs = null, IPseudonimizacao? pseudonimizacao = null, string? banco = null)
     {
-        Banco = new MongoClient(conexao).GetDatabase($"coleta-{Guid.NewGuid():N}");
+        Banco = new MongoClient(conexao).GetDatabase(banco ?? $"coleta-{Guid.NewGuid():N}");
         Logs = logs ?? NullLoggerFactory.Instance;
         Metricas = new MetricasDaColeta(Medidas.Fabrica);
         Opcoes = new OpcoesDosConsentimentos { Lista = { Url = lista?.ToString() ?? "http://127.0.0.1/", Tamanho = 2 } };
@@ -31,7 +34,8 @@ internal sealed class AmbienteDaColeta : IDisposable
         Travas = new TravasMongo(Banco);
         Fluxos = new RepositorioDeFluxosMongo(Banco);
         Processador = new ProcessadorDeConsentimento(
-            Fixtures.Pseudonimizacao(), Base, Fluxos, Metricas, Relogio, Logs.CreateLogger<ProcessadorDeConsentimento>());
+            pseudonimizacao ?? Fixtures.Pseudonimizacao(), Base, Fluxos, Configuracao, Metricas, Relogio, Logs.CreateLogger<ProcessadorDeConsentimento>());
+        Aplicacao = new AplicacaoDeRecursos(Base, Fluxos, Configuracao, Relogio);
     }
 
     public IMongoDatabase Banco { get; }
@@ -55,6 +59,13 @@ internal sealed class AmbienteDaColeta : IDisposable
     public RepositorioDeFluxosMongo Fluxos { get; }
 
     public ProcessadorDeConsentimento Processador { get; }
+
+    public ConfiguracaoDeFluxosFixa Configuracao { get; } = new(ConfiguracaoDeFluxos.Padrao());
+
+    public AplicacaoDeRecursos Aplicacao { get; }
+
+    public ReconciliadorDaConfiguracao Reconciliador(string instancia = "instancia-a") =>
+        new(Configuracao, Fluxos, Base, Travas, new IdentidadeDaInstancia(instancia), Relogio, Logs.CreateLogger<ReconciliadorDaConfiguracao>());
 
     public IMongoCollection<BsonDocument> Colecao(string nome) => Banco.GetCollection<BsonDocument>(nome);
 

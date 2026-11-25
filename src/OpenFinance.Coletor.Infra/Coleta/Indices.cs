@@ -26,6 +26,7 @@ public static class Indices
                 Indice("{ documentHash: 1, versaoDaChave: 1 }", "pseudonimo"),
                 Indice("{ 'contas.accountHash': 1 }", "contas"),
                 Indice("{ estado: 1, conferidoEm: 1 }", "ausentes"),
+                Indice("{ 'recursos.tipo': 1, _id: 1 }", "recursos"),
             ],
             cancellationToken).ConfigureAwait(false);
 

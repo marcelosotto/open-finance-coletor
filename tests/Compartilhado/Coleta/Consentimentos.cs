@@ -26,6 +26,14 @@ internal static class Consentimentos
 
     public static IPseudonimizacao Pseudonimizacao() => new PseudonimizacaoDeTeste(Pseudonimizador());
 
+    /// <summary>Depois da troca: <c>local-2</c> ativa e <c>local-1</c> só para busca (RN77).</summary>
+    public static VersoesDaChave VersoesDepoisDaTroca() => VersoesDaChave.De([
+        ("local-1", "so-busca", "Y29sZXRvci1jaGF2ZS1mYWxzYS1kby1hbWJpZW50ZS1sb2NhbA=="),
+        ("local-2", "ativa", "b3V0cmEtY2hhdmUtZmFsc2EtZG8tYW1iaWVudGUtbG9jYWw="),
+    ]);
+
+    public static IPseudonimizacao Pseudonimizacao(IVersoesDaChave versoes) => new PseudonimizacaoDeTeste(new Pseudonimizador(versoes));
+
     public static JsonObject Mariana(string estado = EstadosDoConsentimento.Autorizado, DateTimeOffset? atualizadoEm = null, DateTimeOffset? expiraEm = null) =>
         Objeto("urn:bancoestavel:MARIANA01", BancoEstavel, "https://api.bancoestavel.exemplo", DocumentoDeMariana, estado, atualizadoEm ?? Base, expiraEm, comConta: true);
 

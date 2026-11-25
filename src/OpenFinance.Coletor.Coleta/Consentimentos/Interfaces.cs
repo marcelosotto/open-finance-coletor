@@ -1,5 +1,6 @@
 using System.Text.Json;
 using OpenFinance.Coletor.Dominio.Consentimentos;
+using OpenFinance.Coletor.Dominio.Fluxos;
 
 namespace OpenFinance.Coletor.Coleta.Consentimentos;
 
@@ -64,6 +65,22 @@ public interface IBaseDeConsentimentos
     Task<IReadOnlyList<string>> AtivosNaoConferidosDesdeAsync(DateTimeOffset inicio, CancellationToken cancellationToken);
 
     Task<bool> VaziaAsync(CancellationToken cancellationToken);
+
+    /// <summary>O consentimento gravado, ou nulo.</summary>
+    Task<Consentimento?> ObterAsync(string consentId, CancellationToken cancellationToken);
+
+    /// <summary>Guarda o último resultado da API de Recursos aplicado ao consentimento (FR-011).</summary>
+    Task GravarRecursosAsync(string consentId, IReadOnlyList<RecursoDaApi> recursos, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Um lote de consentimentos com recursos da família, em ordem de <c>consentId</c>, depois de
+    /// <paramref name="depoisDe"/>. Serve para ligar um fluxo sobre os recursos já conhecidos (FR-012).
+    /// </summary>
+    Task<IReadOnlyList<(Consentimento Consentimento, IReadOnlyList<RecursoDaApi> Recursos)>> ComRecursosDaFamiliaAsync(
+        IReadOnlyCollection<string> tipos, string? depoisDe, int limite, CancellationToken cancellationToken);
+
+    /// <summary>Se algum consentimento tem o pseudônimo de uma versão da chave diferente da ativa (FR-007).</summary>
+    Task<bool> HaPseudonimoDeOutraVersaoAsync(string versaoAtiva, CancellationToken cancellationToken);
 }
 
 /// <summary>As contagens de uma rodada da conferência.</summary>

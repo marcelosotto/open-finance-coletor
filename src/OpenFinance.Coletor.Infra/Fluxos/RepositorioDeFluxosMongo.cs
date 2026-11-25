@@ -13,7 +13,12 @@ namespace OpenFinance.Coletor.Infra.Fluxos;
 /// </summary>
 public sealed class RepositorioDeFluxosMongo(IMongoDatabase banco) : IRepositorioDeFluxos
 {
+    /// <summary>Na coleção <c>travas</c>: os fluxos ligados cuja criação já percorreu os recursos conhecidos.</summary>
+    public const string LigadosAplicados = "fluxos-ligados-aplicados";
+
     private static readonly string[] Bloqueaveis = [EstadosDoFluxo.Ativo, EstadosDoFluxo.Desligado];
+
+    private readonly IMongoCollection<BsonDocument> _travas = banco.WithWriteConcern(WriteConcern.WMajority).GetCollection<BsonDocument>(ColecoesDaColeta.Travas);
 
     private readonly IMongoCollection<BsonDocument> _colecao = (banco ?? throw new ArgumentNullException(nameof(banco)))
         .WithWriteConcern(WriteConcern.WMajority)
@@ -97,6 +102,60 @@ public sealed class RepositorioDeFluxosMongo(IMongoDatabase banco) : IRepositori
             cancellationToken: cancellationToken).ConfigureAwait(false);
         return resultado.ModifiedCount;
     }
+
+    public async Task<long> MarcarRecursosAusentesAsync(string consentId, IReadOnlyCollection<string> presentes, CancellationToken cancellationToken)
+    {
+        var resultado = await _colecao.UpdateManyAsync(
+            Filtro.Eq("consentId", consentId) & Filtro.Ne("familia", Familias.Recursos) & Filtro.Nin("resourceId", presentes),
+            Atualizar.Combine(Atualizar.Set("recursoDisponivel", false), Atualizar.Set("statusDoRecurso", "AUSENTE_NA_API_DE_RECURSOS")),
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+        return resultado.ModifiedCount;
+    }
+
+    public async Task<long> DesligarAsync(string familia, string fluxo, CancellationToken cancellationToken)
+    {
+        var resultado = await _colecao.UpdateManyAsync(
+            DoFluxo(familia, fluxo) & Filtro.Eq("estado", EstadosDoFluxo.Ativo),
+            Atualizar.Combine(Atualizar.Set("estado", EstadosDoFluxo.Desligado), Atualizar.Set("motivo", MotivosDoFluxo.FluxoDesligado)),
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+        return resultado.ModifiedCount;
+    }
+
+    public async Task<long> LigarAsync(string familia, string fluxo, CancellationToken cancellationToken)
+    {
+        var resultado = await _colecao.UpdateManyAsync(
+            DoFluxo(familia, fluxo) & Filtro.Eq("estado", EstadosDoFluxo.Desligado),
+            Atualizar.Combine(Atualizar.Set("estado", EstadosDoFluxo.Ativo), Atualizar.Set("motivo", BsonNull.Value)),
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+        return resultado.ModifiedCount;
+    }
+
+    public async Task<long> AtualizarPeriodicidadeAsync(string familia, string fluxo, string periodicidade, CancellationToken cancellationToken)
+    {
+        var resultado = await _colecao.UpdateManyAsync(
+            DoFluxo(familia, fluxo) & Filtro.Ne("periodicidade", periodicidade),
+            Atualizar.Set("periodicidade", periodicidade),
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+        return resultado.ModifiedCount;
+    }
+
+    public async Task<IReadOnlySet<string>> LigadosAplicadosAsync(CancellationToken cancellationToken)
+    {
+        var documento = await _travas.Find(Filtro.Eq("_id", LigadosAplicados)).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        return documento is null
+            ? new HashSet<string>(StringComparer.Ordinal)
+            : new HashSet<string>(documento["ligados"].AsBsonArray.Select(l => l.AsString), StringComparer.Ordinal);
+    }
+
+    public Task GravarLigadosAplicadosAsync(IReadOnlyCollection<string> ligados, CancellationToken cancellationToken) =>
+        _travas.UpdateOneAsync(
+            Filtro.Eq("_id", LigadosAplicados),
+            Atualizar.Set("ligados", new BsonArray(ligados)),
+            new UpdateOptions { IsUpsert = true },
+            cancellationToken);
+
+    private static FilterDefinition<BsonDocument> DoFluxo(string familia, string fluxo) =>
+        Filtro.Eq("familia", familia) & Filtro.Eq("fluxo", fluxo);
 
     private static UpdateDefinition<BsonDocument> Bloquear(string motivo) =>
         Atualizar.Combine(Atualizar.Set("estado", EstadosDoFluxo.Bloqueado), Atualizar.Set("motivo", motivo));

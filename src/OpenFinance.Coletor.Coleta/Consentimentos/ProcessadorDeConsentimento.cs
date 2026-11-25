@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using OpenFinance.Coletor.Coleta.Fluxos;
 using OpenFinance.Coletor.Dominio.Consentimentos;
+using OpenFinance.Coletor.Dominio.Fluxos;
 using OpenFinance.Coletor.Pseudonimo.Dominio;
 
 namespace OpenFinance.Coletor.Coleta.Consentimentos;
@@ -32,6 +33,7 @@ public sealed partial class ProcessadorDeConsentimento(
     IPseudonimizacao pseudonimizacao,
     IBaseDeConsentimentos baseDeConsentimentos,
     IRepositorioDeFluxos fluxos,
+    IConfiguracaoDeFluxosAtual configuracao,
     MetricasDaColeta metricas,
     TimeProvider relogio,
     ILogger<ProcessadorDeConsentimento> log)
@@ -69,6 +71,9 @@ public sealed partial class ProcessadorDeConsentimento(
                 return (ResultadoDoProcessamento.SemMudanca, consentimento.ConsentId);
             default:
                 await fluxos.AtualizarConsentimentoAsync(consentimento, agora, cancellationToken).ConfigureAwait(false);
+
+                // O consentimento AUTHORISED ganha o fluxo recursos, já vencido (FR-010).
+                await fluxos.GarantirAsync(PlanoDeFluxos.Calcular(consentimento, null, configuracao.Atual), agora, cancellationToken).ConfigureAwait(false);
                 metricas.VersaoLida("gravado", origem);
                 VersaoGravada(log, consentimento.ConsentId, consentimento.Estado, origem);
                 return (ResultadoDoProcessamento.Gravado, consentimento.ConsentId);

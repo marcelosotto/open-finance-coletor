@@ -1,9 +1,11 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using MongoDB.Driver;
 using OpenFinance.Coletor.Coleta;
 using OpenFinance.Coletor.Coleta.Consentimentos;
 using OpenFinance.Coletor.Coleta.Fluxos;
 using OpenFinance.Coletor.Dominio.Consentimentos;
+using OpenFinance.Coletor.Dominio.Fluxos;
 using OpenFinance.Coletor.Host.Gateway;
 using OpenFinance.Coletor.Infra.Coleta;
 using OpenFinance.Coletor.Infra.Consentimentos;
@@ -43,8 +45,7 @@ internal static class ComposicaoDaColeta
         }
 
         var servicos = builder.Services;
-        var banco = configuracao["Coletor:Mongo:Banco"] is { Length: > 0 } nome ? nome : "coletor";
-        servicos.AddSingleton(sp => sp.GetRequiredService<IMongoClient>().GetDatabase(banco));
+        AdicionarBanco(builder);
         servicos.AddSingleton(kafka);
         servicos.AddSingleton(consentimentos);
         servicos.AddSingleton(new IdentidadeDaInstancia(configuracao["Coletor:Instancia"]));
@@ -64,6 +65,59 @@ internal static class ComposicaoDaColeta
         servicos.AddHostedService<CriacaoDosIndices>();
         servicos.AddHostedService<ConsumoDeEventos>();
         servicos.AddHostedService<Conferencia>();
+        servicos.AddHostedService<AvisoDaTrocaDaChave>();
+
+        // A configuração de fluxos, relida sem reiniciar (FR-012). Inválida na subida, o processo não sobe.
+        servicos.AddOptions<OpcoesDosFluxos>().Bind(configuracao.GetSection(OpcoesDosFluxos.Secao));
+        var fluxos = configuracao.GetSection(OpcoesDosFluxos.Secao).Get<OpcoesDosFluxos>() ?? new OpcoesDosFluxos();
+        if (fluxos.Configuracao().Validar() is { Count: > 0 } falhasDosFluxos)
+        {
+            throw new OptionsValidationException(OpcoesDosFluxos.Secao, typeof(OpcoesDosFluxos), falhasDosFluxos);
+        }
+
+        servicos.AddSingleton<IConfiguracaoDeFluxosAtual, ConfiguracaoDeFluxosDaConfiguracao>();
+        servicos.AddSingleton<AplicacaoDeRecursos>();
+        servicos.AddHostedService<ReconciliadorDaConfiguracao>();
         return true;
     }
+
+    /// <summary>O banco das coleções da coleta, em <c>Coletor:Mongo:Banco</c> (padrão <c>coletor</c>), uma vez só.</summary>
+    public static void AdicionarBanco(WebApplicationBuilder builder)
+    {
+        var banco = builder.Configuration["Coletor:Mongo:Banco"] is { Length: > 0 } nome ? nome : "coletor";
+        builder.Services.TryAddSingleton(sp => sp.GetRequiredService<IMongoClient>().GetDatabase(banco));
+    }
+}
+
+/// <summary>
+/// A configuração de fluxos pelo <c>IOptionsMonitor</c>: muda sem reiniciar. Uma configuração nova inválida é
+/// recusada com log, e a anterior continua valendo.
+/// </summary>
+internal sealed partial class ConfiguracaoDeFluxosDaConfiguracao : IConfiguracaoDeFluxosAtual, IDisposable
+{
+    private readonly IDisposable? _assinatura;
+    private ConfiguracaoDeFluxos _atual;
+
+    public ConfiguracaoDeFluxosDaConfiguracao(IOptionsMonitor<OpcoesDosFluxos> monitor, ILogger<ConfiguracaoDeFluxosDaConfiguracao> log)
+    {
+        _atual = monitor.CurrentValue.Configuracao();
+        _assinatura = monitor.OnChange(novas =>
+        {
+            var nova = novas.Configuracao();
+            if (nova.Validar() is { Count: > 0 } falhas)
+            {
+                Recusada(log, string.Join(" ", falhas));
+                return;
+            }
+
+            Volatile.Write(ref _atual, nova);
+        });
+    }
+
+    public ConfiguracaoDeFluxos Atual => Volatile.Read(ref _atual);
+
+    public void Dispose() => _assinatura?.Dispose();
+
+    [LoggerMessage(EventId = 4052, EventName = "Fluxos.ConfiguracaoRecusada", Level = LogLevel.Error, Message = "Configuração nova de fluxos recusada: {Motivo}. A anterior continua valendo")]
+    private static partial void Recusada(ILogger logger, string motivo);
 }

@@ -127,8 +127,8 @@ Cada decisão traz o motivo e as alternativas. Nenhum ponto ficou como "NEEDS CL
 - **Decisão:**
   - **Implementação nova:** `RegistroDeConsentimentosMongo`, na `Infra`, que implementa `IRegistroDeConsentimentos` da `Captura` lendo `consentimentos` por `_id`. A projeção traz só `serverOrgId`, `endpointUriPrefix`, `documentHash`, `versaoDaChave` e as contas.
   - **Cache:** continua o `RegistroComCache` de 5 min.
-  - **Composição:** no papel `gateway`, com `Coletor:Mongo` configurado, o host registra o MongoDB. O arquivo de teste fica só para os testes da spec 003.
-- **Troca de chave:** os documentos guardam a versão do pseudônimo. Até a leitura inteira terminar, o gateway devolve a versão antiga, que continua `so-busca` (RN77). O `RegistroComCache` já consulta de novo quando a versão muda.
+  - **Composição:** no papel `gateway`, a opção `Coletor:Gateway:FonteDosConsentimentos` vale `base` por padrão, e o host registra o MongoDB. Com `arquivo`, vale o arquivo de teste da spec 003, que fica só para os testes dela.
+- **Troca de chave:** o serviço `AvisoDaTrocaDaChave` confere a cada 30 s se a base tem pseudônimos de uma versão que não é a ativa, o que pega a troca sem reiniciar e a que vem com o processo novo, e pede a lista inteira. A gravação regrava a mesma versão do consentimento quando a versão da chave muda. Os documentos guardam a versão do pseudônimo. Até a leitura inteira terminar, o gateway devolve a versão antiga, que continua `so-busca` (RN77). O `RegistroComCache` já consulta de novo quando a versão muda.
 - **Alternativas:** o gateway ler direto da fonte de consentimentos foi descartado: isso põe o sistema de consentimentos no caminho da medição.
 
 ## R12. Pseudônimo na chegada

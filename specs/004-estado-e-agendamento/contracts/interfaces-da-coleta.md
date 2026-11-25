@@ -107,5 +107,6 @@ O `CancellationToken` da execução é cancelado quando a instância perde o lea
 | `Coletor:Agendamento:Concorrencia` | 4 | Execuções ao mesmo tempo por transmissora |
 | `Coletor:Fluxos:Ligados` | a tabela da RN12, sem `recursos` | Ver [data-model](../data-model.md#configuração-coletorfluxos) |
 | `Coletor:Fluxos:PeriodicidadeDeRecursos` | `P1D` | O fluxo `recursos`, que não se desliga (FR-010) |
+| `Coletor:Gateway:FonteDosConsentimentos` | `base` | De onde o gateway lê os consentimentos: `base`, a base desta spec, ou `arquivo`, o arquivo de teste da spec 003, só para testes (FR-009) |
 
 Os valores inválidos fazem a subida falhar com o nome do campo, como nas specs anteriores.

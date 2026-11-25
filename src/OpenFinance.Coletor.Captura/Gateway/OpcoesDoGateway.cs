@@ -20,6 +20,15 @@ public sealed class OpcoesDoGateway
     /// <summary>O teto da cópia para o MQD. Vazio usa o de <c>Coletor:Envio:TetoDoCorpo</c>.</summary>
     public long? TetoDoCorpo { get; set; }
 
+    /// <summary>
+    /// De onde o gateway lê os consentimentos: <c>base</c>, a base de consentimentos da spec 004 (padrão), ou
+    /// <c>arquivo</c>, o arquivo de teste da spec 003, só para testes (FR-009).
+    /// </summary>
+    public string FonteDosConsentimentos { get; set; } = FonteBase;
+
+    public const string FonteBase = "base";
+    public const string FonteArquivo = "arquivo";
+
     public string ArquivoDeConsentimentos { get; set; } = "config/consentimentos-de-teste.json";
 
     /// <summary>A organização da própria instituição, para o <c>clientOrgId</c>.</summary>
@@ -58,6 +67,11 @@ public sealed class OpcoesDoGateway
         if (TetoDoCorpo is < 1)
         {
             falhas.Add("Coletor:Gateway:TetoDoCorpo precisa ser positivo.");
+        }
+
+        if (FonteDosConsentimentos is not (FonteBase or FonteArquivo))
+        {
+            falhas.Add("Coletor:Gateway:FonteDosConsentimentos é base ou arquivo.");
         }
 
         if (ClientOrgId == Guid.Empty)

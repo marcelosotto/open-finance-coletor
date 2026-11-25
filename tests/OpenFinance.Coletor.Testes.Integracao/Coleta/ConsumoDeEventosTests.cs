@@ -89,7 +89,7 @@ public sealed class ConsumoDeEventosTests(ContainersFixture containers, Redpanda
         using var ambiente = new AmbienteDaColeta(containers.ConexaoDoMongo);
         var instavel = new BaseInstavel(ambiente.Base, falhas: 2);
         var processador = new ProcessadorDeConsentimento(
-            Fixtures.Pseudonimizacao(), instavel, ambiente.Fluxos, ambiente.Metricas, ambiente.Relogio, ambiente.Logs.CreateLogger<ProcessadorDeConsentimento>());
+            Fixtures.Pseudonimizacao(), instavel, ambiente.Fluxos, ambiente.Configuracao, ambiente.Metricas, ambiente.Relogio, ambiente.Logs.CreateLogger<ProcessadorDeConsentimento>());
         await redpanda.PublicarAsync(topico, [("urn:bancoestavel:MARIANA01", Bytes(Fixtures.Evento(Fixtures.Mariana())))]);
 
         await using (await ConsumirAsync(ambiente, topico, processador: processador))
@@ -137,7 +137,7 @@ public sealed class ConsumoDeEventosTests(ContainersFixture containers, Redpanda
         var consumo = new ConsumoDeEventos(
             fonte,
             processador ?? new ProcessadorDeConsentimento(
-                Fixtures.Pseudonimizacao(), ambiente.Base, ambiente.Fluxos, ambiente.Metricas, ambiente.Relogio, fabrica.CreateLogger<ProcessadorDeConsentimento>()),
+                Fixtures.Pseudonimizacao(), ambiente.Base, ambiente.Fluxos, ambiente.Configuracao, ambiente.Metricas, ambiente.Relogio, fabrica.CreateLogger<ProcessadorDeConsentimento>()),
             ambiente.Metricas,
             TimeProvider.System,
             fabrica.CreateLogger<ConsumoDeEventos>());
@@ -183,5 +183,17 @@ public sealed class ConsumoDeEventosTests(ContainersFixture containers, Redpanda
             real.AtivosNaoConferidosDesdeAsync(inicio, cancellationToken);
 
         public Task<bool> VaziaAsync(CancellationToken cancellationToken) => real.VaziaAsync(cancellationToken);
+
+        public Task<Consentimento?> ObterAsync(string consentId, CancellationToken cancellationToken) => real.ObterAsync(consentId, cancellationToken);
+
+        public Task GravarRecursosAsync(string consentId, IReadOnlyList<OpenFinance.Coletor.Dominio.Fluxos.RecursoDaApi> recursos, CancellationToken cancellationToken) =>
+            real.GravarRecursosAsync(consentId, recursos, cancellationToken);
+
+        public Task<IReadOnlyList<(Consentimento Consentimento, IReadOnlyList<OpenFinance.Coletor.Dominio.Fluxos.RecursoDaApi> Recursos)>> ComRecursosDaFamiliaAsync(
+            IReadOnlyCollection<string> tipos, string? depoisDe, int limite, CancellationToken cancellationToken) =>
+            real.ComRecursosDaFamiliaAsync(tipos, depoisDe, limite, cancellationToken);
+
+        public Task<bool> HaPseudonimoDeOutraVersaoAsync(string versaoAtiva, CancellationToken cancellationToken) =>
+            real.HaPseudonimoDeOutraVersaoAsync(versaoAtiva, cancellationToken);
     }
 }

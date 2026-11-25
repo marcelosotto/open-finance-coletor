@@ -58,9 +58,6 @@ public sealed class GanchosDaColeta(ContextoDaColeta contexto, ScenarioContext c
     /// </summary>
     private static readonly Dictionary<string, string> Pendentes = new(StringComparer.Ordinal)
     {
-        ["Só recurso disponível de consentimento autorizado é coletado"] = "US3 (T043)",
-        ["Dados Cadastrais não vêm da API de Recursos"] = "US3 (T043)",
-        ["Incluir um fluxo é configuração"] = "US3 (T043)",
         ["Dois workers não coletam o mesmo fluxo"] = "US4 (T051)",
         ["O lease é renovado enquanto o worker trabalha"] = "US4 (T051)",
         ["Worker que cai devolve o fluxo"] = "US4 (T051)",

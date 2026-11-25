@@ -137,6 +137,36 @@ public sealed class OpcoesDaConferencia
     }
 }
 
+/// <summary>Um fluxo em <c>Coletor:Fluxos:Ligados</c>.</summary>
+public sealed class EntradaDoFluxo
+{
+    public string Familia { get; set; } = string.Empty;
+
+    public string Fluxo { get; set; } = string.Empty;
+
+    public string Periodicidade { get; set; } = string.Empty;
+}
+
+/// <summary>A seção <c>Coletor:Fluxos</c> (FR-012). Sem <c>Ligados</c>, vale a tabela da RN12 toda ligada.</summary>
+public sealed class OpcoesDosFluxos
+{
+    public const string Secao = "Coletor:Fluxos";
+
+    public IList<EntradaDoFluxo>? Ligados { get; set; }
+
+    public string PeriodicidadeDeRecursos { get; set; } = OpenFinance.Coletor.Dominio.Fluxos.Familias.FluxoDeRecursos.PeriodicidadePadrao;
+
+    /// <summary>A configuração do domínio. Valide com <see cref="OpenFinance.Coletor.Dominio.Fluxos.ConfiguracaoDeFluxos.Validar"/>.</summary>
+    public OpenFinance.Coletor.Dominio.Fluxos.ConfiguracaoDeFluxos Configuracao() =>
+        Ligados is null
+            ? OpenFinance.Coletor.Dominio.Fluxos.ConfiguracaoDeFluxos.Padrao() with { PeriodicidadeDeRecursos = PeriodicidadeDeRecursos }
+            : new OpenFinance.Coletor.Dominio.Fluxos.ConfiguracaoDeFluxos
+            {
+                Ligados = [.. Ligados.Select(l => new OpenFinance.Coletor.Dominio.Fluxos.FluxoLigado(l.Familia, l.Fluxo, l.Periodicidade))],
+                PeriodicidadeDeRecursos = PeriodicidadeDeRecursos,
+            };
+}
+
 /// <summary>Quem é esta instância, para leases e travas.</summary>
 public sealed class IdentidadeDaInstancia
 {

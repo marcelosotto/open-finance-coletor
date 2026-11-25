@@ -162,18 +162,18 @@ description: "Lista de tarefas da spec 004: estado e agendamento"
 
 ### Tests for User Story 2 ⚠️
 
-- [ ] T030 [P] [US2] Escrever `tests/OpenFinance.Coletor.Testes.Integracao/Gateway/RegistroDeConsentimentosMongoTests.cs`:
+- [X] T030 [P] [US2] Escrever `tests/OpenFinance.Coletor.Testes.Integracao/Gateway/RegistroDeConsentimentosMongoTests.cs`:
   - um consentimento gravado resolve `serverOrgId`, `endpointUriPrefix`, `documentHash`, a versão e as contas;
   - um `REJECTED` resolve do mesmo jeito (US2, cenário 2);
   - um desconhecido devolve nulo;
   - a projeção não lê campos além dos necessários.
-- [ ] T031 [P] [US2] Escrever `tests/OpenFinance.Coletor.Testes.Integracao/Coleta/TrocaDaChaveTests.cs`: a troca da versão ativa grava o pedido de lista inteira, e a conferência seguinte regrava os pseudônimos na versão nova (FR-007, US2, cenário 4)
+- [X] T031 [P] [US2] Escrever `tests/OpenFinance.Coletor.Testes.Integracao/Coleta/TrocaDaChaveTests.cs`: a troca da versão ativa grava o pedido de lista inteira, e a conferência seguinte regrava os pseudônimos na versão nova (FR-007, US2, cenário 4)
 
 ### Implementation for User Story 2
 
-- [ ] T032 [US2] Implementar `RegistroDeConsentimentosMongo` em `src/OpenFinance.Coletor.Infra/Consentimentos/RegistroDeConsentimentosMongo.cs` ([R11](research.md#r11-registro-de-consentimentos-do-gateway))
-- [ ] T033 [US2] Em `src/OpenFinance.Coletor.Host/Gateway/ComposicaoDoGateway.cs` e `src/OpenFinance.Coletor.Captura/Gateway/ExtensoesDoGateway.cs`: com `Coletor:Mongo` configurado, o gateway usa o `RegistroDeConsentimentosMongo` dentro do `RegistroComCache`. O arquivo de teste fica só para os testes da spec 003. A troca da versão ativa, no `OnChange` das versões, grava o pedido de lista inteira quando o papel `coleta` está ligado
-- [ ] T034 [US2] Atualizar os testes de aceitação do gateway em `tests/OpenFinance.Coletor.Testes.Aceitacao/Passos/ContextoDoGateway.cs` para gravar os consentimentos no MongoDB. Os cenários da spec 003 continuam verdes
+- [X] T032 [US2] Implementar `RegistroDeConsentimentosMongo` em `src/OpenFinance.Coletor.Infra/Consentimentos/RegistroDeConsentimentosMongo.cs` ([R11](research.md#r11-registro-de-consentimentos-do-gateway))
+- [X] T033 [US2] Em `src/OpenFinance.Coletor.Host/Gateway/ComposicaoDoGateway.cs` e `src/OpenFinance.Coletor.Captura/Gateway/ExtensoesDoGateway.cs`: com `Coletor:Mongo` configurado, o gateway usa o `RegistroDeConsentimentosMongo` dentro do `RegistroComCache`. O arquivo de teste fica só para os testes da spec 003. A troca da versão ativa, no `OnChange` das versões, grava o pedido de lista inteira quando o papel `coleta` está ligado
+- [X] T034 [US2] Provar o gateway com a base real. **Feito como teste de integração**, em `tests/OpenFinance.Coletor.Testes.Integracao/Gateway/RegistroDeConsentimentosMongoTests.cs` (`O_gateway_mede_com_a_base_e_o_revogado_continua_medido`): o `Host` com o gateway lê o MongoDB do Testcontainers. Os testes da spec 003 continuam com o arquivo de teste, pela opção `Coletor:Gateway:FonteDosConsentimentos = arquivo`, e seguem verdes
 
 **Checkpoint**: o gateway mede com a base real.
 
@@ -187,7 +187,7 @@ description: "Lista de tarefas da spec 004: estado e agendamento"
 
 ### Tests for User Story 3 ⚠️
 
-- [ ] T035 [P] [US3] Escrever `tests/OpenFinance.Coletor.Testes.Unidade/Dominio/Fluxos/PlanoDeFluxosTests.cs`:
+- [X] T035 [P] [US3] Escrever `tests/OpenFinance.Coletor.Testes.Unidade/Dominio/Fluxos/PlanoDeFluxosTests.cs`:
   - `AUTHORISED` com `RESOURCES_READ` → o fluxo `recursos`;
   - conta `AVAILABLE` com `transacoes` de Contas ligado → o fluxo, com o `_id` `transmissora:contas:resourceId:transacoes`;
   - as combinações do Esquema do Cenário de RN11;
@@ -195,15 +195,15 @@ description: "Lista de tarefas da spec 004: estado e agendamento"
   - família sem permissão → nenhum fluxo;
   - fluxo desligado na configuração → nasce `desligado`;
   - o `type` oficial de cada recurso vira a família certa.
-- [ ] T036 [P] [US3] Escrever `tests/OpenFinance.Coletor.Testes.Unidade/Dominio/Agendamento/VencimentoTests.cs`: `P1D`, `P6D`, `P7D` e `P1M` (fim de mês), e uma periodicidade inválida recusada na validação da configuração
-- [ ] T037 [P] [US3] Escrever `tests/OpenFinance.Coletor.Testes.Integracao/Coleta/FluxosTests.cs`:
+- [X] T036 [P] [US3] Escrever `tests/OpenFinance.Coletor.Testes.Unidade/Dominio/Agendamento/VencimentoTests.cs`: `P1D`, `P6D`, `P7D` e `P1M` (fim de mês), e uma periodicidade inválida recusada na validação da configuração
+- [X] T037 [P] [US3] Escrever `tests/OpenFinance.Coletor.Testes.Integracao/Coleta/FluxosTests.cs`:
   - garantir duas vezes não duplica (FR-014);
   - um recurso que some passa a `recursoDisponivel: false`;
   - uma revogação bloqueia todos os fluxos do consentimento, com o motivo;
   - uma versão nova com `expiraEm` no passado bloqueia com `consentimento_vencido`;
   - `BloquearVencidosAsync` bloqueia só os `ativo` e `desligado` vencidos, sem tocar os outros;
   - ligar um fluxo de novo não desbloqueia um `bloqueado`.
-- [ ] T038 [P] [US3] Escrever `tests/OpenFinance.Coletor.Testes.Integracao/Coleta/ReconciliadorTests.cs`, com o `IOptionsMonitor` trocado no teste:
+- [X] T038 [P] [US3] Escrever `tests/OpenFinance.Coletor.Testes.Integracao/Coleta/ReconciliadorTests.cs`, com o `IOptionsMonitor` trocado no teste:
   - desligar `faturas` tira os fluxos dele da fila em até 30 s, sem apagar;
   - ligar `pagamentos` começa a criar os fluxos em até 30 s e termina para todos os recursos já conhecidos, em lotes de 1.000 (SC-007). O tempo para 600.000 consentimentos (até 10 min) fica no teste de carga do T059;
   - uma entrada `recursos` em `Ligados` é recusada na validação, e o fluxo `recursos` continua existindo (FR-010);
@@ -211,11 +211,11 @@ description: "Lista de tarefas da spec 004: estado e agendamento"
 
 ### Implementation for User Story 3
 
-- [ ] T039 [US3] Implementar `ConfiguracaoDeFluxos`, `Familias`, `FluxoDesejado` e `PlanoDeFluxos` em `src/OpenFinance.Coletor.Dominio/Fluxos/`, e `Vencimento` em `src/OpenFinance.Coletor.Dominio/Agendamento/Vencimento.cs`
-- [ ] T040 [US3] Implementar `RepositorioDeFluxosMongo` (`GarantirAsync`, `AtualizarConsentimentoAsync` e `BloquearVencidosAsync`) em `src/OpenFinance.Coletor.Infra/Fluxos/RepositorioDeFluxosMongo.cs`, com o upsert `$setOnInsert` e o `updateMany` por `consentId` ([R4](research.md#r4-fluxos-um-documento-por-recurso--fluxo))
-- [ ] T041 [US3] Implementar `AplicacaoDeRecursos` em `src/OpenFinance.Coletor.Coleta/Fluxos/AplicacaoDeRecursos.cs`: grava os recursos no consentimento e garante os fluxos pelo plano. Na chegada de um consentimento `AUTHORISED`, o consumo e a conferência garantem o fluxo `recursos` (FR-010)
-- [ ] T042 [US3] Implementar `ReconciliadorDaConfiguracao` (`BackgroundService`, a cada 30 s) em `src/OpenFinance.Coletor.Coleta/Fluxos/ReconciliadorDaConfiguracao.cs`, com a configuração `Coletor:Fluxos` pelo `IOptionsMonitor` e o padrão da RN12 no `appsettings.json` do `Host` ([R10](research.md#r10-aplicar-o-resultado-de-recursos-e-mudar-a-configuração))
-- [ ] T043 [US3] Ligar os passos dos cenários RN11 e RN12 em `tests/OpenFinance.Coletor.Testes.Aceitacao/Passos/FluxosPassos.cs`
+- [X] T039 [US3] Implementar `ConfiguracaoDeFluxos`, `Familias`, `FluxoDesejado` e `PlanoDeFluxos` em `src/OpenFinance.Coletor.Dominio/Fluxos/`, e `Vencimento` em `src/OpenFinance.Coletor.Dominio/Agendamento/Vencimento.cs`
+- [X] T040 [US3] Implementar `RepositorioDeFluxosMongo` (`GarantirAsync`, `AtualizarConsentimentoAsync` e `BloquearVencidosAsync`) em `src/OpenFinance.Coletor.Infra/Fluxos/RepositorioDeFluxosMongo.cs`, com o upsert `$setOnInsert` e o `updateMany` por `consentId` ([R4](research.md#r4-fluxos-um-documento-por-recurso--fluxo))
+- [X] T041 [US3] Implementar `AplicacaoDeRecursos` em `src/OpenFinance.Coletor.Coleta/Fluxos/AplicacaoDeRecursos.cs`: grava os recursos no consentimento e garante os fluxos pelo plano. Na chegada de um consentimento `AUTHORISED`, o consumo e a conferência garantem o fluxo `recursos` (FR-010)
+- [X] T042 [US3] Implementar `ReconciliadorDaConfiguracao` (`BackgroundService`, a cada 30 s) em `src/OpenFinance.Coletor.Coleta/Fluxos/ReconciliadorDaConfiguracao.cs`, com a configuração `Coletor:Fluxos` pelo `IOptionsMonitor` e o padrão da RN12 no `appsettings.json` do `Host` ([R10](research.md#r10-aplicar-o-resultado-de-recursos-e-mudar-a-configuração))
+- [X] T043 [US3] Ligar os passos dos cenários RN11 e RN12 em `tests/OpenFinance.Coletor.Testes.Aceitacao/Passos/FluxosPassos.cs`
 
 **Checkpoint**: os fluxos certos existem, e só os elegíveis estão na fila.
 
@@ -229,7 +229,7 @@ description: "Lista de tarefas da spec 004: estado e agendamento"
 
 ### Tests for User Story 4 ⚠️
 
-- [ ] T044 [P] [US4] Escrever `tests/OpenFinance.Coletor.Testes.Unidade/Dominio/Agendamento/ElegibilidadeTests.cs`: cada condição do [filtro do claim](data-model.md#elegibilidade-do-claim) exclui o fluxo sozinha, e todas juntas o incluem
+- [X] T044 [P] [US4] Escrever `tests/OpenFinance.Coletor.Testes.Unidade/Dominio/Agendamento/ElegibilidadeTests.cs`: cada condição do [filtro do claim](data-model.md#elegibilidade-do-claim) exclui o fluxo sozinha, e todas juntas o incluem
 - [ ] T045 [P] [US4] Escrever `tests/OpenFinance.Coletor.Testes.Integracao/Coleta/ClaimConcorrenteTests.cs`:
   - 3 agendadores e 10.000 fluxos vencidos, com 0 fluxos trabalhados por dois ao mesmo tempo (SC-001);
   - 2 claims de teto 50 sobre 100 fluxos não se cruzam;
@@ -245,7 +245,7 @@ description: "Lista de tarefas da spec 004: estado e agendamento"
 
 ### Implementation for User Story 4
 
-- [ ] T048 [US4] Implementar `Elegibilidade` e `Lease` em `src/OpenFinance.Coletor.Dominio/Agendamento/`
+- [ ] T048 [US4] Implementar `Elegibilidade` (**já feita na US3**, para os cenários de RN11) e `Lease` em `src/OpenFinance.Coletor.Dominio/Agendamento/`
 - [ ] T049 [US4] Implementar `PegarAsync`, `RenovarAsync` e `GravarResultadoAsync` em `src/OpenFinance.Coletor.Infra/Fluxos/RepositorioDeFluxosMongo.cs`, com o laço de `findOneAndUpdate`, a ordem por `proximoVencimento` e o filtro `{ _id, leaseDono, leaseNumero }` ([R5](research.md#r5-claim-atômico-com-teto), [R6](research.md#r6-lease-renovação-e-cerca))
 - [ ] T050 [US4] Implementar `LacoDaTransmissora` em `src/OpenFinance.Coletor.Coleta/Agendamento/LacoDaTransmissora.cs`: claim, execução com concorrência limitada, renovação a cada 30 s com cancelamento ao perder o lease, gravação e espera curta
 - [ ] T051 [US4] Ligar os passos dos cenários RN20 e RN21 em `tests/OpenFinance.Coletor.Testes.Aceitacao/Passos/AgendamentoPassos.cs`
