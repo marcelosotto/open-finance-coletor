@@ -35,8 +35,8 @@ Funcionalidade: Capturar o tráfego Open Finance nas duas pontas
 
   # RN03
   Cenário: O registro traz os dados da chamada
-    Dado que a Instituição A chama o Banco Estável em "/accounts/v2/accounts/{accountId}/transactions" com o "x-fapi-interaction-id" "a1b2"
-    E o Banco Estável responde 200 com o "x-fapi-interaction-id" "a1b2"
+    Dado que a Instituição A chama o Banco Estável em "/accounts/v2/accounts/{accountId}/transactions" com o "x-fapi-interaction-id" "6f1c2b8e-1d4a-4c3b-9e2f-7a5b8c9d0e1f"
+    E o Banco Estável responde 200 com o "x-fapi-interaction-id" "6f1c2b8e-1d4a-4c3b-9e2f-7a5b8c9d0e1f"
     Quando o registro chega ao Coletor
     Então ele deve trazer método, URL, status, instantes de envio e de fim em UTC com milissegundos, tamanho, query string e "consentId"
     E deve trazer o "x-fapi-interaction-id" enviado e o recebido
@@ -68,7 +68,8 @@ Funcionalidade: Capturar o tráfego Open Finance nas duas pontas
     Quando o Coletor identifica o endpoint
     Então o evento "chamada.capturada" deve sair com o endpoint vazio e "unknownEndpoint" verdadeiro
 
-  # RN05
+  # RN05, RNF01. A meta de tempo é medida pela carga do gateway (quickstart da spec 003), não no CI.
+  @medido-pela-carga
   Cenário: A captura não bloqueia a chamada
     Dado que os dois ingestores estão fora do ar
     Quando a Instituição A chama o Banco Estável

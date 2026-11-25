@@ -10,8 +10,11 @@
     <ProjectReference Include="..\..\src\OpenFinance.Coletor.Contrato\OpenFinance.Coletor.Contrato.csproj" />
     <ProjectReference Include="..\..\src\OpenFinance.Coletor.Captura\OpenFinance.Coletor.Captura.csproj" />
     <ProjectReference Include="..\..\src\OpenFinance.Coletor.Infra\OpenFinance.Coletor.Infra.csproj" />
-    <ProjectReference Include="..\..\tools\OpenFinance.Coletor.Ferramentas\OpenFinance.Coletor.Ferramentas.csproj" />
+    <ProjectReference Include="..\..\tools\OpenFinance.Coletor.Ferramentas\OpenFinance.Coletor.Ferramentas.csproj" Aliases="ferramentas" />
     <ProjectReference Include="..\..\tools\OpenFinance.Coletor.IngestorFalso\OpenFinance.Coletor.IngestorFalso.csproj" />
+    <ProjectReference Include="../../tools/OpenFinance.Coletor.ProxyFalso/OpenFinance.Coletor.ProxyFalso.csproj" />
+    <ProjectReference Include="..\..\src\OpenFinance.Coletor.Pseudonimo\OpenFinance.Coletor.Pseudonimo.csproj" />
+    <ProjectReference Include="..\..\src\OpenFinance.Coletor.Host\OpenFinance.Coletor.Host.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
@@ -21,14 +24,18 @@
     <PackageReference Include="Reqnroll.xunit.v3" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <PackageReference Include="Testcontainers.MongoDb" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
   </ItemGroup>
   <ItemGroup>
     <ReqnrollFeatureFiles Include="..\..\docs\01-requisitos\gherkin\catalogo.feature" Link="Features\catalogo.feature" />
     <ReqnrollFeatureFiles Include="..\..\docs\01-requisitos\gherkin\contrato-de-envio.feature" Link="Features\contrato-de-envio.feature" />
     <ReqnrollFeatureFiles Include="..\..\docs\01-requisitos\gherkin\envio-aos-ingestores.feature" Link="Features\envio-aos-ingestores.feature" />
+    <ReqnrollFeatureFiles Include="..\..\docs\01-requisitos\gherkin\captura-de-trafego.feature" Link="Features\captura-de-trafego.feature" />
+    <ReqnrollFeatureFiles Include="..\..\docs\01-requisitos\gherkin\privacidade.feature" Link="Features\privacidade.feature" />
     <None Include="reqnroll.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../Compartilhado/*.cs" Link="Compartilhado/%(Filename)%(Extension)" />
+    <Compile Include="../Compartilhado/Gateway/*.cs" Link="Compartilhado/Gateway/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

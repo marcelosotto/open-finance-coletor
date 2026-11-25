@@ -4,7 +4,7 @@ Relacionados: [casos de uso](../01-requisitos/casos-de-uso/README.md) · [cenár
 
 **Antes de rodar:** aprovar os casos de uso da spec e responder as perguntas da coluna "Bloqueada por".
 
-**Andamento:** as specs 001 e 002 estão implementadas ([tarefas da 001](../../specs/001-fundacao-e-catalogo/tasks.md), [tarefas da 002](../../specs/002-contrato-e-envio/tasks.md)). Falta a proteção do branch `main`, feita pelo dono do repositório, e o aviso do contrato 0.5.0 aos dois Validadores.
+**Andamento:** as specs 001, 002 e 003 estão implementadas ([tarefas da 001](../../specs/001-fundacao-e-catalogo/tasks.md), [tarefas da 002](../../specs/002-contrato-e-envio/tasks.md), [tarefas da 003](../../specs/003-gateway-de-medicao/tasks.md)). Na 003, o gateway repassa ao proxy falso; a troca pelo Simulator espera ele aceitar o formato `{consentId}/{rota}`. Falta a proteção do branch `main`, feita pelo dono do repositório, e o aviso do contrato 0.5.0 e do gateway aos dois Validadores.
 
 | # | Spec | Casos de uso | Cenários Gherkin | Depende de | Bloqueada por | Comando |
 |---|---|---|---|---|---|---|

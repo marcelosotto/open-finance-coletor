@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# Imagem do Host do Coletor (worker da coleta e API de operação). O catálogo vai embutido no
+# Imagem do Host do Coletor (worker da coleta, API de operação e gateway de medição). O catálogo vai embutido no
 # assembly OpenFinance.Coletor.Catalogo, então a imagem não baixa as specs (research R3).
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build

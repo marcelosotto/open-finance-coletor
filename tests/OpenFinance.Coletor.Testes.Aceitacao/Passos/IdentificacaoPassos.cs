@@ -6,7 +6,7 @@ namespace OpenFinance.Coletor.Testes.Aceitacao.Passos;
 
 /// <summary>Passos dos cenários RN04 de catalogo.feature.</summary>
 [Binding]
-public sealed class IdentificacaoPassos
+public sealed class IdentificacaoPassos(ContextoDoGateway gateway)
 {
     private const string PrefixoDoTeste = "/open-banking/teste/v1";
 
@@ -38,7 +38,17 @@ public sealed class IdentificacaoPassos
     }
 
     [When("o Coletor identifica o endpoint")]
-    public void QuandoIdentifica() => Identificar(_metodo, _url);
+    public async Task QuandoIdentifica()
+    {
+        if (gateway.ChamadaPendente is not null)
+        {
+            // captura-de-trafego.feature (RN04): a identificação acontece na medição de uma chamada pelo gateway.
+            await gateway.ExecutarPendenteAsync();
+            return;
+        }
+
+        Identificar(_metodo, _url);
+    }
 
     [When("o Coletor identifica {string}")]
     public void QuandoIdentificaOCaminho(string caminho) => Identificar("GET", _prefixo + caminho);

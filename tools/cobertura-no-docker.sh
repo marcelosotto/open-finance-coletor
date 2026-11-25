@@ -32,4 +32,4 @@ dotnet build OpenFinance.Coletor.slnx --no-restore -warnaserror -v q
 $ferramenta specs verificar
 $ferramenta catalogo conferir
 dotnet test OpenFinance.Coletor.slnx --no-build --collect:"XPlat Code Coverage"
-$ferramenta cobertura conferir --relatorios "tests/**/coverage.cobertura.xml" --filtro-dominio "OpenFinance.Coletor.Dominio.*;OpenFinance.Coletor.Catalogo.Dominio.*;OpenFinance.Coletor.Captura.Envio.Dominio.*;OpenFinance.Coletor.Contrato.Eventos.*;OpenFinance.Coletor.Contrato.IdDoEvento"
+$ferramenta cobertura conferir --relatorios "tests/**/coverage.cobertura.xml" --filtro-dominio "OpenFinance.Coletor.Dominio.*;OpenFinance.Coletor.Catalogo.Dominio.*;OpenFinance.Coletor.Captura.Envio.Dominio.*;OpenFinance.Coletor.Contrato.Eventos.*;OpenFinance.Coletor.Contrato.IdDoEvento;OpenFinance.Coletor.Captura.Gateway.Dominio.*;OpenFinance.Coletor.Pseudonimo.Dominio.*"

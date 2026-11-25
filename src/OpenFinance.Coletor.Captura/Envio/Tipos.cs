@@ -16,6 +16,7 @@ public enum MotivoDeDescarte
     LoteInvalido,
     EventoGrandeDemais,
     EnvioFalhou,
+    ContextoIncompleto,
 }
 
 /// <summary>Textos dos motivos e dos destinos.</summary>
@@ -28,6 +29,7 @@ public static class Textos
         MotivoDeDescarte.RecusadoIngestor => "recusado_ingestor",
         MotivoDeDescarte.LoteInvalido => "lote_invalido",
         MotivoDeDescarte.EventoGrandeDemais => "evento_grande_demais",
+        MotivoDeDescarte.ContextoIncompleto => "contexto_incompleto",
         _ => "envio_falhou",
     };
 
