@@ -166,7 +166,11 @@ Como analista de engenharia, quero consultar as transações, faturas e pagament
 - **FR-004**: O fluxo `recursos` MUST chamar a API de Recursos do consentimento, paginar e aplicar o resultado pelo passo da spec 004 ([RN11](../../docs/01-requisitos/regras-de-negocio.md#rn11)).
 - **FR-005**: Cada requisição MUST levar um `x-fapi-interaction-id` novo, UUID, e ser capturada com a origem `coleta`. As páginas de uma consulta MUST compartilhar o `correlationId` ([RN05a](../../docs/01-requisitos/regras-de-negocio.md#rn05a), [RN10](../../docs/01-requisitos/regras-de-negocio.md#rn10)).
 - **FR-006**: A data coberta MUST avançar só quando todas as páginas e o resumo da coleta forem aceitos pelos dois ingestores. Uma coleta interrompida MUST recomeçar da primeira página da mesma janela ([RN16](../../docs/01-requisitos/regras-de-negocio.md#rn16), [RN62](../../docs/01-requisitos/regras-de-negocio.md#rn62)).
-- **FR-007**: A execução MUST devolver um desfecho: `sucesso`, `sem_cota`, `limite_mensal` (423), `aguardando_retry` (429), `falha_transitoria`, `timeout`, `paginacao_recusada`, `nao_autorizado` ou `falha_no_envio`. Cada desfecho MUST marcar o próximo vencimento pela regra dele. A contagem de falhas, o backoff e a quarentena são da spec 006.
+- **FR-007**: A execução MUST devolver um desfecho: `sucesso`, `sem_cota`, `limite_mensal` (423), `aguardando_retry` (429), `falha_transitoria`, `timeout`, `paginacao_recusada`, `nao_autorizado` ou `falha_no_envio`. Cada desfecho MUST marcar o próximo vencimento pela regra dele:
+  - `sucesso`: a periodicidade do fluxo;
+  - `sem_cota` e `limite_mensal`: o início do mês seguinte;
+  - `aguardando_retry`: o `Retry-After` (sem ele, 60 s);
+  - `falha_transitoria`, `timeout`, `paginacao_recusada`, `nao_autorizado` e `falha_no_envio`: 5 minutos, o primeiro passo do backoff da [RN50](../../docs/01-requisitos/regras-de-negocio.md#rn50), até a spec 006 trazer a contagem de falhas, o backoff completo e a quarentena.
 - **FR-008**: Uma versão de endpoint desligada para a coleta por configuração MUST NOT ser usada pela coleta. A captura do gateway não muda ([RN92](../../docs/01-requisitos/regras-de-negocio.md#rn92)).
 
 **TPM**

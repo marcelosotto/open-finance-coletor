@@ -11,7 +11,7 @@ O limite de tráfego oficial vale por endpoint e por origem ([RN30](../01-requis
 A cota mensal vale por endpoint, objeto, cliente e receptora. A receptora é a instituição inteira, não só o Coletor ([RN35](../01-requisitos/regras-de-negocio.md#rn35)). O usuário decidiu que os produtos vêm primeiro.
 
 ## Decisão
-- **TPM:** token bucket no Redis por **transmissora × endpoint**. O ritmo é o TPM da tabela oficial × uma fração configurável (padrão 0,9), com rajada de 1 s. A coleta pede uma ficha antes de cada requisição.
+- **TPM:** um contador no Redis por **transmissora × endpoint × minuto cheio**, como define a [RN32](../01-requisitos/regras-de-negocio.md#rn32). O teto é o TPM da tabela oficial × uma fração configurável (padrão 0,9). A coleta pede uma ficha antes de cada requisição e, sem ficha, espera o minuto seguinte. *Ajustado na spec 005:* o token bucket com rajada de 1 s da primeira versão desta ADR foi trocado pelo contador por minuto, que segue a RN32 ao pé da letra e não precisa de script.
 - **Cota:** reservada antes da primeira página, por transmissora × endpoint × objeto × cliente × mês ([RN34](../01-requisitos/regras-de-negocio.md#rn34)). Valem dois tetos, ambos configuráveis:
   - a coleta ativa usa no máximo **20%** da cota mensal, contando as repetições;
   - a coleta para quando o consumo total da instituição, dela e dos produtos, chega a **70%** da cota.
