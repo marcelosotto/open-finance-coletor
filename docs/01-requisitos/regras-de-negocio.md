@@ -40,6 +40,7 @@ Relacionados: [casos de uso](casos-de-uso/README.md) · [requisitos](requisitos.
 ### Fluxos da coleta ativa
 | Família | Fluxo | Chamadas | Filtro de data | Periodicidade padrão |
 |---|---|---|---|---|
+| Recursos | `recursos` | `/resources` do consentimento ([RN11](#rn11)) | — (sem filtro de data) | Diária |
 | Contas | `transacoes` | `/accounts/{accountId}/transactions` e `/transactions-current` | `fromBookingDate` / `toBookingDate` | Diária |
 | Cartão | `transacoes` | `/accounts/{creditCardAccountId}/transactions` e `/transactions-current` | `fromTransactionDate` / `toTransactionDate` | 6 dias |
 | Cartão | `faturas` | `/accounts/{creditCardAccountId}/bills` | `fromDueDate` / `toDueDate` | Mensal |

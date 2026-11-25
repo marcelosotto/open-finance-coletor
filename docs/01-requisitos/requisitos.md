@@ -8,7 +8,7 @@ Documentos relacionados: [Regras de negócio](regras-de-negocio.md) · [Casos de
 | <a id="rf01"></a>RF01 | O gateway de medição captura toda chamada Open Finance que a instituição faz como receptora (`CLIENT`), passando por ele a caminho do proxy do fornecedor | [UC01](casos-de-uso/README.md#uc01) |
 | <a id="rf02"></a>RF02 | Pendente ([Q19](../07-gerenciamento/perguntas.md#q19)): captura das chamadas que a instituição recebe como transmissora (`SERVER`). Fora da primeira versão | [UC02](casos-de-uso/README.md#uc02) |
 | <a id="rf03"></a>RF03 | O Coletor identifica o endpoint pelo template da spec oficial, com versão, família e classe | [UC01](casos-de-uso/README.md#uc01), [UC11](casos-de-uso/README.md#uc11) |
-| <a id="rf04"></a>RF04 | O Coletor mantém a lista de recursos a coletar a partir dos eventos do sistema de consentimentos, com conferência periódica | [UC03](casos-de-uso/README.md#uc03) |
+| <a id="rf04"></a>RF04 | O Coletor mantém a lista de consentimentos a partir dos eventos do sistema de consentimentos, com conferência periódica, e descobre os recursos de cada um pela API de Recursos | [UC03](casos-de-uso/README.md#uc03) |
 | <a id="rf05"></a>RF05 | O Coletor agenda cada fluxo e o coleta com claim e lease, sem duplicar trabalho entre instâncias | [UC04](casos-de-uso/README.md#uc04) |
 | <a id="rf06"></a>RF06 | O Coletor coleta cada fluxo respeitando a janela, o TPM e a cota mensal oficiais, com os produtos em primeiro lugar na cota | [UC05](casos-de-uso/README.md#uc05) |
 | <a id="rf07"></a>RF07 | O Coletor pagina pelo `links.next` oficial e emite o resumo da paginação | [UC06](casos-de-uso/README.md#uc06) |
