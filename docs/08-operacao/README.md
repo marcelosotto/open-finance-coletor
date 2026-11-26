@@ -155,7 +155,7 @@ O gateway conta o consumo dos produtos na cota da instituição e, numa falha, s
 Alertas sugeridos até a spec 007: qualquer `coletor.consentimentos.conferencia.falhas` em duas rodadas seguidas; `coletor.consentimentos.ausentes` acima de zero; `coletor.consentimentos.versoes` com `evento_invalido`; `coletor.fluxos.gravacoes_recusadas` crescendo; `coletor.fluxos.vencidos` de uma transmissora parado em alta; `coletor.coleta.coletas` com `falha_no_envio`; `coletor.coleta.esperas_de_ficha` crescendo sem parar; qualquer `coletor.coleta.parametros_invalidos` (defeito nosso, alerta o time na hora); qualquer `coletor.coleta.token_recusado` (credencial do proxy); `coletor.coleta.quarentenas` de uma transmissora acima do normal; `coletor.coleta.bloqueios` com `nao_autorizado` em muitos fluxos de uma transmissora.
 
 ## Saúde do Coletor (spec 007)
-O lado do Coletor no [UC10](../01-requisitos/casos-de-uso/README.md#uc10): o que ele grava e calcula. As telas ficam no back-office, e a API HTTP (`GET /api/v1/saude`, `/saude/series` e `/alertas`) é da spec 008, com o mesmo cálculo.
+O lado do Coletor no [UC10](../01-requisitos/casos-de-uso/README.md#uc10): o que ele grava e calcula. As telas ficam no back-office, que lê pela API de operação (`GET /api/v1/saude`, `/saude/series` e `/alertas`, abaixo), com o mesmo cálculo.
 
 - **Sinal de vida:** toda instância, em qualquer papel, grava `instancias` a cada 30 s, com os papéis e a hora do último ciclo do agendador. No desligamento normal, grava `paradaEm`. Ativa é sinal há até 2 minutos e sem parada ([RN80](../01-requisitos/regras-de-negocio.md#rn80)).
 - **Contagens por minuto:** cada processo ouve os próprios contadores (tabelas acima) e soma, a cada 5 s, no hash `saude:{minuto}` do Redis, que expira em 2 h. Por isso `coletor.coleta.coletas` e `coletor.coleta.requisicoes` ganharam a dimensão `transmissora`, e o laço soma `coletor.agendamento.ciclos`. Com o Redis fora, as somas esperam na memória e as colunas da última hora saem zeradas; a coleta não para.
@@ -171,12 +171,39 @@ O lado do Coletor no [UC10](../01-requisitos/casos-de-uso/README.md#uc10): o que
 
 O amarelo maior ou igual ao vermelho impede a subida. As métricas novas são `coletor.saude.alertas` (`tipo`, `nivel`, `acao`) e `coletor.saude.fotos`. Os logs com nome próprio são `Saude.AlertaAberto` (aviso), `Saude.AlertaResolvido` (informação), `Saude.FotoFalhou` (erro), `Saude.ContagemAdiada` e `Saude.SinalFalhou` (aviso). Nenhum registro da saúde leva documento, conta, pseudônimo ou token.
 
-Até a API da spec 008, a ferramenta mostra a saúde, com `Coletor__Mongo__Conexao` e `Coletor__Redis__Conexao` ou por opção:
+A ferramenta também mostra a saúde, com `Coletor__Mongo__Conexao` e `Coletor__Redis__Conexao` ou por opção:
 
 ```powershell
 dotnet run --project tools/OpenFinance.Coletor.Ferramentas -- saude
 dotnet run --project tools/OpenFinance.Coletor.Ferramentas -- saude series --de 2026-11-25T08:00:00Z --ate 2026-11-25T09:00:00Z --transmissora <id>
 dotnet run --project tools/OpenFinance.Coletor.Ferramentas -- saude alertas --estado aberto --nivel vermelho
+```
+
+## API de operação (spec 008)
+A API do [UC16](../01-requisitos/casos-de-uso/README.md#uc16) e do [UC17](../01-requisitos/casos-de-uso/README.md#uc17), para o BFF do back-office. O contrato é o [OpenAPI](../../openapi/coletor-operacao.yaml), servido em `/swagger/coletor-operacao.yaml`, com a Swagger UI em `/swagger`.
+
+- **Onde roda:** nas instâncias com o papel `operacao`, no prefixo `/api/v1`. Listado em `Coletor:Papeis`, o papel exige `Coletor:Operacao:Token`; com a lista vazia, a API só sobe com o token configurado. No compose, na porta 8180, com o token `token-de-servico-local`.
+- **Autenticação:** `Authorization: Bearer` com o token em `/api/v1` e `/swagger`; sem ele, 401 em problem+json. `/saude/vivo` e `/saude/pronto` continuam sem autenticação. A troca por mTLS é do time de infra ([Q15](../07-gerenciamento/perguntas.md#q15)).
+- **Seções da configuração:** `fluxos`, `cota`, `filtro-mqd`, `semaforo`, `coleta` e `destinos-de-alerta`, no MongoDB com versão e histórico. Toda instância relê a cada `Coletor:Operacao:Releitura` (30 s) e aplica sem reiniciar:
+  - a coleta usa os tetos da cota, a fração do TPM, o timeout, o teto por rodada e o lease;
+  - o gateway usa o filtro do MQD; até a primeira leitura da seção `filtro-mqd`, usa `Coletor:FiltroMqd`;
+  - a saúde usa os limites do semáforo.
+
+  Uma seção inválida gravada por fora é recusada com log, e o valor anterior continua.
+- **Transmissoras:** `ativa` falso tira os fluxos da transmissora do claim em até 30 s; a coleta em curso termina.
+- **Canais de alerta:** `Coletor:Operacao:CanaisDeAlerta` lista as referências aceitas em `destinos-de-alerta`.
+- **Reativação:** a da spec 006. Numa instância sem o proxy da coleta, os bloqueados voltam `sem_resposta`.
+
+| Opção | Padrão |
+|---|---|
+| `Coletor:Operacao:Token` | — (obrigatório no papel `operacao`) |
+| `Coletor:Operacao:CanaisDeAlerta` | `[]` |
+| `Coletor:Operacao:Releitura` | `00:00:30` |
+
+Os logs com nome próprio são `Configuracao.SecaoAplicada` (informação), `Configuracao.SecaoRecusada` (erro), `Configuracao.LeituraFalhou` e `Operacao.TokenRecusado` (aviso). O corpo da consulta de consentimentos nunca vai para log nem trace ([RN88](../01-requisitos/regras-de-negocio.md#rn88)), e o token nunca é logado.
+
+```powershell
+curl.exe -H "Authorization: Bearer token-de-servico-local" -H "X-Usuario: helena" -H "X-Perfil: configuracao" http://localhost:8180/api/v1/configuracao/cota
 ```
 
 ## Saúde do processo e portão de merge

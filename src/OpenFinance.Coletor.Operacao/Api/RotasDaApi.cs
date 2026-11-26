@@ -1,0 +1,507 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using OpenFinance.Coletor.Coleta.Configuracao;
+using OpenFinance.Coletor.Coleta.Fluxos;
+using OpenFinance.Coletor.Coleta.Operacao;
+using OpenFinance.Coletor.Coleta.Saude;
+using OpenFinance.Coletor.Dominio.Configuracao;
+using OpenFinance.Coletor.Dominio.Fluxos;
+using OpenFinance.Coletor.Dominio.Saude;
+
+namespace OpenFinance.Coletor.Operacao.Api;
+
+/// <summary>As rotas de <c>/api/v1</c> (UC16, UC17, openapi/coletor-operacao.yaml).</summary>
+public static class RotasDaApi
+{
+    public const int LimitePadrao = 100;
+    public const int LimiteMaximo = 500;
+    public const int TetoDaReativacao = 500;
+
+    public static void MapearApi(this IEndpointRouteBuilder app)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+        var api = app.MapGroup("/api/v1").AddEndpointFilter(async (contexto, proximo) =>
+        {
+            try
+            {
+                return await proximo(contexto).ConfigureAwait(false);
+            }
+            catch (Exception erro) when (Problemas.De(contexto.HttpContext, erro) is not null)
+            {
+                return Problemas.De(contexto.HttpContext, erro);
+            }
+        });
+
+        api.MapPost("/consentimentos/consultas", ConsultarAsync);
+        api.MapGet("/saude", (Delegate)SaudeAsync);
+        api.MapGet("/saude/series", SeriesAsync);
+        api.MapGet("/fluxos", FluxosAsync);
+        api.MapPost("/fluxos/reativacoes", (Delegate)ReativarAsync);
+        api.MapGet("/auditoria", AuditoriaAsync);
+        api.MapGet("/configuracao/historico", HistoricoAsync);
+        api.MapGet("/configuracao/{secao}", LerSecaoAsync);
+        api.MapPut("/configuracao/{secao}", MudarSecaoAsync);
+        api.MapGet("/transmissoras", TransmissorasAsync);
+        api.MapPost("/transmissoras", CadastrarAsync);
+        api.MapGet("/transmissoras/{organisationId}", TransmissoraAsync);
+        api.MapPatch("/transmissoras/{organisationId}", MudarTransmissoraAsync);
+        api.MapGet("/alertas", AlertasAsync);
+    }
+
+    // ---------- Consentimentos (UC16)
+
+    private sealed record HashDoPedido(string Hash, string HmacKeyVersion);
+
+    private sealed record PedidoDeConsulta(
+        IReadOnlyList<HashDoPedido>? DocumentHashes = null,
+        IReadOnlyList<HashDoPedido>? AccountHashes = null,
+        string? ConsentId = null,
+        int? Limite = null,
+        string? Cursor = null);
+
+    private static async Task<IResult> ConsultarAsync(HttpContext contexto, IConsultaDeConsentimentos consulta, TimeProvider relogio)
+    {
+        // O corpo traz pseudônimos: nunca vai para log, trace nem métrica (RN88).
+        var pedido = await LerCorpoAsync<PedidoDeConsulta>(contexto).ConfigureAwait(false);
+        var erros = new List<ErroDeCampo>();
+        var criterios = (pedido.DocumentHashes is not null ? 1 : 0) + (pedido.AccountHashes is not null ? 1 : 0) + (pedido.ConsentId is not null ? 1 : 0);
+        if (criterios != 1)
+        {
+            erros.Add(new("criterio", "mande exatamente um critério: documentHashes, accountHashes ou consentId."));
+        }
+
+        Hashes(erros, "documentHashes", pedido.DocumentHashes);
+        Hashes(erros, "accountHashes", pedido.AccountHashes);
+        if (pedido.ConsentId is { } id && string.IsNullOrWhiteSpace(id))
+        {
+            erros.Add(new("consentId", "o consentId não pode ser vazio."));
+        }
+
+        var limite = pedido.Limite ?? LimitePadrao;
+        if (limite is < 1 or > LimiteMaximo)
+        {
+            erros.Add(new("limite", $"o limite vai de 1 a {LimiteMaximo}."));
+        }
+
+        if (erros.Count > 0)
+        {
+            throw new ValorInvalidoException(erros);
+        }
+
+        const string rota = "consentimentos";
+        var pagina = await consulta.ConsultarAsync(
+            new CriterioDaConsulta(Converter(pedido.DocumentHashes), Converter(pedido.AccountHashes), pedido.ConsentId),
+            limite,
+            Cursor.Ler(rota, pedido.Cursor),
+            relogio.GetUtcNow(),
+            contexto.RequestAborted).ConfigureAwait(false);
+        return Results.Ok(Lista(rota, pagina, c => new
+        {
+            consentId = c.ConsentId,
+            transmissora = new { organisationId = c.OrganisationId, nome = c.NomeDaTransmissora },
+            status = c.Status,
+            permissions = c.Permissions,
+            atualizadoEm = Data(c.AtualizadoEm),
+            rejection = c.Rejection is { } r ? new { rejectedBy = r.RejectedBy, reason = new { code = r.Code } } : null,
+            recursos = c.Recursos.Select(x => new { resourceId = x.ResourceId, type = x.Type, status = x.Status }),
+            fluxos = c.Fluxos.Select(Fluxo),
+        }, c => c.ConsentId));
+    }
+
+    private static void Hashes(List<ErroDeCampo> erros, string campo, IReadOnlyList<HashDoPedido>? hashes)
+    {
+        if (hashes is null)
+        {
+            return;
+        }
+
+        if (hashes.Count is 0 or > 10)
+        {
+            erros.Add(new(campo, "mande de 1 a 10 pseudônimos, um por versão da chave."));
+        }
+
+        if (hashes.Any(h => h.Hash is null || h.Hash.Length != 64 || !h.Hash.All(char.IsAsciiHexDigitLower) || string.IsNullOrWhiteSpace(h.HmacKeyVersion)))
+        {
+            erros.Add(new(campo, "cada item precisa de hash com 64 hexadecimais minúsculos e hmacKeyVersion."));
+        }
+    }
+
+    private static List<HashComVersao>? Converter(IReadOnlyList<HashDoPedido>? hashes) => hashes?.Select(h => new HashComVersao(h.Hash, h.HmacKeyVersion)).ToList();
+
+    // ---------- Saúde e alertas (UC10)
+
+    private static async Task<IResult> SaudeAsync(HttpContext contexto)
+    {
+        var painel = contexto.RequestServices.GetService<PainelDeSaude>() ?? throw new IndisponivelException("a saúde roda nas instâncias com o papel coleta.");
+        var saude = await painel.CalcularAsync(contexto.RequestAborted).ConfigureAwait(false);
+        return Results.Ok(new
+        {
+            semaforo = saude.Semaforo.Texto(),
+            motivo = saude.Motivo,
+            atualizadoEm = Data(saude.AtualizadoEm),
+            transmissoras = saude.Transmissoras.Select(t => new
+            {
+                organisationId = t.OrganisationId,
+                nome = t.Nome,
+                cor = t.Cor.Texto(),
+                vencidos = t.Vencidos,
+                atrasoMinutos = t.AtrasoMinutos,
+                coletasUltimaHora = t.ColetasUltimaHora,
+                respostas429 = t.Respostas429,
+                respostas423 = t.Respostas423,
+                respostas529 = t.Respostas529,
+                taxaDeErro = t.TaxaDeErro,
+                emQuarentena = t.EmQuarentena,
+                bloqueados = t.Bloqueados,
+            }),
+            captura = new { chamadasPorResultado = saude.Captura.ChamadasPorResultado, descartesPorMotivo = saude.Captura.DescartesPorMotivo },
+            envio = new
+            {
+                aceitesPorDestino = saude.Envio.AceitesPorDestino,
+                recusasPorDestino = saude.Envio.RecusasPorDestino,
+                descartesPorMotivo = saude.Envio.DescartesPorMotivo,
+                bufferTamanho = saude.Envio.BufferTamanho,
+                bufferIdadeMaisAntigoSegundos = saude.Envio.BufferIdadeMaisAntigoSegundos,
+            },
+            baseDeTransacoes = new { gravadosUltimaHora = saude.BaseDeTransacoes.Gravadas, falhasUltimaHora = saude.BaseDeTransacoes.Falhas },
+            instancias = new { ativas = saude.InstanciasAtivas, paradas = saude.InstanciasParadas },
+        });
+    }
+
+    private static async Task<IResult> SeriesAsync(HttpContext contexto, string? de, string? ate, string? transmissora)
+    {
+        var painel = contexto.RequestServices.GetService<PainelDeSaude>() ?? throw new IndisponivelException("a saúde roda nas instâncias com o papel coleta.");
+        var inicio = DataDoPedido("de", de);
+        var fim = DataDoPedido("ate", ate);
+        if (JanelaDaSerie.Validar(inicio, fim) is { } erro)
+        {
+            throw new ValorInvalidoException([new ErroDeCampo("ate", erro)]);
+        }
+
+        var pontos = await painel.SerieAsync(inicio, fim, transmissora, contexto.RequestAborted).ConfigureAwait(false);
+        return Results.Ok(new
+        {
+            itens = pontos.Select(p => new
+            {
+                em = Data(p.Em),
+                vencidos = p.Vencidos,
+                coletasPorMinuto = p.Coletas,
+                bufferTamanho = p.BufferTamanho,
+                bufferIdadeMaisAntigoSegundos = p.BufferIdadeSegundos,
+            }),
+        });
+    }
+
+    private static async Task<IResult> AlertasAsync(HttpContext contexto, IAlertasPaginados alertas, string? estado, string? nivel, string? limite, string? cursor)
+    {
+        if (estado is not null and not ("aberto" or "resolvido"))
+        {
+            throw new ValorInvalidoException([new ErroDeCampo("estado", "use aberto ou resolvido.")]);
+        }
+
+        if (nivel is not null and not ("vermelho" or "amarelo" or "informativo"))
+        {
+            throw new ValorInvalidoException([new ErroDeCampo("nivel", "use vermelho, amarelo ou informativo.")]);
+        }
+
+        const string rota = "alertas";
+        var pagina = await alertas.ListarAsync(estado, nivel, Limite(limite), Cursor.Ler(rota, cursor), contexto.RequestAborted).ConfigureAwait(false);
+        return Results.Ok(Lista(rota, pagina, a => new
+        {
+            alertaId = a.AlertaId,
+            tipo = a.Tipo,
+            nivel = a.Nivel,
+            estado = a.Estado,
+            abertoEm = Data(a.AbertoEm),
+            resolvidoEm = Data(a.ResolvidoEm),
+            transmissora = a.Transmissora,
+            detalhe = a.Detalhe,
+        }, a => string.Create(CultureInfo.InvariantCulture, $"{a.AbertoEm.ToUnixTimeMilliseconds()}|{a.AlertaId}")));
+    }
+
+    // ---------- Fluxos e auditoria (UC08, C-06)
+
+    private sealed record PedidoDeReativacaoDaApi(IReadOnlyList<string> FluxoIds);
+
+    private static async Task<IResult> FluxosAsync(HttpContext contexto, IFluxosParados fluxos, TimeProvider relogio, string? estado, string? transmissora, string? familia, string? limite, string? cursor)
+    {
+        if (estado is not (EstadosDoFluxo.EmQuarentena or EstadosDoFluxo.Bloqueado))
+        {
+            throw new ValorInvalidoException([new ErroDeCampo("estado", "use em_quarentena ou bloqueado.")]);
+        }
+
+        const string rota = "fluxos";
+        var pagina = await fluxos.ListarAsync(estado, transmissora, familia, Limite(limite), Cursor.Ler(rota, cursor), relogio.GetUtcNow(), contexto.RequestAborted).ConfigureAwait(false);
+        return Results.Ok(Lista(rota, pagina, Fluxo, f => f.FluxoId));
+    }
+
+    private static async Task<IResult> ReativarAsync(HttpContext contexto)
+    {
+        var autoria = Cabecalhos.Autoria(contexto);
+        var pedido = await LerCorpoAsync<PedidoDeReativacaoDaApi>(contexto).ConfigureAwait(false);
+        if (pedido.FluxoIds is null || pedido.FluxoIds.Count is 0 or > TetoDaReativacao || pedido.FluxoIds.Any(string.IsNullOrWhiteSpace))
+        {
+            throw new ValorInvalidoException([new ErroDeCampo("fluxoIds", $"mande de 1 a {TetoDaReativacao} fluxoIds, sem vazios.")]);
+        }
+
+        var reativacao = contexto.RequestServices.GetService<IReativacaoDeFluxos>()
+            ?? throw new IndisponivelException("a reativação roda nas instâncias com o papel coleta e o proxy configurado.");
+        var ids = pedido.FluxoIds.Distinct(StringComparer.Ordinal).ToList();
+        var resultados = await reativacao.ReativarAsync(
+            new PedidoDeReativacao(new FiltroDeFluxos(Ids: ids), autoria.Usuario, autoria.Motivo, autoria.CorrelationId, autoria.Perfil, autoria.Aprovador, autoria.PropostaId),
+            contexto.RequestAborted).ConfigureAwait(false);
+        var porId = resultados.ToDictionary(r => r.FluxoId, r => r.Resultado, StringComparer.Ordinal);
+        return Results.Ok(new
+        {
+            resultados = ids.Select(id => new { fluxoId = id, resultado = porId.GetValueOrDefault(id) ?? ResultadosDaReativacao.NaoEncontrado }),
+        });
+    }
+
+    private static async Task<IResult> AuditoriaAsync(HttpContext contexto, ILeituraDaAuditoria auditoria, string? fluxoId, string? limite, string? cursor)
+    {
+        if (string.IsNullOrWhiteSpace(fluxoId))
+        {
+            throw new ValorInvalidoException([new ErroDeCampo("fluxoId", "o fluxoId é obrigatório.")]);
+        }
+
+        var rota = "auditoria:" + fluxoId;
+        var pagina = await auditoria.ListarAsync(fluxoId, Limite(limite), Cursor.Ler(rota, cursor), contexto.RequestAborted).ConfigureAwait(false);
+        return Results.Ok(Lista(rota, pagina, r => new
+        {
+            id = r.Id,
+            chave = r.FluxoId,
+            acao = r.Acao,
+            usuario = r.Usuario,
+            perfil = r.Perfil,
+            motivo = r.Motivo,
+            aprovador = r.Aprovador,
+            propostaId = r.PropostaId,
+            correlationId = r.CorrelationId,
+            antes = Json(r.AntesJson),
+            depois = Json(r.DepoisJson),
+            em = Data(r.Em),
+        }, r => string.Create(CultureInfo.InvariantCulture, $"{r.Em.ToUnixTimeMilliseconds()}|{r.Id}")));
+    }
+
+    private static object Fluxo(FluxoConsultado f) => new
+    {
+        fluxoId = f.FluxoId,
+        transmissora = f.Transmissora,
+        consentId = f.ConsentId,
+        resourceId = f.ResourceId,
+        familia = f.Familia,
+        fluxo = f.Fluxo,
+        estado = f.Estado,
+        dataCoberta = f.DataCoberta,
+        ultimaColetaEm = Data(f.UltimaColetaEm),
+        ultimoDesfecho = f.UltimoDesfecho,
+        ultimoCodigoDeErro = f.UltimoCodigoDeErro,
+        falhasSeguidas = f.FalhasSeguidas,
+        proximoVencimento = Data(f.ProximoVencimento),
+        atrasoMinutos = f.AtrasoMinutos,
+    };
+
+    // ---------- Configuração (UC17)
+
+    private static async Task<IResult> LerSecaoAsync(HttpContext contexto, IServicoDeSecoes secoes, string secao)
+    {
+        var gravada = await secoes.LerAsync(secao, contexto.RequestAborted).ConfigureAwait(false);
+        return Secao(contexto, gravada);
+    }
+
+    private static async Task<IResult> MudarSecaoAsync(HttpContext contexto, IServicoDeSecoes secoes, string secao)
+    {
+        if (!Secoes.Existe(secao))
+        {
+            throw new SecaoDesconhecidaException();
+        }
+
+        var autoria = Cabecalhos.Autoria(contexto);
+        var versao = Cabecalhos.VersaoDoIfMatch(contexto) ?? throw new SemIfMatchException();
+        using var leitor = new StreamReader(contexto.Request.Body);
+        var corpo = await leitor.ReadToEndAsync(contexto.RequestAborted).ConfigureAwait(false);
+        if (versao < 0)
+        {
+            throw new VersaoDesatualizadaException("o If-Match não é uma versão desta seção.");
+        }
+
+        var gravada = await secoes.MudarAsync(secao, versao, corpo, autoria, contexto.RequestAborted).ConfigureAwait(false);
+        return Secao(contexto, gravada);
+    }
+
+    private static IResult Secao(HttpContext contexto, SecaoGravada gravada)
+    {
+        contexto.Response.Headers.ETag = EtagDaVersao.Formatar(gravada.Versao);
+        return Results.Content(gravada.ValorJson, "application/json");
+    }
+
+    private static async Task<IResult> HistoricoAsync(HttpContext contexto, IHistoricoDaConfiguracao historico, string? secao, string? limite, string? cursor)
+    {
+        if (secao is not null && !Secoes.Existe(secao) && secao != Secoes.Transmissoras)
+        {
+            throw new ValorInvalidoException([new ErroDeCampo("secao", "seção desconhecida.")]);
+        }
+
+        var rota = "historico:" + (secao ?? "*");
+        var pagina = await historico.ListarAsync(secao, Limite(limite), Cursor.Ler(rota, cursor), contexto.RequestAborted).ConfigureAwait(false);
+        return Results.Ok(Lista(rota, pagina, r => new
+        {
+            id = r.Id,
+            chave = r.Chave,
+            secao = r.Secao,
+            versao = r.Versao,
+            acao = r.Acao,
+            usuario = r.Usuario,
+            perfil = r.Perfil,
+            motivo = r.Motivo,
+            aprovador = r.Aprovador,
+            propostaId = r.PropostaId,
+            correlationId = r.CorrelationId,
+            antes = r.AntesJson is null ? null : Json(r.AntesJson),
+            depois = Json(r.DepoisJson),
+            em = Data(r.Em),
+        }, r => string.Create(CultureInfo.InvariantCulture, $"{r.Em.ToUnixTimeMilliseconds()}|{r.Id}")));
+    }
+
+    // ---------- Transmissoras (UC17, C-08)
+
+    private sealed record TransmissoraDoPedido(string OrganisationId, string Nome, bool? Ativa = null);
+
+    private static async Task<IResult> TransmissorasAsync(HttpContext contexto, ITransmissoras transmissoras, string? limite, string? cursor)
+    {
+        const string rota = "transmissoras";
+        var pagina = await transmissoras.ListarAsync(Limite(limite), Cursor.Ler(rota, cursor), contexto.RequestAborted).ConfigureAwait(false);
+        return Results.Ok(Lista(rota, pagina, Transmissora, t => t.OrganisationId));
+    }
+
+    private static async Task<IResult> TransmissoraAsync(HttpContext contexto, ITransmissoras transmissoras, string organisationId)
+    {
+        var transmissora = await transmissoras.ObterAsync(organisationId, contexto.RequestAborted).ConfigureAwait(false) ?? throw new NaoEncontradoException("a transmissora não está cadastrada.");
+        contexto.Response.Headers.ETag = EtagDaVersao.Formatar(transmissora.Versao);
+        return Results.Ok(Transmissora(transmissora));
+    }
+
+    private static async Task<IResult> CadastrarAsync(HttpContext contexto, ITransmissoras transmissoras)
+    {
+        var autoria = Cabecalhos.Autoria(contexto);
+        var pedido = await LerCorpoAsync<TransmissoraDoPedido>(contexto).ConfigureAwait(false);
+        var erros = new List<ErroDeCampo>();
+        if (!Guid.TryParse(pedido.OrganisationId, out _))
+        {
+            erros.Add(new("organisationId", "o organisationId é um UUID."));
+        }
+
+        Nome(erros, pedido.Nome);
+        if (erros.Count > 0)
+        {
+            throw new ValorInvalidoException(erros);
+        }
+
+        var criada = await transmissoras.CadastrarAsync(pedido.OrganisationId, pedido.Nome.Trim(), pedido.Ativa ?? true, autoria, contexto.RequestAborted).ConfigureAwait(false);
+        contexto.Response.Headers.ETag = EtagDaVersao.Formatar(criada.Versao);
+        return Results.Created($"/api/v1/transmissoras/{criada.OrganisationId}", Transmissora(criada));
+    }
+
+    private static async Task<IResult> MudarTransmissoraAsync(HttpContext contexto, ITransmissoras transmissoras, string organisationId)
+    {
+        var autoria = Cabecalhos.Autoria(contexto);
+        var versao = Cabecalhos.VersaoDoIfMatch(contexto) ?? throw new SemIfMatchException();
+        var corpo = await JsonNode.ParseAsync(contexto.Request.Body, cancellationToken: contexto.RequestAborted).ConfigureAwait(false) as JsonObject
+            ?? throw new ValorInvalidoException([new ErroDeCampo("corpo", "mande um objeto JSON (merge patch).")]);
+        var erros = new List<ErroDeCampo>();
+        string? nome = null;
+        bool? ativa = null;
+        foreach (var (campo, valor) in corpo)
+        {
+            switch (campo)
+            {
+                case "nome" when valor is JsonValue v && v.TryGetValue<string>(out var texto):
+                    nome = texto.Trim();
+                    Nome(erros, nome);
+                    break;
+                case "ativa" when valor is JsonValue v && v.TryGetValue<bool>(out var ligada):
+                    ativa = ligada;
+                    break;
+                case "organisationId" when valor is JsonValue v && v.TryGetValue<string>(out var id) && string.Equals(id, organisationId, StringComparison.OrdinalIgnoreCase):
+                    break;
+                default:
+                    erros.Add(new(campo, "só nome e ativa podem mudar."));
+                    break;
+            }
+        }
+
+        if (erros.Count > 0)
+        {
+            throw new ValorInvalidoException(erros);
+        }
+
+        if (versao < 0)
+        {
+            throw new TransmissoraDesatualizadaException();
+        }
+
+        var nova = await transmissoras.MudarAsync(organisationId, versao, nome, ativa, autoria, contexto.RequestAborted).ConfigureAwait(false)
+            ?? throw new NaoEncontradoException("a transmissora não está cadastrada.");
+        contexto.Response.Headers.ETag = EtagDaVersao.Formatar(nova.Versao);
+        return Results.Ok(Transmissora(nova));
+    }
+
+    private static void Nome(List<ErroDeCampo> erros, string? nome)
+    {
+        if (string.IsNullOrWhiteSpace(nome) || nome.Trim().Length > 120)
+        {
+            erros.Add(new("nome", "o nome vai de 1 a 120 caracteres."));
+        }
+    }
+
+    private static object Transmissora(Transmissora t) => new { organisationId = t.OrganisationId, nome = t.Nome, ativa = t.Ativa };
+
+    // ---------- Comuns
+
+    private static object Lista<T>(string rota, Pagina<T> pagina, Func<T, object> item, Func<T, string> chave) => new
+    {
+        itens = pagina.Itens.Select(item),
+        proximoCursor = pagina.ProximaChave is null || pagina.Itens.Count == 0 ? null : Cursor.Codificar(rota, chave(pagina.Itens[^1])),
+    };
+
+    private static int Limite(string? texto)
+    {
+        if (texto is null)
+        {
+            return LimitePadrao;
+        }
+
+        return int.TryParse(texto, NumberStyles.None, CultureInfo.InvariantCulture, out var limite) && limite is >= 1 and <= LimiteMaximo
+            ? limite
+            : throw new ValorInvalidoException([new ErroDeCampo("limite", $"o limite vai de 1 a {LimiteMaximo}.")]);
+    }
+
+    private static DateTimeOffset DataDoPedido(string campo, string? texto) =>
+        DateTimeOffset.TryParse(texto, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var data)
+            ? data
+            : throw new ValorInvalidoException([new ErroDeCampo(campo, "data em ISO 8601 obrigatória.")]);
+
+    private static string? Data(DateTimeOffset? data) => data?.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
+
+    private static JsonNode? Json(string json) => JsonNode.Parse(json);
+
+    private static async Task<T> LerCorpoAsync<T>(HttpContext contexto)
+        where T : class
+    {
+        try
+        {
+            return await JsonSerializer.DeserializeAsync<T>(contexto.Request.Body, JsonDasSecoes.Opcoes, contexto.RequestAborted).ConfigureAwait(false)
+                ?? throw new ValorInvalidoException([new ErroDeCampo("corpo", "o corpo é obrigatório.")]);
+        }
+        catch (JsonException erro)
+        {
+            var campo = string.IsNullOrEmpty(erro.Path) || erro.Path == "$" ? "corpo" : erro.Path.TrimStart('$', '.');
+            throw new ValorInvalidoException([new ErroDeCampo(campo, "o corpo não segue o contrato.")]);
+        }
+    }
+}

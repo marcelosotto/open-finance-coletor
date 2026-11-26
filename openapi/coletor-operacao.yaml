@@ -1,19 +1,19 @@
 openapi: 3.1.0
 info:
   title: API de operação do Coletor
-  version: 0.1.0
-  summary: Consulta e configuração do Coletor, chamada pelo BFF do back-office e pelas ferramentas do próprio Coletor.
+  version: 0.2.0
+  summary: Consulta e configuração do Coletor, chamada pelo BFF do back-office e pelas ferramentas do próprio Coletor. Roda no papel operacao.
   description: |
-    Rascunho. As regras comuns, as decisões sobre cada pedido do back-office e os
+    Spec 008. As regras comuns, as decisões sobre cada pedido do back-office e os
     perfis estão em docs/01-requisitos/api-de-operacao.md.
 
-    - Autenticação de serviço: mTLS interno ou token de serviço. No ambiente local, um token de teste fixo.
+    - Autenticação de serviço: mTLS interno ou token de serviço. No ambiente local, um token de teste fixo. Sem token, 401 (NaoAutenticado).
     - Erros em application/problem+json (RFC 9457).
     - Paginação por cursor: `limite` (até 500) e `cursor`; resposta `{ itens, proximoCursor }`.
     - Tempo em UTC, ISO 8601 com milissegundos. Período `de` incluso e `ate` excluso.
     - `documentHash` e `accountHash` só no corpo de um POST, nunca na URL.
 servers:
-  - url: http://localhost:8090
+  - url: http://localhost:8180
     description: Ambiente local (docker compose)
 security:
   - tokenDeServico: []
@@ -24,7 +24,6 @@ tags:
   - name: Configuracao
   - name: Transmissoras
   - name: Alertas
-  - name: Biblioteca
 paths:
   /saude/vivo:
     get:
@@ -85,6 +84,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Saude' }
+        '503': { $ref: '#/components/responses/Problema' }
   /api/v1/saude/series:
     get:
       tags: [Saude]
@@ -142,7 +142,7 @@ paths:
       tags: [Fluxos]
       operationId: reativarFluxos
       summary: Reativa fluxos em quarentena ou bloqueados (C-06, RN55)
-      description: Não usa If-Match. Só reativa o fluxo que ainda está em quarentena ou bloqueado.
+      description: Não usa If-Match. Só reativa o fluxo que ainda está em quarentena ou bloqueado. O motivo vai em X-Motivo.
       parameters:
         - $ref: '#/components/parameters/CorrelationId'
         - $ref: '#/components/parameters/Usuario'
@@ -156,10 +156,9 @@ paths:
           application/json:
             schema:
               type: object
-              required: [fluxoIds, motivo]
+              required: [fluxoIds]
               properties:
                 fluxoIds: { type: array, minItems: 1, maxItems: 500, items: { type: string } }
-                motivo: { type: string, minLength: 10 }
       responses:
         '200':
           description: Resultado por fluxo
@@ -174,8 +173,9 @@ paths:
                       type: object
                       properties:
                         fluxoId: { type: string }
-                        resultado: { type: string, enum: [reativado, nao_estava_parado, consentimento_sem_validade, nao_encontrado] }
+                        resultado: { type: string, enum: [reativado, nao_reativavel, consentimento_revogado, consentimento_nao_autorizado, sem_resposta, nao_encontrado] }
         '422': { $ref: '#/components/responses/Problema' }
+        '503': { $ref: '#/components/responses/Problema' }
   /api/v1/auditoria:
     get:
       tags: [Fluxos]
@@ -309,7 +309,6 @@ paths:
               schema: { $ref: '#/components/schemas/Transmissora' }
         '409': { $ref: '#/components/responses/Problema' }
         '422': { $ref: '#/components/responses/Problema' }
-        '503': { $ref: '#/components/responses/Problema' }
   /api/v1/transmissoras/{organisationId}:
     parameters:
       - { name: organisationId, in: path, required: true, schema: { type: string, format: uuid } }
@@ -356,7 +355,7 @@ paths:
         '412': { $ref: '#/components/responses/Problema' }
         '422': { $ref: '#/components/responses/Problema' }
         '428': { $ref: '#/components/responses/Problema' }
-        '503': { $ref: '#/components/responses/Problema' }
+        '404': { $ref: '#/components/responses/Problema' }
 
   /api/v1/alertas:
     get:
@@ -380,59 +379,12 @@ paths:
                   itens: { type: array, items: { $ref: '#/components/schemas/Alerta' } }
                   proximoCursor: { type: [string, 'null'] }
 
-  /api/v1/biblioteca/configuracao:
-    get:
-      tags: [Biblioteca]
-      operationId: obterConfiguracaoDaBiblioteca
-      summary: Filtro do MQD em vigor, lido pela biblioteca a cada 30 s (RN74a)
-      parameters:
-        - { name: If-None-Match, in: header, schema: { type: string } }
-      responses:
-        '200':
-          description: Configuração da biblioteca, com ETag
-          headers:
-            ETag: { $ref: '#/components/headers/ETag' }
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  filtroMqd: { $ref: '#/components/schemas/FiltroMqd' }
-        '304': { description: Sem mudança }
-  /api/v1/biblioteca/uso-dos-produtos:
-    post:
-      tags: [Biblioteca]
-      operationId: registrarUsoDosProdutos
-      summary: Contagem por minuto das respostas 2XX dos produtos (ADR-007)
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [minuto, itens]
-              properties:
-                minuto: { type: string, format: date-time }
-                itens:
-                  type: array
-                  items:
-                    type: object
-                    properties:
-                      serverOrgId: { type: string, format: uuid }
-                      endpoint: { type: string }
-                      objeto: { type: string }
-                      documentHash: { type: string, pattern: '^[0-9a-f]{64}$' }
-                      hmacKeyVersion: { type: string }
-                      respostas2xx: { type: integer }
-      responses:
-        '202': { description: Aceito }
-
 components:
   securitySchemes:
     tokenDeServico:
       type: http
       scheme: bearer
-      description: Token de serviço do BFF ou da biblioteca. Pode ser trocado por mTLS interno, conforme o time de infra.
+      description: Token de serviço do BFF ou das ferramentas do Coletor. Pode ser trocado por mTLS interno, conforme o time de infra.
   headers:
     ETag:
       description: Versão do item
@@ -448,6 +400,11 @@ components:
     Limite: { name: limite, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
     Cursor: { name: cursor, in: query, schema: { type: string } }
   responses:
+    NaoAutenticado:
+      description: Sem token de serviço válido
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
     Problema:
       description: Erro em problem+json
       content:
@@ -549,7 +506,7 @@ components:
         em: { type: string, format: date-time }
     Secao:
       type: string
-      enum: [cota, filtro-mqd, familias, semaforo, coleta, destinos-de-alerta]
+      enum: [fluxos, cota, filtro-mqd, semaforo, coleta, destinos-de-alerta]
     FiltroMqd:
       type: object
       properties:
@@ -568,10 +525,20 @@ components:
             paradaPeloTotalPct: { type: number, minimum: 0, maximum: 100, default: 70 }
         - title: filtro-mqd
           $ref: '#/components/schemas/FiltroMqd'
-        - title: familias
+        - title: fluxos
           type: object
           properties:
-            ligadas: { type: array, items: { type: string } }
+            ligados:
+              type: array
+              items:
+                type: object
+                required: [familia, fluxo, periodicidade]
+                properties:
+                  familia: { type: string }
+                  fluxo: { type: string }
+                  periodicidade: { type: string, description: Duração ISO 8601, como P1D }
+            periodicidadeDeRecursos: { type: string }
+            versoesDesligadas: { type: array, items: { type: string, pattern: '^[a-z0-9-]+:v[0-9]+$' } }
         - title: semaforo
           type: object
           properties:
@@ -582,11 +549,9 @@ components:
           type: object
           properties:
             leaseSegundos: { type: integer, default: 120 }
-            tetoPorClaim: { type: integer, default: 1000 }
-            fracaoDoTpm: { type: number, maximum: 1, default: 0.9 }
-            timeoutSegundos: { type: integer, maximum: 15, default: 15 }
-            backoff: { type: array, items: { type: string }, default: [PT5M, PT30M, PT2H, PT6H, PT24H] }
-            falhasAteAQuarentena: { type: integer, default: 5 }
+            tetoPorClaim: { type: integer, minimum: 1, default: 50 }
+            fracaoDoTpm: { type: number, exclusiveMinimum: 0, maximum: 1, default: 0.9 }
+            timeoutSegundos: { type: integer, minimum: 1, maximum: 15, default: 15 }
         - title: destinos-de-alerta
           type: object
           properties:
@@ -595,13 +560,11 @@ components:
             informativo: { type: array, items: { type: string } }
     Transmissora:
       type: object
+      description: Só o nome e se está ativa. O endereço, o certificado e o QCA não entram (ADR-010).
       properties:
         organisationId: { type: string, format: uuid }
         nome: { type: string }
-        urlBase: { type: string, format: uri }
-        qca: { type: integer }
-        referenciaDoCertificado: { type: string, description: Nome do segredo no cofre. O certificado nunca passa pela API. }
-        ativa: { type: boolean }
+        ativa: { type: boolean, default: true, description: Falso tira os fluxos da transmissora da coleta em até 30 s. }
     Nivel:
       type: string
       enum: [vermelho, amarelo, informativo]
@@ -641,16 +604,17 @@ components:
               bloqueados: { type: integer }
         captura:
           type: object
+          description: A captura pelo gateway na última hora.
           properties:
-            registrosPorSegundo: { type: object, additionalProperties: { type: number } }
-            urlsForaDoCatalogo: { type: integer }
-            versoesDaBiblioteca: { type: object, additionalProperties: { type: string } }
+            chamadasPorResultado: { type: object, additionalProperties: { type: integer } }
             descartesPorMotivo: { type: object, additionalProperties: { type: integer } }
         envio:
           type: object
+          description: O envio na última hora e o buffer durável da coleta agora.
           properties:
-            aceitesPorMinuto: { type: object, additionalProperties: { type: integer } }
-            recusasPorMinuto: { type: object, additionalProperties: { type: integer } }
+            aceitesPorDestino: { type: object, additionalProperties: { type: integer } }
+            recusasPorDestino: { type: object, additionalProperties: { type: integer } }
+            descartesPorMotivo: { type: object, additionalProperties: { type: integer } }
             bufferTamanho: { type: integer }
             bufferIdadeMaisAntigoSegundos: { type: integer }
         baseDeTransacoes:

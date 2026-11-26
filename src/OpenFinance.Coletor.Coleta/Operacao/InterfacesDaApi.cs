@@ -1,0 +1,162 @@
+using OpenFinance.Coletor.Coleta.Configuracao;
+
+namespace OpenFinance.Coletor.Coleta.Operacao;
+
+/// <summary>Uma página de uma lista, com a chave do último item quando há mais (research R8).</summary>
+public sealed record Pagina<T>(IReadOnlyList<T> Itens, string? ProximaChave);
+
+/// <summary>Um pseudônimo com a versão da chave que o gerou (RN77).</summary>
+public sealed record HashComVersao(string Hash, string Versao);
+
+/// <summary>Um critério da consulta de consentimentos: só um dos três (UC16).</summary>
+public sealed record CriterioDaConsulta(IReadOnlyList<HashComVersao>? Documentos, IReadOnlyList<HashComVersao>? Contas, string? ConsentId);
+
+public sealed record RejeicaoConsultada(string? RejectedBy, string? Code);
+
+public sealed record RecursoConsultado(string ResourceId, string Type, string Status);
+
+public sealed record FluxoConsultado(
+    string FluxoId,
+    string Transmissora,
+    string ConsentId,
+    string? ResourceId,
+    string Familia,
+    string Fluxo,
+    string Estado,
+    string? DataCoberta,
+    DateTimeOffset? UltimaColetaEm,
+    string? UltimoDesfecho,
+    string? UltimoCodigoDeErro,
+    int FalhasSeguidas,
+    DateTimeOffset? ProximoVencimento,
+    int AtrasoMinutos);
+
+public sealed record ConsentimentoConsultado(
+    string ConsentId,
+    string OrganisationId,
+    string NomeDaTransmissora,
+    string Status,
+    IReadOnlyList<string> Permissions,
+    DateTimeOffset? AtualizadoEm,
+    RejeicaoConsultada? Rejection,
+    IReadOnlyList<RecursoConsultado> Recursos,
+    IReadOnlyList<FluxoConsultado> Fluxos);
+
+/// <summary>A consulta de consentimentos pelo pseudônimo, pela conta ou pelo <c>consentId</c> (UC16, RN88).</summary>
+public interface IConsultaDeConsentimentos
+{
+    Task<Pagina<ConsentimentoConsultado>> ConsultarAsync(CriterioDaConsulta criterio, int limite, string? depoisDe, DateTimeOffset agora, CancellationToken cancellationToken);
+}
+
+/// <summary>Uma transmissora cadastrada: só o nome e se está ativa (UC17, ADR-010).</summary>
+public sealed record Transmissora(string OrganisationId, string Nome, bool Ativa, long Versao, DateTimeOffset AtualizadoEm);
+
+/// <summary>O <c>organisationId</c> já está cadastrado (409).</summary>
+public sealed class TransmissoraRepetidaException : Exception
+{
+    public TransmissoraRepetidaException()
+        : base("a transmissora já está cadastrada.")
+    {
+    }
+
+    public TransmissoraRepetidaException(string message)
+        : base(message)
+    {
+    }
+
+    public TransmissoraRepetidaException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
+}
+
+/// <summary>A versão lida da transmissora não é mais a atual (412).</summary>
+public sealed class TransmissoraDesatualizadaException : Exception
+{
+    public TransmissoraDesatualizadaException()
+        : base("a transmissora mudou depois da leitura: leia a versão atual e mande de novo.")
+    {
+    }
+
+    public TransmissoraDesatualizadaException(string message)
+        : base(message)
+    {
+    }
+
+    public TransmissoraDesatualizadaException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
+}
+
+/// <summary>O cadastro das transmissoras, com versão e histórico (UC17).</summary>
+public interface ITransmissoras
+{
+    Task<Pagina<Transmissora>> ListarAsync(int limite, string? depoisDe, CancellationToken cancellationToken);
+
+    Task<Transmissora?> ObterAsync(string organisationId, CancellationToken cancellationToken);
+
+    /// <summary><see cref="TransmissoraRepetidaException"/> se já existe.</summary>
+    Task<Transmissora> CadastrarAsync(string organisationId, string nome, bool ativa, Autoria autoria, CancellationToken cancellationToken);
+
+    /// <summary>Nulo se não existe; <see cref="TransmissoraDesatualizadaException"/> se a versão lida não é a atual.</summary>
+    Task<Transmissora?> MudarAsync(string organisationId, long versaoLida, string? nome, bool? ativa, Autoria autoria, CancellationToken cancellationToken);
+
+    Task<IReadOnlySet<string>> DesligadasAsync(CancellationToken cancellationToken);
+}
+
+/// <summary>Uma mudança no histórico da configuração ou das transmissoras (RN84).</summary>
+public sealed record RegistroDoHistorico(
+    string Id,
+    string Secao,
+    string Chave,
+    long Versao,
+    string Acao,
+    string Usuario,
+    string? Perfil,
+    string Motivo,
+    string? Aprovador,
+    string? PropostaId,
+    string? CorrelationId,
+    string? AntesJson,
+    string DepoisJson,
+    DateTimeOffset Em);
+
+public interface IHistoricoDaConfiguracao
+{
+    /// <summary>Da mais nova para a mais antiga; com <paramref name="secao"/>, só ela.</summary>
+    Task<Pagina<RegistroDoHistorico>> ListarAsync(string? secao, int limite, string? depoisDe, CancellationToken cancellationToken);
+}
+
+/// <summary>Um registro da auditoria como a API o lê.</summary>
+public sealed record RegistroLido(
+    string Id,
+    string FluxoId,
+    string Acao,
+    string Usuario,
+    string? Perfil,
+    string Motivo,
+    string? Aprovador,
+    string? PropostaId,
+    string? CorrelationId,
+    string AntesJson,
+    string DepoisJson,
+    DateTimeOffset Em);
+
+public interface ILeituraDaAuditoria
+{
+    /// <summary>Do mais novo para o mais antigo.</summary>
+    Task<Pagina<RegistroLido>> ListarAsync(string fluxoId, int limite, string? depoisDe, CancellationToken cancellationToken);
+}
+
+/// <summary>Os fluxos em quarentena ou bloqueados para a API, paginados (UC17, C-06).</summary>
+public interface IFluxosParados
+{
+    Task<Pagina<FluxoConsultado>> ListarAsync(string estado, string? transmissora, string? familia, int limite, string? depoisDe, DateTimeOffset agora, CancellationToken cancellationToken);
+}
+
+/// <summary>Os alertas para a API, do mais novo para o mais antigo, com cursor (C-10).</summary>
+public interface IAlertasPaginados
+{
+    Task<Pagina<OpenFinance.Coletor.Coleta.Saude.Alerta>> ListarAsync(string? estado, string? nivel, int limite, string? depoisDe, CancellationToken cancellationToken);
+}

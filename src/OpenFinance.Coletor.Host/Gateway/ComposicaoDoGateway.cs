@@ -35,12 +35,6 @@ public sealed class OpcoesDoPseudonimo
     public IList<EntradaDaVersao> Versoes { get; } = [];
 }
 
-/// <summary>O filtro do MQD pelo <c>IOptionsMonitor</c>: muda sem reiniciar (research R9).</summary>
-internal sealed class FiltroMqdDaConfiguracao(IOptionsMonitor<OpcoesDoFiltroMqd> monitor) : IFiltroMqdAtual
-{
-    public OpcoesDoFiltroMqd Atual => monitor.CurrentValue;
-}
-
 /// <summary>Mostra na saúde a versão do filtro do MQD em uso.</summary>
 internal sealed class VerificacaoDoFiltroMqd(IFiltroMqdAtual filtro) : IVerificacaoDeProntidao
 {
@@ -83,7 +77,7 @@ internal static partial class ComposicaoDoGateway
                     f.Metodos.Add("GET");
                 }
             });
-        servicos.AddSingleton<IFiltroMqdAtual, FiltroMqdDaConfiguracao>();
+        servicos.AddSingleton<IFiltroMqdAtual, OpenFinance.Coletor.Host.Operacao.FiltroMqdVivo>();
         AdicionarVersoesDaChave(builder);
         if (opcoes.FonteDosConsentimentos == OpcoesDoGateway.FonteBase)
         {

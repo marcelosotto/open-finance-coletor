@@ -355,20 +355,79 @@ Todos começam como **Rascunho**.
 - **Regras:** [RN71](../regras-de-negocio.md#rn71), [RN72](../regras-de-negocio.md#rn72), [RN76](../regras-de-negocio.md#rn76), [RN77](../regras-de-negocio.md#rn77).
 
 ### <a id="uc16"></a>UC16 — Consultar consentimentos do cliente
-- **Status:** Rascunho
+- **Status:** Aprovado
 - **Ator:** BFF do back-office, para os perfis `atendimento` e `engenharia`
-- **Objetivo:** mostrar o que o Coletor sabe dos consentimentos de um cliente: consentimentos, recursos e fluxos.
-- **Fluxo principal:** 1. O BFF calcula o `documentHash` ou o `accountHash` com cada versão válida da chave ([ADR-009](../../05-adr/ADR-009-componente-de-pseudonimo.md)). 2. Chama `POST /api/v1/consentimentos/consultas` com um critério. 3. O Coletor responde por consentimento, com o `rejection` oficial, os recursos e os fluxos.
+- **Objetivo:** mostrar o que o Coletor sabe dos consentimentos de um cliente (consentimentos, recursos e fluxos), sem documento nem conta em claro.
+- **Pré-condição:** o BFF tem o token de serviço da API de operação ([RN85](../regras-de-negocio.md#rn85)).
+- **Fluxo principal:**
+  1. O BFF calcula o `documentHash` do cliente com cada versão válida da chave, `ativa` e `so-busca` ([ADR-009](../../05-adr/ADR-009-componente-de-pseudonimo.md), [RN77](../regras-de-negocio.md#rn77)).
+  2. Chama `POST /api/v1/consentimentos/consultas` com `documentHashes[]` (até 10, cada um com `hash` e `hmacKeyVersion`), `X-Usuario` e `X-Perfil`.
+  3. O Coletor procura na base de consentimentos cada par de pseudônimo e versão.
+  4. Responde, por consentimento:
+     - `consentId`, a transmissora (`organisationId` e o nome cadastrado), `status`, `permissions` e `atualizadoEm`;
+     - `rejection` no formato oficial: `rejectedBy` e `reason.code`;
+     - os recursos: `resourceId`, `type` e `status`;
+     - os fluxos de cada recurso: `fluxoId`, estado, data coberta, última coleta, último desfecho e atraso.
+  5. A lista vem paginada por cursor, com `limite` de até 500.
+- **Fluxo alternativo — pela conta:** o mesmo pedido com `accountHashes[]`, para a família Contas ([RN76](../regras-de-negocio.md#rn76)). O Coletor acha o consentimento que tem aquela conta.
 - **Fluxo alternativo — por `consentId`:** o mesmo pedido, só com `consentId`.
-- **Exceções:** dois critérios ou nenhum → 422; pseudônimo na URL → não existe rota que aceite.
-- **Regras:** [RN18](../regras-de-negocio.md#rn18), [RN76](../regras-de-negocio.md#rn76), [RN86](../regras-de-negocio.md#rn86), [RN88](../regras-de-negocio.md#rn88), [RNF14](../requisitos.md#rnf14).
-- **Exemplo:** o atendimento busca Mariana pelo CPF. O BFF manda o `documentHash`, e o Coletor mostra o consentimento com o Banco Estável, a conta e o fluxo de transações, coberto até ontem.
+- **Exceções:**
+  - dois critérios ou nenhum → 422;
+  - nada encontrado → 200 com a lista vazia;
+  - pseudônimo na URL → nenhuma rota aceita ([RN88](../regras-de-negocio.md#rn88));
+  - sem token de serviço → 401.
+- **Privacidade:** o corpo da consulta não vai para log nem para trace, e a resposta não traz documento nem conta em claro ([RN88](../regras-de-negocio.md#rn88)). O Coletor conhece só os consentimentos que vêm do sistema de consentimentos ([RN18](../regras-de-negocio.md#rn18)).
+- **Desempenho:** até 1 s no p95 ([RNF14](../requisitos.md#rnf14)).
+- **Regras:** [RN18](../regras-de-negocio.md#rn18), [RN76](../regras-de-negocio.md#rn76), [RN77](../regras-de-negocio.md#rn77), [RN85](../regras-de-negocio.md#rn85), [RN86](../regras-de-negocio.md#rn86), [RN88](../regras-de-negocio.md#rn88), [RNF14](../requisitos.md#rnf14).
+- **Exemplo:** o atendimento busca Mariana pelo CPF. O BFF manda o `documentHash` nas versões 1 e 2 da chave. O Coletor mostra o consentimento com o Banco Estável, com a conta e o fluxo de transações, coberto até ontem. O consentimento com o Banco Instável aparece como `REJECTED`, com `rejectedBy` `USER` e `reason.code` `CUSTOMER_MANUALLY_REVOKED`.
 
-### <a id="uc17"></a>UC17 — Configurar pelo back-office
-- **Status:** Rascunho
+### <a id="uc17"></a>UC17 — Operar e configurar pelo back-office
+- **Status:** Aprovado
 - **Ator:** BFF do back-office, para os perfis `configuracao` e `engenharia`
-- **Objetivo:** mudar uma seção da configuração, uma transmissora ou os destinos de alerta, sem sobrescrever a mudança de outra pessoa.
-- **Fluxo principal:** 1. O BFF lê a seção e guarda o `ETag`. 2. A proposta é aprovada no back-office. 3. O BFF manda o `PUT` com `If-Match`, `X-Motivo`, `X-Aprovador` e `X-Proposta-Id`. 4. O Coletor valida, grava o histórico e aplica em até 30 s.
-- **Exceções:** versão mudou → 412; sem `If-Match` → 428; valor inválido, como o teto da coleta acima da parada pelo total → 422; referência de certificado que não existe no cofre → 422.
-- **Regras:** [RN34](../regras-de-negocio.md#rn34), [RN74a](../regras-de-negocio.md#rn74a), [RN84](../regras-de-negocio.md#rn84), [RN86](../regras-de-negocio.md#rn86), [RN87](../regras-de-negocio.md#rn87), [RN89](../regras-de-negocio.md#rn89).
-- **Exemplo:** Helena baixa o teto da coleta de 20% para 15%. Enquanto a proposta espera aprovação, outra pessoa muda a mesma seção, e o `PUT` aprovado volta 412.
+- **Objetivo:** fazer pela tela o que a ferramenta de operação já faz (ver a saúde, reativar fluxos, mudar a configuração) e cadastrar as transmissoras, sem sobrescrever a mudança de outra pessoa.
+- **Pré-condição:** o BFF tem o token de serviço, e a API roda nas instâncias com o papel `operacao` ([RN85](../regras-de-negocio.md#rn85)).
+- **Fluxo principal — mudar uma seção da configuração:**
+  1. O BFF lê `GET /api/v1/configuracao/{secao}` e guarda o `ETag`, que é a versão da seção.
+  2. A proposta é aprovada no back-office.
+  3. O BFF manda o `PUT` com `If-Match`, `X-Usuario`, `X-Perfil` e `X-Motivo` e, quando houver, `X-Aprovador` e `X-Proposta-Id` ([RN86](../regras-de-negocio.md#rn86)).
+  4. O Coletor valida, grava a versão nova e o histórico e devolve o `ETag` novo. O histórico guarda usuário, perfil, data, motivo, aprovador, proposta, antes e depois ([RN84](../regras-de-negocio.md#rn84), [RN87](../regras-de-negocio.md#rn87)).
+  5. Todas as instâncias aplicam em até 30 s, sem reiniciar ([RNF12](../requisitos.md#rnf12)).
+- **Seções:** todas ficam no MongoDB com versão e histórico, como a de fluxos da spec 006. O valor da configuração do serviço é só o inicial, usado quando a seção ainda não tem versão.
+  - `fluxos`: os fluxos ligados, as periodicidades e as versões desligadas, como no [UC12](#uc12).
+  - `cota`: o teto da coleta (padrão 20%) e a parada pelo total (padrão 70%) ([RN34](../regras-de-negocio.md#rn34)).
+  - `filtro-mqd`: o filtro do gateway, relido em até 30 s ([RN74a](../regras-de-negocio.md#rn74a)).
+  - `semaforo`: os limites de vermelho e amarelo ([RN82](../regras-de-negocio.md#rn82)).
+  - `coleta`: o lease, o teto por rodada, a fração do TPM e o timeout. O backoff e as 5 falhas até a quarentena continuam fixos ([UC07](#uc07)).
+  - `destinos-de-alerta`: por nível, só referências a canais conhecidos, nunca endereço nem credencial ([RN89](../regras-de-negocio.md#rn89)).
+- **Fluxo alternativo — histórico:** o BFF lista as mudanças de uma seção, da mais nova para a mais antiga, por cursor.
+- **Fluxo alternativo — transmissoras:**
+  - O BFF lista, cadastra (`POST`) e muda (`PATCH` com `If-Match`) uma transmissora, que tem só `organisationId`, `nome` e `ativa`. O nome é o que aparece na saúde.
+  - Com `ativa` falso, os fluxos dela deixam de entrar na coleta em até 30 s; com `ativa` verdadeiro, eles voltam.
+  - Não há `DELETE`, e o histórico fica.
+  - O endereço, o certificado e o QCA do banco não entram: a coleta vai pelo proxy do fornecedor, e o QCA é calculado ([ADR-010](../../05-adr/ADR-010-gateway-de-medicao.md)).
+- **Fluxo alternativo — fluxos parados:**
+  - O BFF lista os fluxos em quarentena ou bloqueados, com filtro por transmissora e família.
+  - Reativa até 500 por `fluxoId`, com motivo. O Coletor usa a mesma reativação do [UC08](#uc08) e não usa `If-Match` ([RN87](../regras-de-negocio.md#rn87)).
+  - A resposta vem por fluxo: `reativado`, `nao_reativavel`, `consentimento_revogado`, `consentimento_nao_autorizado`, `sem_resposta` ou `nao_encontrado`.
+  - O BFF lê a auditoria de um fluxo por cursor.
+- **Fluxo alternativo — saúde e alertas:** o BFF lê a saúde, as séries de até 24 h e os alertas por estado e nível, com o mesmo cálculo do [UC10](#uc10).
+- **Exceções:**
+  - versão mudou → 412; sem `If-Match` → 428 ([RN87](../regras-de-negocio.md#rn87));
+  - escrita sem `X-Usuario` ou sem `X-Motivo` → 422 ([RN86](../regras-de-negocio.md#rn86));
+  - valor inválido → 422, com o campo em `errors`. Por exemplo:
+    - o teto da coleta acima da parada pelo total;
+    - o amarelo acima do vermelho;
+    - a fração do TPM acima de 1 ou o timeout acima de 15 s;
+    - um filtro que deixa passar corpo ao Validador PCM;
+    - um canal desconhecido;
+    - um fluxo ou uma versão fora do catálogo;
+    - uma periodicidade que estoura a cota ([RN17](../regras-de-negocio.md#rn17));
+  - seção ou transmissora que não existe → 404; cadastro repetido → 409;
+  - sem token de serviço → 401; o processo sem MongoDB → 503.
+- **Contrato:** OpenAPI 3.1 em `openapi/coletor-operacao.yaml`, com Swagger UI em `/swagger`, atrás da mesma autenticação. Os erros saem em `application/problem+json`. Sem `X-Correlation-Id`, o Coletor gera um e o devolve.
+- **Regras:** [RN17](../regras-de-negocio.md#rn17), [RN34](../regras-de-negocio.md#rn34), [RN55](../regras-de-negocio.md#rn55), [RN74a](../regras-de-negocio.md#rn74a), [RN82](../regras-de-negocio.md#rn82), [RN84](../regras-de-negocio.md#rn84) a [RN87](../regras-de-negocio.md#rn87), [RN89](../regras-de-negocio.md#rn89), [RNF12](../requisitos.md#rnf12).
+- **Exemplo:**
+  1. Helena propõe baixar o teto da coleta de 20% para 15%, e Otávio aprova.
+  2. Enquanto a proposta esperava, Rafael mudou a mesma seção, e o `PUT` aprovado volta 412.
+  3. Helena relê e propõe de novo, e Otávio aprova. O histórico guarda o antes 20, o depois 15, o motivo, `otavio` e a proposta `p-42`.
+  4. Em até 30 s, nenhuma instância coleta acima de 15% da cota.

@@ -9,7 +9,15 @@ namespace OpenFinance.Coletor.Coleta.Fluxos;
 public sealed record VersaoDaConfiguracao(long Versao, ConfiguracaoDeFluxos Valor, DateTimeOffset AtualizadoEm);
 
 /// <summary>Uma mudança da configuração de fluxos, com a versão lida, o usuário e o motivo (UC12).</summary>
-public sealed record MudancaDeConfiguracao(long VersaoLida, ConfiguracaoDeFluxos Nova, string? Usuario, string? Motivo, string CorrelationId);
+public sealed record MudancaDeConfiguracao(
+    long VersaoLida,
+    ConfiguracaoDeFluxos Nova,
+    string? Usuario,
+    string? Motivo,
+    string CorrelationId,
+    string? Perfil = null,
+    string? Aprovador = null,
+    string? PropostaId = null);
 
 /// <summary>A versão lida não é mais a atual: outra pessoa mudou a configuração antes (UC12, futuro 412 da spec 008).</summary>
 public sealed class VersaoDesatualizadaException : Exception

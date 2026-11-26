@@ -1,9 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="..\OpenFinance.Coletor.Dominio\OpenFinance.Coletor.Dominio.csproj" />
+    <ProjectReference Include="..\OpenFinance.Coletor.Coleta\OpenFinance.Coletor.Coleta.csproj" />
   </ItemGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Swashbuckle.AspNetCore.SwaggerUI" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\openapi\coletor-operacao.yaml" LogicalName="coletor-operacao.yaml" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="OpenFinance.Coletor.Testes.Unidade" />

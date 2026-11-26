@@ -31,11 +31,23 @@ public class ConfiguracaoTests
             ("Coletor:Redis:Conexao", "localhost:6379"),
             ("Coletor:Papeis:0", papel),
             ("Coletor:Kafka:Servidores", "localhost:19192"),
-            ("Coletor:Consentimentos:Lista:Url", "http://lista.exemplo/admin/proxy/consentimentos"));
+            ("Coletor:Consentimentos:Lista:Url", "http://lista.exemplo/admin/proxy/consentimentos"),
+            ("Coletor:Operacao:Token", "token-de-teste"));
 
         var opcoes = app.Services.GetRequiredService<IOptions<ColetorOptions>>().Value;
         Assert.Equal(coleta, opcoes.TemPapel("coleta"));
         Assert.Equal(operacao, opcoes.TemPapel("operacao"));
+    }
+
+    [Fact]
+    public void O_papel_operacao_sem_token_nao_sobe()
+    {
+        var erro = Assert.Throws<OptionsValidationException>(() => Montar(
+            ("Coletor:Mongo:Conexao", "mongodb://localhost"),
+            ("Coletor:Redis:Conexao", "localhost:6379"),
+            ("Coletor:Papeis:0", "operacao")));
+
+        Assert.Contains("Coletor:Operacao:Token", erro.Message, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -26,6 +26,7 @@
     <PackageReference Include="Testcontainers.ClickHouse" />
     <PackageReference Include="OpenTelemetry.Exporter.InMemory" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="Microsoft.OpenApi.YamlReader" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../Compartilhado/*.cs" Link="Compartilhado/%(Filename)%(Extension)" />

@@ -155,4 +155,26 @@ public sealed class FalhasNaGravacaoTests(ContainersFixture containers) : IDispo
         Assert.Equal(1, medidas.Soma("coletor.coleta.quarentenas"));
         Assert.Single(execucao.Execucoes);
     }
+
+    [Fact]
+    public async Task A_transmissora_desligada_fica_fora_do_claim_e_volta_ligada()
+    {
+        await PegarAsync(falhas: 0);
+        await Colecao.UpdateOneAsync(FilterDefinition<BsonDocument>.Empty, Builders<BsonDocument>.Update.Combine(
+            Builders<BsonDocument>.Update.Set("leaseAte", BsonNull.Value),
+            Builders<BsonDocument>.Update.Set("proximoVencimento", new BsonDateTime(DateTime.UtcNow.AddMinutes(-1)))));
+        var viva = new OpenFinance.Coletor.Coleta.Configuracao.ConfiguracaoViva(OpenFinance.Coletor.Coleta.Configuracao.ValoresIniciais.Padrao);
+        viva.Trocar(OpenFinance.Coletor.Coleta.Configuracao.ValoresIniciais.Padrao, new HashSet<string>([Estavel], StringComparer.OrdinalIgnoreCase));
+        var execucao = new ExecucaoFalsa { Resultado = new ResultadoDaExecucao(DesfechoDaColeta.Sucesso) };
+        var laco = new LacoDaTransmissora(
+            Estavel, Repositorio(), execucao, new RegrasDoAgendamento(), new IdentidadeDaInstancia("a"),
+            new MetricasDaColeta(), TimeProvider.System, NullLogger.Instance, new Random(7), viva);
+
+        Assert.Equal(0, await laco.CicloAsync(CancellationToken.None));
+        Assert.Empty(execucao.Execucoes);
+
+        viva.Trocar(OpenFinance.Coletor.Coleta.Configuracao.ValoresIniciais.Padrao, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+        Assert.Equal(1, await laco.CicloAsync(CancellationToken.None));
+        Assert.Single(execucao.Execucoes);
+    }
 }

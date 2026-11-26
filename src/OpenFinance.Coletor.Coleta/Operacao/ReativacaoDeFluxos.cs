@@ -100,7 +100,10 @@ public sealed partial class ReativacaoDeFluxos(
                 new Dictionary<string, object?> { ["estado"] = fluxo.Estado, ["motivo"] = fluxo.Motivo, ["falhasSeguidas"] = fluxo.FalhasSeguidas },
                 new Dictionary<string, object?> { ["estado"] = novo, ["motivo"] = ligado ? null : MotivosDoFluxo.FluxoDesligado, ["falhasSeguidas"] = 0 },
                 agora,
-                pedido.CorrelationId),
+                pedido.CorrelationId,
+                pedido.Perfil,
+                pedido.Aprovador,
+                pedido.PropostaId),
             cancellationToken).ConfigureAwait(false);
         Reativado(log, fluxo.Id, fluxo.Estado, novo, pedido.Usuario!);
         return ResultadosDaReativacao.Reativado;

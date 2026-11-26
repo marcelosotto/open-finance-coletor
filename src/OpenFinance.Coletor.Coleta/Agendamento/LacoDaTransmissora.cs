@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;
+using OpenFinance.Coletor.Coleta.Configuracao;
 using OpenFinance.Coletor.Coleta.Fluxos;
 using OpenFinance.Coletor.Dominio.Agendamento;
 using OpenFinance.Coletor.Dominio.Coleta;
@@ -22,9 +23,15 @@ public sealed partial class LacoDaTransmissora(
     MetricasDaColeta metricas,
     TimeProvider relogio,
     ILogger log,
-    Random? sorteio = null)
+    Random? sorteio = null,
+    ConfiguracaoViva? viva = null)
 {
     private readonly Random _sorteio = sorteio ?? Random.Shared;
+
+    /// <summary>O teto por claim em vigor: o da seção <c>coleta</c>, quando a releitura da spec 008 está ligada.</summary>
+    private int Teto => viva?.Coleta.TetoPorClaim ?? regras.Teto;
+
+    private TimeSpan Lease => viva is null ? regras.Lease : TimeSpan.FromSeconds(viva.Coleta.LeaseSegundos);
 
     public string Transmissora => transmissora;
 
@@ -67,8 +74,14 @@ public sealed partial class LacoDaTransmissora(
     /// <summary>Um claim e a execução dos fluxos pegos. Devolve quantos foram pegos.</summary>
     public async Task<int> CicloAsync(CancellationToken cancellationToken)
     {
+        if (viva?.Desligada(transmissora) == true)
+        {
+            // A transmissora desligada no cadastro fica fora do claim (spec 008, research R3).
+            return 0;
+        }
+
         var agora = relogio.GetUtcNow();
-        var pegos = await fluxos.PegarAsync(transmissora, regras.Teto, instancia.Nome, agora, agora + regras.Lease, cancellationToken).ConfigureAwait(false);
+        var pegos = await fluxos.PegarAsync(transmissora, Teto, instancia.Nome, agora, agora + Lease, cancellationToken).ConfigureAwait(false);
         if (pegos.Count == 0)
         {
             return 0;
@@ -172,7 +185,7 @@ public sealed partial class LacoDaTransmissora(
                     continue;
                 }
 
-                var perdidos = await fluxos.RenovarAsync(atuais.ConvertAll(a => a.Fluxo), relogio.GetUtcNow() + regras.Lease, fim).ConfigureAwait(false);
+                var perdidos = await fluxos.RenovarAsync(atuais.ConvertAll(a => a.Fluxo), relogio.GetUtcNow() + Lease, fim).ConfigureAwait(false);
                 metricas.Renovados(atuais.Count - perdidos.Count);
                 if (perdidos.Count == 0)
                 {

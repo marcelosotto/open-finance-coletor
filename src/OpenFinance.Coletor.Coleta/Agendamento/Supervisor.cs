@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using OpenFinance.Coletor.Coleta.Configuracao;
 using OpenFinance.Coletor.Coleta.Fluxos;
 using OpenFinance.Coletor.Dominio.Agendamento;
 
@@ -16,7 +17,8 @@ public sealed partial class Supervisor(
     IdentidadeDaInstancia instancia,
     MetricasDaColeta metricas,
     TimeProvider relogio,
-    ILoggerFactory logs) : BackgroundService
+    ILoggerFactory logs,
+    ConfiguracaoViva? viva = null) : BackgroundService
 {
     private readonly Dictionary<string, Task> _lacos = new(StringComparer.Ordinal);
     private readonly ILogger _log = logs.CreateLogger<Supervisor>();
@@ -40,7 +42,7 @@ public sealed partial class Supervisor(
                 continue;
             }
 
-            var laco = new LacoDaTransmissora(transmissora, fluxos, execucao, regras, instancia, metricas, relogio, logs.CreateLogger<LacoDaTransmissora>());
+            var laco = new LacoDaTransmissora(transmissora, fluxos, execucao, regras, instancia, metricas, relogio, logs.CreateLogger<LacoDaTransmissora>(), viva: viva);
             _lacos[transmissora] = Task.Run(() => laco.RodarAsync(cancellationToken), CancellationToken.None);
             abertos++;
             LacoAberto(_log, transmissora);

@@ -30,14 +30,14 @@ Funcionalidade: Atender o BFF do back-office pela API de operação
 
   # RN87
   Esquema do Cenário: A escrita exige a versão que foi aprovada
-    Dado que a seção "cota" está com o ETag "v7"
+    Dado que a seção "cota" está com o ETag "7"
     Quando o BFF manda o "PUT" com <ifmatch>
     Então a resposta deve ser <status>
 
     Exemplos:
       | ifmatch               | status |
-      | "If-Match" "v7"       | 200    |
-      | "If-Match" "v6"       | 412    |
+      | "If-Match" "7"        | 200    |
+      | "If-Match" "6"        | 412    |
       | nenhum "If-Match"     | 428    |
 
   # RN34, RN87
@@ -50,6 +50,12 @@ Funcionalidade: Atender o BFF do back-office pela API de operação
     Dado que Helena propôs e Otávio aprovou o teto da coleta em 15%
     Quando o BFF aplica com "X-Usuario" "helena", "X-Aprovador" "otavio" e "X-Proposta-Id" "p-42"
     Então o histórico deve ter o antes 20, o depois 15, o motivo, "otavio" e "p-42"
+
+  # RN34, RNF12
+  Cenário: O teto novo vale para a coleta sem reiniciar
+    Dado que o BFF baixou o teto da coleta para 15%
+    Quando passam 30 s
+    Então a coleta deve parar ao chegar em 15% da cota
 
   # RN88
   Cenário: A consulta por pseudônimo vem no corpo e não vai para log
@@ -78,15 +84,16 @@ Funcionalidade: Atender o BFF do back-office pela API de operação
   # RN55, RN87
   Cenário: Reativação responde por fluxo, sem If-Match
     Dado que o fluxo "f-1" está em quarentena e o fluxo "f-2" já voltou a "ativo"
-    Quando o BFF reativa "f-1" e "f-2" com motivo
+    Quando o BFF reativa "f-1", "f-2" e "f-3" com motivo
     Então "f-1" deve voltar com "reativado"
-    E "f-2" deve voltar com "nao_estava_parado"
+    E "f-2" deve voltar com "nao_reativavel"
+    E "f-3" deve voltar com "nao_encontrado"
 
   # C-08
-  Cenário: Referência de certificado que não existe no cofre
-    Quando o BFF cadastra o Banco Novo com "referenciaDoCertificado" "cert-que-nao-existe"
-    Então a resposta deve ser 422
-    E o certificado nunca deve passar pela API
+  Cenário: Cadastro repetido de transmissora
+    Dado que o Banco Estável está cadastrado
+    Quando o BFF cadastra de novo o mesmo "organisationId"
+    Então a resposta deve ser 409
 
   # C-08
   Cenário: Transmissora desligada sai da coleta
@@ -106,13 +113,13 @@ Funcionalidade: Atender o BFF do back-office pela API de operação
       | Atraso da coleta        | alta       | amarelo     |
       | Quarentena em massa     | média      | informativo |
 
-  # RN74a
-  Cenário: A biblioteca recebe o filtro novo
-    Dado que o filtro do MQD mudou na seção "filtro-mqd"
-    Quando a biblioteca lê "GET /api/v1/biblioteca/configuracao" com o ETag antigo
-    Então ela deve receber o filtro novo e passar a usá-lo em até 30 s
+  # RN89
+  Cenário: Destino de alerta só por referência conhecida
+    Quando o BFF manda na seção "destinos-de-alerta" o canal "canal-que-nao-existe"
+    Então a resposta deve ser 422
 
   # RN74a
-  Cenário: Sem a API de operação, a biblioteca mantém o último filtro
-    Dado que a API de operação está fora do ar
-    Então a biblioteca deve continuar com o último filtro recebido
+  Cenário: O gateway passa a usar o filtro novo
+    Dado que o BFF mudou a seção "filtro-mqd"
+    Quando passam 30 s
+    Então o gateway deve usar o filtro novo, sem reiniciar
