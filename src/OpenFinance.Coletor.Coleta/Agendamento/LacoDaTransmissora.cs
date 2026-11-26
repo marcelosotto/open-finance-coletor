@@ -36,6 +36,7 @@ public sealed partial class LacoDaTransmissora(
             try
             {
                 pegos = await CicloAsync(cancellationToken).ConfigureAwait(false);
+                metricas.Ciclo(transmissora);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {

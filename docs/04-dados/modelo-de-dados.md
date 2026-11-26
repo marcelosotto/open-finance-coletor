@@ -146,8 +146,10 @@ erDiagram
   INSTANCIA {
     string instanceId PK
     string host
+    string[] papeis "coleta, gateway, operacao"
     datetime iniciadaEm
     datetime ultimoSinalEm
+    datetime ultimoCicloEm
     datetime paradaEm
   }
 ```
@@ -166,10 +168,10 @@ erDiagram
 | `descartes` | `eventId`, destino e motivo dos eventos da coleta que não vão chegar: recusados pelo ingestor ou desistidos depois do prazo de envio (`envio_falhou`), sem o corpo ([RN63](../01-requisitos/regras-de-negocio.md#rn63)) | TTL de 30 dias |
 | `auditoria` | Reativações e mudanças de estado feitas pela operação, com os cabeçalhos da [RN86](../01-requisitos/regras-de-negocio.md#rn86) ([RN84](../01-requisitos/regras-de-negocio.md#rn84)) | `{ fluxoId: 1, em: -1 }` |
 | `transmissoras` | Transmissoras da coleta ativa: `nome`, `urlBase`, `qca`, `referenciaDoCertificado` e `ativa`. A referência é só o nome do segredo no cofre | Por `organisationId`. Versão do documento para o `ETag` ([RN87](../01-requisitos/regras-de-negocio.md#rn87)) |
-| `alertas` | Alertas do Coletor, com nível da plataforma e estado ([RN89](../01-requisitos/regras-de-negocio.md#rn89)) | `{ estado: 1, nivel: 1, abertoEm: -1 }`. Os resolvidos saem com TTL de 90 dias |
+| `alertas` | Alertas do Coletor, com nível da plataforma e estado ([RN89](../01-requisitos/regras-de-negocio.md#rn89)) | `{ estado: 1, nivel: 1, abertoEm: -1 }`; único parcial `{ tipo: 1, transmissora: 1 }` só para `estado: "aberto"`, para um só aberto por tipo e transmissora. Os resolvidos saem com TTL de 90 dias em `resolvidoEm` |
 | `configuracao` e `historico` | Uma seção por documento: `cota`, `filtro-mqd`, `familias`, `semaforo`, `coleta` e `destinos-de-alerta`, mais fluxos, periodicidade e versões desligadas. O histórico guarda antes, depois e os cabeçalhos da [RN86](../01-requisitos/regras-de-negocio.md#rn86) | Versão por seção para o `ETag` ([RN87](../01-requisitos/regras-de-negocio.md#rn87)). Lida por cache de até 30 s ([RNF12](../01-requisitos/requisitos.md#rnf12)) |
-| `instancias` | Sinal de vida de cada instância ([RN80](../01-requisitos/regras-de-negocio.md#rn80)) | TTL de 24 h em `ultimoSinalEm` |
-| `fotos_de_saude` | A cada minuto, por transmissora: vencidos, mais antigo, coletados, tamanho do buffer e descartes ([RN83](../01-requisitos/regras-de-negocio.md#rn83)) | TTL de 30 dias. Trava por minuto em `travas` (TTL de 1 h), para uma só instância gravar |
+| `instancias` | Sinal de vida de cada instância, a cada 30 s: `host`, `papeis`, `iniciadaEm`, `ultimoSinalEm`, `ultimoCicloEm` e `paradaEm` ([RN80](../01-requisitos/regras-de-negocio.md#rn80)) | Por `_id`, o nome da instância. TTL de 24 h em `ultimoSinalEm` |
+| `fotos_de_saude` | Um documento por minuto: `transmissoras[]` (`organisationId`, `vencidos`, `maisAntigoEm`, `coletas`) e `buffer` (`tamanho`, `idadeMaisAntigoSegundos`, `descartes`) ([RN83](../01-requisitos/regras-de-negocio.md#rn83)) | Por `_id`, o minuto. TTL de 30 dias em `em`. Trava do minuto em `travas` (`_id` = `saude:{aaaaMMddHHmm}`, com `expiraEm` e TTL de 1 h), para uma só instância gravar |
 
 ## Redis
 | Chave | Conteúdo | Expira |
@@ -179,6 +181,7 @@ erDiagram
 | `cota-coleta:{transmissora}:{mes}:{endpoint}:{objeto}:{pseudonimo}` | Respostas 2XX da coleta no mês, para o teto de 20% ([RN33](../01-requisitos/regras-de-negocio.md#rn33), [RN34](../01-requisitos/regras-de-negocio.md#rn34)) | 40 dias |
 | `cota-produtos:{...mesma chave}` | Respostas 2XX dos produtos no mês, pela contagem da biblioteca, para o teto de 70% do total ([RN35](../01-requisitos/regras-de-negocio.md#rn35)) | 40 dias |
 | `cota-reservada:{...mesma chave}` | Reservas em andamento, devolvidas sem 2XX ([RN34](../01-requisitos/regras-de-negocio.md#rn34)) | 2 h |
+| `saude:{aaaaMMddHHmm}` | Hash das contagens da saúde no minuto, somadas por todas as instâncias: `coletas\|{t}`, `falhas\|{t}`, `r429\|{t}`, `r423\|{t}`, `r529\|{t}`, `quarentenas\|{t}`, `parametros_invalidos`, `base\|{resultado}`, `gateway\|{resultado}`, `gateway_descarte\|{motivo}`, `aceites\|{destino}` e `descartes\|{destino}\|{motivo}` ([RN81](../01-requisitos/regras-de-negocio.md#rn81), spec 007) | 2 h |
 
 O cliente entra na chave só como pseudônimo. Redis perdido zera os contadores: o risco é chamar além da cota e receber 423, que a transmissora controla ([R12](../07-gerenciamento/riscos.md)).
 

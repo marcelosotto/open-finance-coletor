@@ -41,6 +41,7 @@
     <ReqnrollFeatureFiles Include="..\..\docs\01-requisitos\gherkin\cota-e-limites.feature" Link="Features\cota-e-limites.feature" />
     <ReqnrollFeatureFiles Include="..\..\docs\01-requisitos\gherkin\paginacao.feature" Link="Features\paginacao.feature" />
     <ReqnrollFeatureFiles Include="..\..\docs\01-requisitos\gherkin\falhas-e-quarentena.feature" Link="Features\falhas-e-quarentena.feature" />
+    <ReqnrollFeatureFiles Include="..\..\docs\01-requisitos\gherkin\saude-do-coletor.feature" Link="Features\saude-do-coletor.feature" />
     <None Include="reqnroll.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>

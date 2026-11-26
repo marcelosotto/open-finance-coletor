@@ -7,6 +7,7 @@ using OpenFinance.Coletor.Catalogo;
 using OpenFinance.Coletor.Coleta;
 using OpenFinance.Coletor.Host.Coleta;
 using OpenFinance.Coletor.Host.Gateway;
+using OpenFinance.Coletor.Host.Saude;
 using OpenFinance.Coletor.Infra.Envio;
 using OpenFinance.Coletor.Infra.Saude;
 using OpenFinance.Coletor.Operacao.Saude;
@@ -109,8 +110,9 @@ public static class Composicao
         servicos.AddProblemDetails();
         var papeis = builder.Configuration.GetSection(ColetorOptions.Secao).Get<ColetorOptions>() ?? new ColetorOptions();
         var gateway = ComposicaoDoGateway.Adicionar(builder, papeis);
-        ComposicaoDaColeta.Adicionar(builder, papeis);
+        var coleta = ComposicaoDaColeta.Adicionar(builder, papeis);
         AdicionarEnvio(builder, papeis, gateway);
+        ComposicaoDaSaude.Adicionar(builder, coleta, gateway, papeis.TemPapel("operacao"));
 
         var otlp = !string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]);
         builder.Logging.AddOpenTelemetry(o =>

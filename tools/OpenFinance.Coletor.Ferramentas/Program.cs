@@ -27,12 +27,17 @@ namespace OpenFinance.Coletor.Ferramentas
               fluxos reativar     [--transmissora <id>] [--familia <f>] [--estado ...] [--fluxos id1,id2] --usuario <u> --motivo <m> [--mongo ...] [--proxy <url>] [--token <t>] [--redis <conexão>]
               fluxos configuracao [--mongo <conexão>]
               fluxos configurar   --arquivo <config.json> --versao <n> --usuario <u> --motivo <m> [--mongo <conexão>]
+              saude               [--mongo <conexão>] [--redis <conexão>]
+              saude series        --de <data-hora> --ate <data-hora> [--transmissora <id>] [--mongo <conexão>]
+              saude alertas       [--estado aberto|resolvido] [--nivel vermelho|amarelo|informativo] [--mongo <conexão>]
             """;
 
         public static async Task<int> Executar(string[] args, TextWriter saida, HttpMessageHandler? handler = null)
         {
-            var comando = string.Join(' ', args.Take(2));
-            var opcoes = new Opcoes(args.Skip(2));
+            // "saude" sozinho é um comando de uma palavra; os outros têm duas.
+            var palavras = args is ["saude", ..] && (args.Length == 1 || args[1].StartsWith("--", StringComparison.Ordinal)) ? 1 : 2;
+            var comando = string.Join(' ', args.Take(palavras));
+            var opcoes = new Opcoes(args.Skip(palavras));
             try
             {
                 return comando switch
@@ -51,6 +56,9 @@ namespace OpenFinance.Coletor.Ferramentas
                     "fluxos reativar" => await Fluxos.Reativar(opcoes, saida).ConfigureAwait(false),
                     "fluxos configuracao" => await Fluxos.Configuracao(opcoes, saida).ConfigureAwait(false),
                     "fluxos configurar" => await Fluxos.Configurar(opcoes, saida).ConfigureAwait(false),
+                    "saude" => await ComandosDaSaude.Painel(opcoes, saida).ConfigureAwait(false),
+                    "saude series" => await ComandosDaSaude.Series(opcoes, saida).ConfigureAwait(false),
+                    "saude alertas" => await ComandosDaSaude.Alertas(opcoes, saida).ConfigureAwait(false),
                     _ => await MostrarAjuda(saida).ConfigureAwait(false),
                 };
             }

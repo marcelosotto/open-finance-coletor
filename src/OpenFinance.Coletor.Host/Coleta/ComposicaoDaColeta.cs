@@ -52,7 +52,7 @@ internal static class ComposicaoDaColeta
         AdicionarBanco(builder);
         servicos.AddSingleton(kafka);
         servicos.AddSingleton(consentimentos);
-        servicos.AddSingleton(new IdentidadeDaInstancia(configuracao["Coletor:Instancia"]));
+        servicos.TryAddSingleton(new IdentidadeDaInstancia(configuracao["Coletor:Instancia"]));
         servicos.AddSingleton(sp => new MetricasDaColeta(sp.GetService<System.Diagnostics.Metrics.IMeterFactory>()));
 
         ComposicaoDoGateway.AdicionarVersoesDaChave(builder);
