@@ -278,12 +278,42 @@ Todos começam como **Rascunho**.
 - **Exemplo:** depois de uma janela fora do ar do Banco Instável, Otávio reativa os 40 fluxos que entraram em quarentena, com o motivo "janela fora do ar encerrada".
 
 ### <a id="uc10"></a>UC10 — Acompanhar a saúde
-- **Status:** Rascunho
+- **Status:** Aprovado
 - **Ator:** Operador
-- **Objetivo:** saber se a coleta e a entrega estão em dia.
-- **Fluxo principal:** abre o menu Coletor no back-office e vê o semáforo com o motivo, a tabela por transmissora, as instâncias, o buffer da coleta, os descartes da biblioteca e os gráficos de 24 h.
-- **Fluxo alternativo — alertas:** a lista de alertas abertos, com o nível da plataforma ([RN89](../regras-de-negocio.md#rn89)).
+- **Objetivo:** saber em um minuto se a coleta e a entrega estão em dia, e ser avisado quando não estão.
+- **Pré-condição:** as instâncias do Coletor estão de pé, com o MongoDB e o Redis.
+- **Fluxo principal:**
+  1. Cada instância grava o seu sinal de vida a cada 30 s, com os papéis que roda (`coleta`, `gateway`, `operacao`) e a hora do último ciclo ([RN80](../regras-de-negocio.md#rn80)).
+  2. Enquanto trabalham, as instâncias somam, por minuto e num ponto comum a todas, o que a saúde precisa: coletas terminadas e as que contam falha, respostas 429, 423 e 529 por transmissora, chamadas e descartes do gateway, aceites e recusas por ingestor e gravações da base de transações.
+  3. A cada minuto, uma só instância grava a **foto** do minuto: por transmissora, os vencidos, o vencido mais antigo e as coletas do minuto; e o buffer durável da coleta, com o tamanho, a idade do evento mais antigo e os descartes ([RN83](../regras-de-negocio.md#rn83)).
+  4. Na mesma rodada, ela confere as condições de alerta: abre o alerta que começou e resolve o que passou ([RN89](../regras-de-negocio.md#rn89)).
+  5. O operador pede a saúde e recebe, calculado na hora:
+     - o **semáforo** e o motivo, que nomeia o pior caso ([RN82](../regras-de-negocio.md#rn82));
+     - a tabela por transmissora: vencidos, atraso (a idade do vencido mais antigo), coletas da última hora, 429, 423 e 529, taxa de erro, quarentena e bloqueados, com a cor de cada linha ([RN81](../regras-de-negocio.md#rn81));
+     - a captura: chamadas, respostas do proxy por status, URLs fora do catálogo, consentimentos desconhecidos e descartes por motivo;
+     - o envio: aceites e recusas por ingestor e o buffer durável da coleta;
+     - a base de transações: registros gravados e falhas na última hora;
+     - as instâncias ativas e paradas, com a hora do último ciclo.
+  6. Para os gráficos de 24 h, o operador pede as fotos de um intervalo de até 24 h, de todas as transmissoras somadas ou de uma só.
+- **Fluxo alternativo — alertas:** o operador pede os alertas abertos, filtrados por nível. Cada alerta tem tipo, nível (`vermelho`, `amarelo` ou `informativo`), estado, quando abriu, quando resolveu e a transmissora, quando houver, sem dado de cliente ([RN89](../regras-de-negocio.md#rn89)). Os tipos e os limites estão no [guia de operação](../../08-operacao/README.md#alertas).
+- **Fluxo alternativo — instância desligada:** no desligamento normal, a instância grava a hora em que parou e passa a contar como parada na hora ([RN80](../regras-de-negocio.md#rn80)).
+- **Regras do cálculo:**
+  - **Instância ativa:** sinal de vida há até 2 minutos e sem hora de parada. O semáforo olha as instâncias com o papel `coleta`; a tabela mostra todas.
+  - **Atraso:** de cada transmissora, a idade do fluxo vencido mais antigo que está na fila; do Coletor, o maior entre as transmissoras.
+  - **Taxa de erro:** na última hora, as coletas que contam falha na [tabela de desfechos](#uc07) divididas pelas coletas terminadas. Sem coleta na hora, a taxa é zero.
+  - **Descarte:** qualquer descarte na última hora, do gateway ou do buffer da coleta.
+  - **Semáforo:** vermelho sem instância de coleta ativa, com atraso acima de 60 minutos ou com descarte; amarelo com atraso acima de 15 minutos ou taxa de erro acima de 5%; verde nos demais casos. A linha de cada transmissora segue os mesmos limites, sem as condições do Coletor inteiro. Os limites ficam na configuração ([RN82](../regras-de-negocio.md#rn82)).
+  - **Motivo:** nomeia o pior caso e quantos outros estão na mesma cor, como "Banco Lento com 2 h de atraso (e mais 1 transmissora)". O nome vem da transmissora cadastrada; sem cadastro, sai o `organisationId`.
+- **Exceções:**
+  - Redis fora do ar → as contagens por minuto se perdem enquanto ele não volta; a saúde mostra zero nessas colunas, e a coleta segue. A foto e o semáforo continuam com o que vem do MongoDB.
+  - Duas instâncias acordam no mesmo minuto → só a que pegar a trava do minuto grava a foto e confere os alertas.
+  - A instância da foto cai no meio → aquele minuto fica sem foto, e o gráfico mostra o buraco; a trava vence e outra instância grava o minuto seguinte.
+  - Intervalo das fotos acima de 24 h ou com o fim antes do início → recusado.
+- **Pós-condição:** nada muda na coleta nem nos fluxos: a saúde só lê e conta. As fotos ficam 30 dias; os sinais de vida, 24 h; os alertas resolvidos, 90 dias.
+- **Fora deste caso de uso:** as telas do menu **Coletor** ficam no back-office, em outro repositório. A API HTTP (`GET /api/v1/saude`, `/saude/series` e `/alertas`), a mudança dos limites pela seção `semaforo` e a seção `destinos-de-alerta` são da spec 008 ([UC17](#uc17)). Mandar o alerta ao canal de cada nível é da plataforma de alertas, que lê os alertas do Coletor.
+- **Por onde:** na spec 007, pelo comando `saude` da ferramenta de operação, como os comandos `fluxos` da spec 006. A API do back-office ([UC17](#uc17), spec 008) usa o mesmo cálculo.
 - **Regras:** [RN80](../regras-de-negocio.md#rn80) a [RN83](../regras-de-negocio.md#rn83), [RN89](../regras-de-negocio.md#rn89).
+- **Exemplo:** às 9h, o Banco Lento tem um fluxo vencido desde as 7h e o Banco Instável, desde as 7h50. Otávio pede a saúde: o semáforo está vermelho, com o motivo "Banco Lento com 2 h de atraso (e mais 1 transmissora)". A linha do Banco Estável está verde. Desde as 8h, o alerta "Atraso da coleta" do Banco Lento está aberto, no nível `amarelo`. Às 9h40 a fila do Banco Lento zera, e na rodada seguinte o alerta passa a resolvido.
 
 ### <a id="uc11"></a>UC11 — Atualizar o catálogo
 - **Status:** Rascunho
