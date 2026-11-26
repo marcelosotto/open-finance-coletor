@@ -7,6 +7,7 @@ using OpenFinance.Coletor.Catalogo;
 using OpenFinance.Coletor.Coleta;
 using OpenFinance.Coletor.Host.Coleta;
 using OpenFinance.Coletor.Host.Gateway;
+using OpenFinance.Coletor.Host.Operacao;
 using OpenFinance.Coletor.Host.Saude;
 using OpenFinance.Coletor.Infra.Envio;
 using OpenFinance.Coletor.Infra.Saude;
@@ -113,6 +114,14 @@ public static class Composicao
         var coleta = ComposicaoDaColeta.Adicionar(builder, papeis);
         AdicionarEnvio(builder, papeis, gateway);
         ComposicaoDaSaude.Adicionar(builder, coleta, gateway, papeis.TemPapel("operacao"));
+        ComposicaoDaOperacao.AdicionarSecoes(builder);
+        // A API de operação (spec 008): listada em Coletor:Papeis exige o token; com a lista vazia, só sobe com o token.
+        var operacao = papeis.Papeis.Contains("operacao", StringComparer.OrdinalIgnoreCase)
+            || (papeis.Papeis.Count == 0 && !string.IsNullOrWhiteSpace(builder.Configuration["Coletor:Operacao:Token"]));
+        if (operacao)
+        {
+            ComposicaoDaOperacao.AdicionarApi(builder);
+        }
 
         var otlp = !string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]);
         builder.Logging.AddOpenTelemetry(o =>
@@ -134,6 +143,11 @@ public static class Composicao
 
         var app = builder.Build();
         app.UseExceptionHandler();
+        if (operacao)
+        {
+            ComposicaoDaOperacao.MapearApi(app);
+        }
+
         app.MapearSaude();
         if (gateway)
         {

@@ -69,7 +69,10 @@ public sealed record RegistroDeAuditoria(
     IReadOnlyDictionary<string, object?> Antes,
     IReadOnlyDictionary<string, object?> Depois,
     DateTimeOffset Em,
-    string CorrelationId);
+    string CorrelationId,
+    string? Perfil = null,
+    string? Aprovador = null,
+    string? PropostaId = null);
 
 public interface IAuditoria
 {
@@ -77,7 +80,14 @@ public interface IAuditoria
 }
 
 /// <summary>Um pedido de reativação (UC08). O usuário e o motivo são obrigatórios.</summary>
-public sealed record PedidoDeReativacao(FiltroDeFluxos Filtro, string? Usuario, string? Motivo, string CorrelationId);
+public sealed record PedidoDeReativacao(
+    FiltroDeFluxos Filtro,
+    string? Usuario,
+    string? Motivo,
+    string CorrelationId,
+    string? Perfil = null,
+    string? Aprovador = null,
+    string? PropostaId = null);
 
 /// <summary>O resultado da reativação de um fluxo.</summary>
 public sealed record ResultadoDaReativacao(string FluxoId, string Resultado);
@@ -90,6 +100,9 @@ public static class ResultadosDaReativacao
     public const string ConsentimentoRevogado = "consentimento_revogado";
     public const string ConsentimentoNaoAutorizado = "consentimento_nao_autorizado";
     public const string SemResposta = "sem_resposta";
+
+    /// <summary>O <c>fluxoId</c> pedido pela API não existe (spec 008).</summary>
+    public const string NaoEncontrado = "nao_encontrado";
 }
 
 /// <summary>A reativação de fluxos em quarentena ou bloqueados (UC08, RN55). A API da spec 008 usa a mesma.</summary>

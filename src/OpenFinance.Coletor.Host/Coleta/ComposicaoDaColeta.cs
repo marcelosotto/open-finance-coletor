@@ -117,7 +117,8 @@ internal static class ComposicaoDaColeta
             sp.GetRequiredService<IdentidadeDaInstancia>(),
             sp.GetRequiredService<MetricasDaColeta>(),
             sp.GetRequiredService<TimeProvider>(),
-            sp.GetRequiredService<ILoggerFactory>()));
+            sp.GetRequiredService<ILoggerFactory>(),
+            sp.GetService<OpenFinance.Coletor.Coleta.Configuracao.ConfiguracaoViva>()));
         servicos.AddHostedService(sp => sp.GetRequiredService<Supervisor>());
         return true;
     }

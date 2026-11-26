@@ -71,7 +71,7 @@ public sealed class RepositorioDaConfiguracaoMongo(IMongoDatabase banco) : IRepo
         var valorAntes = Ler(antes["valor"].AsBsonDocument);
         try
         {
-            await GravarHistoricoAsync(nova, valorAntes, mudanca.Nova, mudanca.Usuario!, mudanca.Motivo!, mudanca.CorrelationId, agora, cancellationToken).ConfigureAwait(false);
+            await GravarHistoricoAsync(nova, valorAntes, mudanca.Nova, mudanca.Usuario!, mudanca.Motivo!, mudanca.CorrelationId, agora, cancellationToken, mudanca.Perfil, mudanca.Aprovador, mudanca.PropostaId).ConfigureAwait(false);
         }
         catch
         {
@@ -104,11 +104,26 @@ public sealed class RepositorioDaConfiguracaoMongo(IMongoDatabase banco) : IRepo
     };
 
     private Task GravarHistoricoAsync(
-        long versao, ConfiguracaoDeFluxos? antes, ConfiguracaoDeFluxos depois, string usuario, string motivo, string correlationId, DateTimeOffset agora, CancellationToken cancellationToken) =>
+        long versao,
+        ConfiguracaoDeFluxos? antes,
+        ConfiguracaoDeFluxos depois,
+        string usuario,
+        string motivo,
+        string correlationId,
+        DateTimeOffset agora,
+        CancellationToken cancellationToken,
+        string? perfil = null,
+        string? aprovador = null,
+        string? propostaId = null) =>
         _historico.InsertOneAsync(
             new BsonDocument
             {
                 ["secao"] = Secao,
+                ["chave"] = Secao,
+                ["acao"] = antes is null ? "semente" : "alterar",
+                ["perfil"] = (BsonValue?)perfil ?? BsonNull.Value,
+                ["aprovador"] = (BsonValue?)aprovador ?? BsonNull.Value,
+                ["propostaId"] = (BsonValue?)propostaId ?? BsonNull.Value,
                 ["versao"] = versao,
                 ["usuario"] = usuario,
                 ["motivo"] = motivo,

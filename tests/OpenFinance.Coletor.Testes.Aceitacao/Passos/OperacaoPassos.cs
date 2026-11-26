@@ -1,0 +1,500 @@
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using MongoDB.Bson;
+using MongoDB.Driver;
+using OpenFinance.Coletor.Captura.Gateway.Dominio;
+using OpenFinance.Coletor.Coleta;
+using OpenFinance.Coletor.Coleta.Agendamento;
+using OpenFinance.Coletor.Coleta.Configuracao;
+using OpenFinance.Coletor.Coleta.Execucao;
+using OpenFinance.Coletor.Dominio.Agendamento;
+using OpenFinance.Coletor.Dominio.Coleta;
+using OpenFinance.Coletor.Dominio.Configuracao;
+using OpenFinance.Coletor.Host.Operacao;
+using OpenFinance.Coletor.Infra.Coleta;
+using OpenFinance.Coletor.Infra.Fluxos;
+using OpenFinance.Coletor.Testes.Compartilhado;
+using OpenFinance.Coletor.Testes.Compartilhado.Coleta;
+using Reqnroll;
+
+namespace OpenFinance.Coletor.Testes.Aceitacao.Passos;
+
+/// <summary>
+/// <c>api-de-operacao.feature</c> (T029): o Host no papel <c>operacao</c>, em processo, contra o MongoDB e o Redis da
+/// aceitação. Cada cenário tem o seu banco.
+/// </summary>
+[Binding]
+public sealed class OperacaoPassos : IAsyncDisposable
+{
+    private const string Token = "token-de-servico-da-aceitacao";
+    private const string BancoEstavel = "11111111-1111-4111-8111-111111111111";
+    private const string BancoInstavel = "33333333-3333-4333-8333-333333333333";
+    private const string BancoLento = "22222222-2222-4222-8222-222222222222";
+    private static readonly string HashDeMariana1 = new('a', 64);
+    private static readonly string HashDeMariana2 = new('b', 64);
+    private static readonly string ContaDeMariana = new('c', 64);
+
+    private readonly string _nome = $"operacao-{Guid.NewGuid():N}";
+    private readonly RegistroDeLogs _logs = new();
+    private WebApplicationFactory<Program>? _fabrica;
+    private HttpClient? _cliente;
+    private bool _semToken;
+    private bool _semCorrelacao;
+    private HttpResponseMessage? _resposta;
+    private JsonNode? _corpo;
+
+    private HttpClient Cliente => _cliente ?? throw new InvalidOperationException("o ambiente não subiu.");
+
+    public async ValueTask DisposeAsync()
+    {
+        _resposta?.Dispose();
+        _cliente?.Dispose();
+        if (_fabrica is not null)
+        {
+            await _fabrica.DisposeAsync();
+            await new MongoClient(await MongoDaAceitacao.ConexaoAsync()).DropDatabaseAsync(_nome);
+        }
+    }
+
+    private async Task<IMongoDatabase> AmbienteAsync()
+    {
+        if (_fabrica is null)
+        {
+            var mongo = await MongoDaAceitacao.ConexaoAsync();
+            var redis = await ConteineresDaColeta.RedisAsync();
+            _fabrica = new WebApplicationFactory<Program>().WithWebHostBuilder(web =>
+            {
+                web.UseEnvironment("Testes");
+                web.UseSetting("Coletor:Papeis:0", "operacao");
+                web.UseSetting("Coletor:Mongo:Conexao", mongo);
+                web.UseSetting("Coletor:Mongo:Banco", _nome);
+                web.UseSetting("Coletor:Redis:Conexao", redis);
+                web.UseSetting("Coletor:Operacao:Token", Token);
+                web.UseSetting("Coletor:Operacao:CanaisDeAlerta:0", "plataforma-de-alertas:plantao");
+                web.UseSetting("Coletor:Operacao:Releitura", "00:00:00.200");
+                web.ConfigureLogging(l => l.AddProvider(_logs).SetMinimumLevel(LogLevel.Trace));
+            });
+            _cliente = _fabrica.CreateClient();
+            await Indices.CriarAsync(Banco, CancellationToken.None);
+        }
+
+        return Banco;
+    }
+
+    private IMongoDatabase Banco => _fabrica!.Services.GetRequiredService<IMongoClient>().GetDatabase(_nome);
+
+    private async Task EnviarAsync(HttpMethod metodo, string rota, string? corpo = null, string? motivo = "mudança aprovada no back-office", string? ifMatch = null, string usuario = "helena", IReadOnlyDictionary<string, string>? extras = null)
+    {
+        await AmbienteAsync();
+        using var pedido = new HttpRequestMessage(metodo, new Uri(rota, UriKind.Relative));
+        if (!_semToken)
+        {
+            pedido.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Token);
+        }
+
+        pedido.Headers.Add("X-Usuario", usuario);
+        pedido.Headers.Add("X-Perfil", "configuracao");
+        if (!_semCorrelacao)
+        {
+            pedido.Headers.Add("X-Correlation-Id", Guid.NewGuid().ToString("D"));
+        }
+
+        if (motivo is not null)
+        {
+            pedido.Headers.Add("X-Motivo", motivo);
+        }
+
+        if (ifMatch is not null)
+        {
+            pedido.Headers.TryAddWithoutValidation("If-Match", ifMatch);
+        }
+
+        foreach (var (chave, valor) in extras ?? new Dictionary<string, string>())
+        {
+            pedido.Headers.Add(chave, valor);
+        }
+
+        if (corpo is not null)
+        {
+            pedido.Content = new StringContent(corpo, Encoding.UTF8, metodo == HttpMethod.Patch ? "application/merge-patch+json" : "application/json");
+        }
+
+        _resposta?.Dispose();
+        _resposta = await Cliente.SendAsync(pedido);
+        var texto = await _resposta.Content.ReadAsStringAsync();
+        _corpo = texto.Length == 0 || texto[0] is not ('{' or '[') ? null : JsonNode.Parse(texto);
+    }
+
+    private int Status => (int)_resposta!.StatusCode;
+
+    private async Task<string> EtagAsync(string secao)
+    {
+        await EnviarAsync(HttpMethod.Get, $"/api/v1/configuracao/{secao}", motivo: null);
+        return _resposta!.Headers.ETag!.Tag;
+    }
+
+    private async Task ConsentimentoAsync(string consentId, string org, string hash, string versao, string estado = "AUTHORISED", string? conta = null, BsonDocument? rejection = null) =>
+        await (await AmbienteAsync()).GetCollection<BsonDocument>(ColecoesDaColeta.Consentimentos).InsertOneAsync(new BsonDocument
+        {
+            ["_id"] = consentId,
+            ["serverOrgId"] = org,
+            ["endpointUriPrefix"] = "http://banco.local",
+            ["estado"] = estado,
+            ["permissoes"] = new BsonArray { "ACCOUNTS_READ", "ACCOUNTS_TRANSACTIONS_READ" },
+            ["atualizadoEm"] = new BsonDateTime(DateTime.UtcNow),
+            ["rejection"] = (BsonValue?)rejection ?? BsonNull.Value,
+            ["documentHash"] = hash,
+            ["versaoDaChave"] = versao,
+            ["contas"] = conta is null ? new BsonArray() : new BsonArray { new BsonDocument { ["accountId"] = "conta-mariana", ["accountHash"] = conta } },
+            ["recursos"] = new BsonArray { new BsonDocument { ["tipo"] = "ACCOUNT", ["resourceId"] = "conta-mariana", ["status"] = "AVAILABLE" } },
+        });
+
+    private async Task FluxoAsync(string id, string org, string consentId, string estado, DateTime? vencimento = null) =>
+        await (await AmbienteAsync()).GetCollection<BsonDocument>(ColecoesDaColeta.Fluxos).InsertOneAsync(new BsonDocument
+        {
+            ["_id"] = id,
+            ["transmissora"] = org,
+            ["consentId"] = consentId,
+            ["familia"] = "contas",
+            ["resourceId"] = "conta-mariana",
+            ["fluxo"] = "transacoes",
+            ["estado"] = estado,
+            ["periodicidade"] = "P1D",
+            ["proximoVencimento"] = new BsonDateTime(vencimento ?? DateTime.UtcNow.AddHours(1)),
+            ["falhasSeguidas"] = estado == "em_quarentena" ? 5 : 0,
+            ["leaseDono"] = BsonNull.Value,
+            ["leaseAte"] = BsonNull.Value,
+        });
+
+    private static async Task EsperarAsync(Func<bool> condicao)
+    {
+        var limite = DateTime.UtcNow.AddSeconds(10);
+        while (!condicao() && DateTime.UtcNow < limite)
+        {
+            await Task.Delay(100);
+        }
+    }
+
+    // ---------- RN85 e RN86
+
+    [Given("um pedido sem token de serviço")]
+    public void DadoSemToken() => _semToken = true;
+
+    [Given(@"^um pedido do BFF sem ""X-Correlation-Id""$")]
+    public void DadoSemCorrelacao() => _semCorrelacao = true;
+
+    [When(@"^ele chama ""GET (.+)""$")]
+    public Task QuandoEleChama(string rota) => EnviarAsync(HttpMethod.Get, rota, motivo: null);
+
+    [When(@"^a orquestração chama ""GET (.+)""$")]
+    public async Task QuandoAOrquestracaoChama(string rota)
+    {
+        _semToken = true;
+        await EnviarAsync(HttpMethod.Get, rota, motivo: null);
+    }
+
+    [Then(@"^a resposta deve ser (\d+) em ""(.+)""$")]
+    public void EntaoRespostaEm(int status, string tipo)
+    {
+        Assert.Equal(status, Status);
+        Assert.Equal(tipo, _resposta!.Content.Headers.ContentType?.MediaType);
+    }
+
+    [Then(@"^a resposta deve ser (\d+) se o MongoDB e o Redis respondem$")]
+    public void EntaoProntidao(int status) => Assert.Equal(status, Status);
+
+    [Then(@"^a resposta deve trazer um ""X-Correlation-Id"" novo$")]
+    public void EntaoCorrelacaoNova() => Assert.True(Guid.TryParse(_resposta!.Headers.GetValues("X-Correlation-Id").Single(), out _));
+
+    [Given(@"^que o BFF manda ""PUT (.+)"" sem ""X-Motivo""$")]
+    public async Task DadoPutSemMotivo(string rota)
+    {
+        var etag = await EtagAsync(rota.Split('/')[^1]);
+        await EnviarAsync(HttpMethod.Put, rota, """{"tetoDaColetaPct":15,"paradaPeloTotalPct":70}""", motivo: null, ifMatch: etag);
+    }
+
+    [Then(@"^a resposta deve ser (\d+) com o campo ""(.+)"" em ""errors""$")]
+    public void EntaoErroNoCampo(int status, string campo)
+    {
+        Assert.Equal(status, Status);
+        Assert.Contains(_corpo!["errors"]!.AsArray(), e => e!["campo"]!.GetValue<string>() == campo);
+    }
+
+    [Then(@"^a resposta deve ser (\d+)$")]
+    public void EntaoStatus(int status) => Assert.Equal(status, Status);
+
+    // ---------- RN87 e RN34
+
+    [Given(@"^que a seção ""(.+)"" está com o ETag ""(\d+)""$")]
+    public async Task DadoSecaoNaVersao(string secao, long versao)
+    {
+        await EtagAsync(secao);
+        await Banco.GetCollection<BsonDocument>(ColecoesDaColeta.Configuracao)
+            .UpdateOneAsync(Builders<BsonDocument>.Filter.Eq("_id", secao), Builders<BsonDocument>.Update.Set("versao", versao));
+    }
+
+    [When(@"^o BFF manda o ""PUT"" com ""If-Match"" ""(\d+)""$")]
+    public Task QuandoPutComVersao(string versao) =>
+        EnviarAsync(HttpMethod.Put, "/api/v1/configuracao/cota", """{"tetoDaColetaPct":15,"paradaPeloTotalPct":70}""", ifMatch: $"\"{versao}\"");
+
+    [When(@"^o BFF manda o ""PUT"" com nenhum ""If-Match""$")]
+    public Task QuandoPutSemVersao() => EnviarAsync(HttpMethod.Put, "/api/v1/configuracao/cota", """{"tetoDaColetaPct":15,"paradaPeloTotalPct":70}""");
+
+    [When(@"^o BFF manda ""tetoDaColetaPct"" (\d+) e ""paradaPeloTotalPct"" (\d+)$")]
+    public async Task QuandoMandaACota(int teto, int parada) =>
+        await EnviarAsync(HttpMethod.Put, "/api/v1/configuracao/cota", $$"""{"tetoDaColetaPct":{{teto}},"paradaPeloTotalPct":{{parada}}}""", ifMatch: await EtagAsync("cota"));
+
+    [Given(@"^que Helena propôs e Otávio aprovou o teto da coleta em (\d+)%$")]
+    public Task DadoPropostaAprovada(int teto) => EtagAsync("cota");
+
+    [When(@"^o BFF aplica com ""X-Usuario"" ""(.+)"", ""X-Aprovador"" ""(.+)"" e ""X-Proposta-Id"" ""(.+)""$")]
+    public async Task QuandoAplica(string usuario, string aprovador, string proposta) =>
+        await EnviarAsync(
+            HttpMethod.Put,
+            "/api/v1/configuracao/cota",
+            """{"tetoDaColetaPct":15,"paradaPeloTotalPct":70}""",
+            motivo: "teto menor no fim do mês",
+            ifMatch: await EtagAsync("cota"),
+            usuario: usuario,
+            extras: new Dictionary<string, string> { ["X-Aprovador"] = aprovador, ["X-Proposta-Id"] = proposta });
+
+    [Then(@"^o histórico deve ter o antes (\d+), o depois (\d+), o motivo, ""(.+)"" e ""(.+)""$")]
+    public async Task EntaoHistorico(int antes, int depois, string aprovador, string proposta)
+    {
+        Assert.Equal(200, Status);
+        await EnviarAsync(HttpMethod.Get, "/api/v1/configuracao/historico?secao=cota", motivo: null);
+        var ultima = _corpo!["itens"]![0]!;
+        Assert.Equal(antes, ultima["antes"]!["tetoDaColetaPct"]!.GetValue<double>());
+        Assert.Equal(depois, ultima["depois"]!["tetoDaColetaPct"]!.GetValue<double>());
+        Assert.Equal("teto menor no fim do mês", ultima["motivo"]!.GetValue<string>());
+        Assert.Equal(aprovador, ultima["aprovador"]!.GetValue<string>());
+        Assert.Equal(proposta, ultima["propostaId"]!.GetValue<string>());
+    }
+
+    [Given(@"^que o BFF baixou o teto da coleta para (\d+)%$")]
+    public async Task DadoTetoBaixado(int teto)
+    {
+        await EnviarAsync(HttpMethod.Put, "/api/v1/configuracao/cota", $$"""{"tetoDaColetaPct":{{teto}},"paradaPeloTotalPct":70}""", ifMatch: await EtagAsync("cota"));
+        Assert.Equal(200, Status);
+    }
+
+    [When(@"^passam 30 s$")]
+    public async Task QuandoPassam30s()
+    {
+        var viva = _fabrica!.Services.GetRequiredService<ConfiguracaoViva>();
+        var gravadas = await Banco.GetCollection<BsonDocument>(ColecoesDaColeta.Configuracao).Find(FilterDefinition<BsonDocument>.Empty).ToListAsync();
+        await EsperarAsync(() => gravadas.All(g => !Secoes.Existe(g["_id"].AsString) || g["_id"].AsString == Secoes.Fluxos || viva.Versao(g["_id"].AsString) == g["versao"].ToInt64()));
+    }
+
+    [Then(@"^a coleta deve parar ao chegar em (\d+)% da cota$")]
+    public void EntaoColetaParaNoTeto(int teto)
+    {
+        var opcoes = _fabrica!.Services.GetRequiredService<OpcoesDaColetaAtiva>();
+        Assert.Equal(teto / 100.0, opcoes.Cota.TetoDaColeta, 6);
+        Assert.Equal(teto * 10, TetosDaCota.DaColeta(1000, opcoes.Cota.TetoDaColeta));
+    }
+
+    // ---------- UC16, RN88
+
+    [Given(@"^o ""documentHash"" de Mariana nas versões 1 e 2 da chave$")]
+    public async Task DadoMarianaNasDuasVersoes()
+    {
+        await ConsentimentoAsync("c-mariana-estavel", BancoEstavel, HashDeMariana1, "1");
+        await ConsentimentoAsync("c-mariana-estavel-2", BancoEstavel, HashDeMariana2, "2");
+        await (await AmbienteAsync()).GetCollection<BsonDocument>("transmissoras")
+            .InsertOneAsync(new BsonDocument { ["_id"] = BancoEstavel, ["nome"] = "Banco Estável", ["ativa"] = true, ["versao"] = 1L });
+    }
+
+    [When(@"^o BFF chama ""POST /api/v1/consentimentos/consultas"" com os dois$")]
+    public Task QuandoConsultaComOsDois() =>
+        EnviarAsync(HttpMethod.Post, "/api/v1/consentimentos/consultas", $$"""{"documentHashes":[{"hash":"{{HashDeMariana1}}","hmacKeyVersion":"1"},{"hash":"{{HashDeMariana2}}","hmacKeyVersion":"2"}]}""", motivo: null);
+
+    [Then(@"^a resposta deve trazer o consentimento de Mariana com o Banco Estável$")]
+    public void EntaoConsentimentoDeMariana()
+    {
+        Assert.Equal(200, Status);
+        var itens = _corpo!["itens"]!.AsArray();
+        Assert.Equal(2, itens.Count);
+        Assert.All(itens, i => Assert.Equal("Banco Estável", i!["transmissora"]!["nome"]!.GetValue<string>()));
+    }
+
+    [Then(@"^nenhum log nem trace deve conter o ""documentHash""$")]
+    public void EntaoNadaNoLog()
+    {
+        Assert.NotEmpty(_logs.Registros);
+        Assert.DoesNotContain(_logs.Registros, r => r.Mensagem.Contains(HashDeMariana1, StringComparison.Ordinal) || r.Mensagem.Contains(HashDeMariana2, StringComparison.Ordinal));
+        Assert.DoesNotContain(HashDeMariana1, _resposta!.RequestMessage!.RequestUri!.ToString(), StringComparison.Ordinal);
+    }
+
+    [Given(@"^que o recurso da conta de Mariana tem o ""accountHash"" gravado$")]
+    public async Task DadoContaDeMariana()
+    {
+        await ConsentimentoAsync("c-mariana-conta", BancoEstavel, HashDeMariana1, "1", conta: ContaDeMariana);
+        await FluxoAsync("f-transacoes-mariana", BancoEstavel, "c-mariana-conta", "ativo");
+    }
+
+    [When(@"^o BFF consulta por ""accountHashes""$")]
+    public Task QuandoConsultaPelaConta() =>
+        EnviarAsync(HttpMethod.Post, "/api/v1/consentimentos/consultas", $$"""{"accountHashes":[{"hash":"{{ContaDeMariana}}","hmacKeyVersion":"1"}]}""", motivo: null);
+
+    [Then(@"^a resposta deve trazer o consentimento, o recurso e o fluxo de transações$")]
+    public void EntaoConsentimentoRecursoEFluxo()
+    {
+        var item = _corpo!["itens"]!.AsArray().Single()!;
+        Assert.Equal("c-mariana-conta", item["consentId"]!.GetValue<string>());
+        Assert.Equal("conta-mariana", item["recursos"]![0]!["resourceId"]!.GetValue<string>());
+        Assert.Equal("transacoes", item["fluxos"]![0]!["fluxo"]!.GetValue<string>());
+    }
+
+    [Given(@"^que o consentimento de Mariana com o Banco Instável foi revogado pela cliente$")]
+    public Task DadoRevogado() =>
+        ConsentimentoAsync("c-mariana-instavel", BancoInstavel, HashDeMariana1, "1", "REJECTED", rejection: new BsonDocument { ["rejectedBy"] = "USER", ["reasonCode"] = "CUSTOMER_MANUALLY_REVOKED" });
+
+    [When(@"^o BFF consulta pelo ""consentId""$")]
+    public Task QuandoConsultaPeloConsentId() =>
+        EnviarAsync(HttpMethod.Post, "/api/v1/consentimentos/consultas", """{"consentId":"c-mariana-instavel"}""", motivo: null);
+
+    [Then(@"^a resposta deve ter ""status"" ""(.+)"" e ""rejection"" com ""rejectedBy"" ""(.+)"" e ""reason.code"" ""(.+)""$")]
+    public void EntaoRejeicaoOficial(string status, string por, string codigo)
+    {
+        var item = _corpo!["itens"]![0]!;
+        Assert.Equal(status, item["status"]!.GetValue<string>());
+        Assert.Equal(por, item["rejection"]!["rejectedBy"]!.GetValue<string>());
+        Assert.Equal(codigo, item["rejection"]!["reason"]!["code"]!.GetValue<string>());
+    }
+
+    [When(@"^o BFF manda ""documentHashes"" e ""consentId"" no mesmo pedido$")]
+    public Task QuandoDoisCriterios() =>
+        EnviarAsync(HttpMethod.Post, "/api/v1/consentimentos/consultas", $$"""{"consentId":"c-1","documentHashes":[{"hash":"{{HashDeMariana1}}","hmacKeyVersion":"1"}]}""", motivo: null);
+
+    // ---------- RN55
+
+    [Given(@"^que o fluxo ""(.+)"" está em quarentena e o fluxo ""(.+)"" já voltou a ""ativo""$")]
+    public async Task DadoFluxos(string quarentena, string ativo)
+    {
+        await FluxoAsync(quarentena, BancoEstavel, "c-1", "em_quarentena");
+        await FluxoAsync(ativo, BancoEstavel, "c-1", "ativo");
+    }
+
+    [When(@"^o BFF reativa ""(.+)"", ""(.+)"" e ""(.+)"" com motivo$")]
+    public Task QuandoReativa(string a, string b, string c) =>
+        EnviarAsync(HttpMethod.Post, "/api/v1/fluxos/reativacoes", $$"""{"fluxoIds":["{{a}}","{{b}}","{{c}}"]}""", motivo: "janela fora do ar encerrada");
+
+    [Then(@"^""(.+)"" deve voltar com ""(.+)""$")]
+    public void EntaoResultado(string fluxo, string resultado) =>
+        Assert.Contains(_corpo!["resultados"]!.AsArray(), r => r!["fluxoId"]!.GetValue<string>() == fluxo && r["resultado"]!.GetValue<string>() == resultado);
+
+    // ---------- C-08
+
+    [Given(@"^que o Banco Estável está cadastrado$")]
+    public async Task DadoCadastrado()
+    {
+        await EnviarAsync(HttpMethod.Post, "/api/v1/transmissoras", $$"""{"organisationId":"{{BancoEstavel}}","nome":"Banco Estável"}""");
+        Assert.Equal(201, Status);
+    }
+
+    [When(@"^o BFF cadastra de novo o mesmo ""organisationId""$")]
+    public Task QuandoCadastraDeNovo() =>
+        EnviarAsync(HttpMethod.Post, "/api/v1/transmissoras", $$"""{"organisationId":"{{BancoEstavel}}","nome":"Banco Estável"}""");
+
+    [Given(@"^que o Banco Lento tem fluxos vencidos$")]
+    public async Task DadoBancoLentoComVencidos()
+    {
+        await FluxoAsync("f-lento-1", BancoLento, "c-lento", "ativo", DateTime.UtcNow.AddMinutes(-90));
+        await EnviarAsync(HttpMethod.Post, "/api/v1/transmissoras", $$"""{"organisationId":"{{BancoLento}}","nome":"Banco Lento"}""");
+    }
+
+    [When(@"^o BFF muda o Banco Lento para ""ativa"" falso$")]
+    public async Task QuandoDesligaOBancoLento()
+    {
+        await EnviarAsync(HttpMethod.Patch, $"/api/v1/transmissoras/{BancoLento}", """{"ativa":false}""", ifMatch: "\"1\"");
+        Assert.Equal(200, Status);
+        var viva = _fabrica!.Services.GetRequiredService<ConfiguracaoViva>();
+        await EsperarAsync(() => viva.Desligada(BancoLento));
+    }
+
+    [Then(@"^nenhum fluxo do Banco Lento deve entrar no próximo claim$")]
+    public async Task EntaoForaDoClaim()
+    {
+        var execucao = new ExecucaoFalsa();
+        var laco = new LacoDaTransmissora(
+            BancoLento, new RepositorioDeFluxosMongo(Banco), execucao, new RegrasDoAgendamento(), new IdentidadeDaInstancia("aceitacao"),
+            new MetricasDaColeta(), TimeProvider.System, NullLogger.Instance, viva: _fabrica!.Services.GetRequiredService<ConfiguracaoViva>());
+
+        Assert.Equal(0, await laco.CicloAsync(CancellationToken.None));
+        Assert.Empty(execucao.Execucoes);
+        var fluxo = await Banco.GetCollection<BsonDocument>(ColecoesDaColeta.Fluxos).Find(Builders<BsonDocument>.Filter.Eq("_id", "f-lento-1")).FirstAsync();
+        Assert.True(fluxo["leaseDono"].IsBsonNull);
+    }
+
+    // ---------- RN89
+
+    [Given(@"^um alerta ""(.+)"" de severidade (crítica|alta|média)$")]
+    public async Task DadoAlerta(string alerta, string severidade)
+    {
+        // A severidade do guia de operação vira o nível da plataforma na gravação do alerta (RN89, spec 007).
+        var nivel = severidade switch { "crítica" => "vermelho", "alta" => "amarelo", _ => "informativo" };
+        await (await AmbienteAsync()).GetCollection<BsonDocument>("alertas").InsertOneAsync(new BsonDocument
+        {
+            ["_id"] = $"alerta-{Guid.NewGuid():N}",
+            ["tipo"] = alerta,
+            ["nivel"] = nivel,
+            ["estado"] = "aberto",
+            ["transmissora"] = BsonNull.Value,
+            ["detalhe"] = alerta,
+            ["abertoEm"] = new BsonDateTime(DateTime.UtcNow),
+            ["resolvidoEm"] = BsonNull.Value,
+        });
+    }
+
+    [When(@"^o BFF lista ""GET /api/v1/alertas""$")]
+    public Task QuandoListaAlertas() => EnviarAsync(HttpMethod.Get, "/api/v1/alertas", motivo: null);
+
+    [Then(@"^o alerta deve vir com ""nivel"" ""(.+)""$")]
+    public void EntaoNivel(string nivel) => Assert.Equal(nivel, _corpo!["itens"]![0]!["nivel"]!.GetValue<string>());
+
+    [When(@"^o BFF manda na seção ""destinos-de-alerta"" o canal ""(.+)""$")]
+    public async Task QuandoCanal(string canal) =>
+        await EnviarAsync(HttpMethod.Put, "/api/v1/configuracao/destinos-de-alerta", $$"""{"vermelho":["{{canal}}"],"amarelo":[],"informativo":[]}""", ifMatch: await EtagAsync("destinos-de-alerta"));
+
+    // ---------- RN74a
+
+    [Given(@"^que o BFF mudou a seção ""filtro-mqd""$")]
+    public async Task DadoFiltroMudado()
+    {
+        await EnviarAsync(
+            HttpMethod.Put,
+            "/api/v1/configuracao/filtro-mqd",
+            """{"metodos":["GET","POST"],"statusDe":200,"statusAte":404,"corpoNaoVazio":true,"soEndpointDoCatalogo":true}""",
+            ifMatch: await EtagAsync("filtro-mqd"));
+        Assert.Equal(200, Status);
+    }
+
+    [Then(@"^o gateway deve usar o filtro novo, sem reiniciar$")]
+    public void EntaoGatewayUsaOFiltroNovo()
+    {
+        var servicos = _fabrica!.Services;
+        var filtro = new FiltroMqdVivo(servicos.GetRequiredService<ConfiguracaoViva>(), new MonitorFixo(new OpcoesDoFiltroMqd())).Atual;
+
+        Assert.Equal(404, filtro.StatusAte);
+        Assert.Contains("POST", filtro.Metodos);
+        Assert.True(FiltroDoMqd.Passa(filtro, "POST", 404, 10, true));
+        Assert.Equal("filtro-mqd:2", filtro.Versao);
+    }
+
+    private sealed class MonitorFixo(OpcoesDoFiltroMqd valor) : IOptionsMonitor<OpcoesDoFiltroMqd>
+    {
+        public OpcoesDoFiltroMqd CurrentValue => valor;
+
+        public OpcoesDoFiltroMqd Get(string? name) => valor;
+
+        public IDisposable? OnChange(Action<OpcoesDoFiltroMqd, string?> listener) => null;
+    }
+}

@@ -67,15 +67,18 @@ internal static class ComposicaoDaSaude
                 sp.GetRequiredService<ILogger<ServicoDoSinalDeVida>>());
         });
 
-        if (!coleta)
+        // O painel também no papel operacao, para a API da spec 008 (research R10); a foto e os alertas, só na coleta.
+        if (coleta || operacao)
         {
-            return;
+            servicos.TryAddSingleton<ILeituraDaSaude, LeituraDaSaudeMongo>();
+            servicos.TryAddSingleton<IFotosDeSaude, FotosMongo>();
+            servicos.TryAddSingleton<IAlertas, AlertasMongo>();
+            servicos.TryAddSingleton<PainelDeSaude>();
         }
 
-        servicos.AddSingleton<ILeituraDaSaude, LeituraDaSaudeMongo>();
-        servicos.AddSingleton<IFotosDeSaude, FotosMongo>();
-        servicos.AddSingleton<IAlertas, AlertasMongo>();
-        servicos.AddSingleton<PainelDeSaude>();
-        servicos.AddHostedService<FotoDoMinuto>();
+        if (coleta)
+        {
+            servicos.AddHostedService<FotoDoMinuto>();
+        }
     }
 }

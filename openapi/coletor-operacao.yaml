@@ -84,6 +84,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Saude' }
+        '503': { $ref: '#/components/responses/Problema' }
   /api/v1/saude/series:
     get:
       tags: [Saude]
@@ -174,6 +175,7 @@ paths:
                         fluxoId: { type: string }
                         resultado: { type: string, enum: [reativado, nao_reativavel, consentimento_revogado, consentimento_nao_autorizado, sem_resposta, nao_encontrado] }
         '422': { $ref: '#/components/responses/Problema' }
+        '503': { $ref: '#/components/responses/Problema' }
   /api/v1/auditoria:
     get:
       tags: [Fluxos]
@@ -602,15 +604,17 @@ components:
               bloqueados: { type: integer }
         captura:
           type: object
+          description: A captura pelo gateway na última hora.
           properties:
-            registrosPorSegundo: { type: object, additionalProperties: { type: number } }
-            urlsForaDoCatalogo: { type: integer }
+            chamadasPorResultado: { type: object, additionalProperties: { type: integer } }
             descartesPorMotivo: { type: object, additionalProperties: { type: integer } }
         envio:
           type: object
+          description: O envio na última hora e o buffer durável da coleta agora.
           properties:
-            aceitesPorMinuto: { type: object, additionalProperties: { type: integer } }
-            recusasPorMinuto: { type: object, additionalProperties: { type: integer } }
+            aceitesPorDestino: { type: object, additionalProperties: { type: integer } }
+            recusasPorDestino: { type: object, additionalProperties: { type: integer } }
+            descartesPorMotivo: { type: object, additionalProperties: { type: integer } }
             bufferTamanho: { type: integer }
             bufferIdadeMaisAntigoSegundos: { type: integer }
         baseDeTransacoes:

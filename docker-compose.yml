@@ -171,6 +171,10 @@ services:
       Coletor__Pseudonimo__Versoes__0__Versao: local-1
       Coletor__Pseudonimo__Versoes__0__Estado: ativa
       Coletor__Pseudonimo__Versoes__0__Chave: Y29sZXRvci1jaGF2ZS1mYWxzYS1kby1hbWJpZW50ZS1sb2NhbA==
+      # API de operação (spec 008): token de teste fixo e canais fictícios. Nunca usar fora do local.
+      Coletor__Operacao__Token: token-de-servico-local
+      Coletor__Operacao__CanaisDeAlerta__0: plataforma-de-alertas:plantao
+      Coletor__Operacao__CanaisDeAlerta__1: plataforma-de-alertas:time-de-open-finance
     depends_on:
       topico-consentimentos:
         condition: service_completed_successfully

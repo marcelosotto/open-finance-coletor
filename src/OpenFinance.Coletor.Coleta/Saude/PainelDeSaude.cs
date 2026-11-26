@@ -7,7 +7,7 @@ public sealed class OpcoesDaSaude
 {
     public const string Secao = "Coletor:Saude";
 
-    public OpcoesDoSemaforo Semaforo { get; init; } = new();
+    public OpcoesDoSemaforo Semaforo { get; set; } = new();
 
     public OpcoesDosAlertas Alertas { get; init; } = new();
 
