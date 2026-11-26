@@ -4,7 +4,7 @@ Relacionados: [casos de uso](../01-requisitos/casos-de-uso/README.md) · [cenár
 
 **Antes de rodar:** aprovar os casos de uso da spec e responder as perguntas da coluna "Bloqueada por".
 
-**Andamento:** as specs 001 a 007 estão implementadas (veja o `tasks.md` de cada uma em [specs/](../../specs/)). A coleta ativa e o gateway rodam contra o Simulator no ambiente local. A 008, a última, está no branch dela. Falta a proteção do branch `main`, feita pelo dono do repositório, e o aviso do contrato 0.5.0 e do gateway aos dois Validadores.
+**Andamento:** as oito specs, de 001 a 008, estão implementadas (veja o `tasks.md` de cada uma em [specs/](../../specs/)). A coleta ativa, o gateway e a API de operação rodam contra o Simulator no ambiente local. Falta a proteção do branch `main`, feita pelo dono do repositório, e o aviso do contrato 0.5.0 e do gateway aos dois Validadores.
 
 | # | Spec | Casos de uso | Cenários Gherkin | Depende de | Bloqueada por | Comando |
 |---|---|---|---|---|---|---|
