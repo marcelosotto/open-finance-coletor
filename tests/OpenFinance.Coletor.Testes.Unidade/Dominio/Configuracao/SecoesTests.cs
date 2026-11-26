@@ -81,6 +81,7 @@ public class SecoesTests
         Assert.Empty(ValidacaoDasSecoes.Validar(new ValorDosDestinos([Canais[0]], [], [Canais[1]]), Canais));
         Assert.Equal("amarelo", ValidacaoDasSecoes.Validar(new ValorDosDestinos([], ["canal-que-nao-existe"], []), Canais).Single().Campo);
         Assert.Equal("vermelho", ValidacaoDasSecoes.Validar(new ValorDosDestinos(null!, [], []), Canais).Single().Campo);
+        Assert.Equal(2, ValidacaoDasSecoes.Validar(new ValorDosDestinos([Canais[0], "x", "y"], [], []), Canais).Count);
     }
 
     [Fact]

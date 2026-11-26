@@ -164,10 +164,8 @@ public static class ValidacaoDasSecoes
             return;
         }
 
-        foreach (var canal in canais.Where(c => !conhecidos.Contains(c, StringComparer.Ordinal)))
-        {
-            erros.Add(new(campo, $"canal desconhecido: {canal}. Use só as referências da lista de canais (RN89)."));
-        }
+        var desconhecidos = canais.Where(c => !conhecidos.Contains(c, StringComparer.Ordinal)).ToList();
+        erros.AddRange(desconhecidos.Select(canal => new ErroDeCampo(campo, $"canal desconhecido: {canal}. Use só as referências da lista de canais (RN89).")));
     }
 
     private static void Porcentagem(List<ErroDeCampo> erros, string campo, double valor)
