@@ -57,7 +57,7 @@ public sealed partial class ExecucaoDaColeta(
     {
         ArgumentNullException.ThrowIfNull(fluxo);
         var resultado = await ColetarAsync(fluxo, cancellationToken).ConfigureAwait(false);
-        metricas.Coleta(resultado.Desfecho, fluxo.Familia);
+        metricas.Coleta(resultado.Desfecho, fluxo.Familia, fluxo.Transmissora);
         if (resultado.Desfecho != DesfechoDaColeta.Sucesso)
         {
             ColetaSemSucesso(log, fluxo.Id, resultado.Desfecho);
@@ -217,7 +217,7 @@ public sealed partial class ExecucaoDaColeta(
                 return (null, Falha(DesfechoDaColeta.FalhaNoEnvio, relogio.GetUtcNow(), coleta.CorrelationId));
             }
 
-            metricas.Requisicao(resposta.Timeout ? "timeout" : resposta.Status?.ToString(CultureInfo.InvariantCulture) ?? "rede");
+            metricas.Requisicao(resposta.Timeout ? "timeout" : resposta.Status?.ToString(CultureInfo.InvariantCulture) ?? "rede", coleta.Fluxo.Transmissora);
             var status = resposta.Status;
             if (numero == 1 && coleta.ChaveDaCota is { } chave && !coleta.CotaResolvida && status is >= 200 and < 300)
             {

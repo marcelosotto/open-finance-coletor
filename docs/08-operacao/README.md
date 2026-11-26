@@ -120,8 +120,8 @@ A coleta ativa (spec 005) soma ao mesmo medidor:
 
 | Métrica | Tipo | Dimensões |
 |---|---|---|
-| `coletor.coleta.coletas` | contador, coletas terminadas | `desfecho` (`sucesso`, `sem_cota`, `limite_mensal`, `aguardando_retry`, `falha_transitoria`, `timeout`, `paginacao_recusada`, `parametro_invalido`, `recurso_indisponivel_temporario`, `recurso_indisponivel`, `nao_autorizado`, `falha_no_envio`), `familia` |
-| `coletor.coleta.requisicoes` | contador, requisições ao proxy | `resultado` (status, `timeout` ou `rede`) |
+| `coletor.coleta.coletas` | contador, coletas terminadas | `desfecho` (`sucesso`, `sem_cota`, `limite_mensal`, `aguardando_retry`, `falha_transitoria`, `timeout`, `paginacao_recusada`, `parametro_invalido`, `recurso_indisponivel_temporario`, `recurso_indisponivel`, `nao_autorizado`, `falha_no_envio`), `familia`, `transmissora` |
+| `coletor.coleta.requisicoes` | contador, requisições ao proxy | `resultado` (status, `timeout` ou `rede`), `transmissora` |
 | `coletor.coleta.esperas_de_ficha` | contador, esperas pelo minuto seguinte por falta de ficha de TPM | — |
 | `coletor.coleta.reservas` | contador, reservas de cota | `resultado` (`aceita`, `teto`) |
 | `coletor.coleta.base_de_transacoes` | contador, páginas na base de transações | `resultado` (`gravada`, `falha`) |
@@ -153,6 +153,31 @@ Sem `--proxy`, os fluxos bloqueados não são reativados, porque o consentimento
 O gateway conta o consumo dos produtos na cota da instituição e, numa falha, soma em `coletor.gateway.falhas_na_medicao{etapa="cota"}`. Os logs com nome próprio são `Coleta.SemSucesso` (informação, com o fluxo e o desfecho) e `Coleta.BaseDeTransacoesFalhou` (erro). Nenhum log leva o token do proxy.
 
 Alertas sugeridos até a spec 007: qualquer `coletor.consentimentos.conferencia.falhas` em duas rodadas seguidas; `coletor.consentimentos.ausentes` acima de zero; `coletor.consentimentos.versoes` com `evento_invalido`; `coletor.fluxos.gravacoes_recusadas` crescendo; `coletor.fluxos.vencidos` de uma transmissora parado em alta; `coletor.coleta.coletas` com `falha_no_envio`; `coletor.coleta.esperas_de_ficha` crescendo sem parar; qualquer `coletor.coleta.parametros_invalidos` (defeito nosso, alerta o time na hora); qualquer `coletor.coleta.token_recusado` (credencial do proxy); `coletor.coleta.quarentenas` de uma transmissora acima do normal; `coletor.coleta.bloqueios` com `nao_autorizado` em muitos fluxos de uma transmissora.
+
+## Saúde do Coletor (spec 007)
+O lado do Coletor no [UC10](../01-requisitos/casos-de-uso/README.md#uc10): o que ele grava e calcula. As telas ficam no back-office, e a API HTTP (`GET /api/v1/saude`, `/saude/series` e `/alertas`) é da spec 008, com o mesmo cálculo.
+
+- **Sinal de vida:** toda instância, em qualquer papel, grava `instancias` a cada 30 s, com os papéis e a hora do último ciclo do agendador. No desligamento normal, grava `paradaEm`. Ativa é sinal há até 2 minutos e sem parada ([RN80](../01-requisitos/regras-de-negocio.md#rn80)).
+- **Contagens por minuto:** cada processo ouve os próprios contadores (tabelas acima) e soma, a cada 5 s, no hash `saude:{minuto}` do Redis, que expira em 2 h. Por isso `coletor.coleta.coletas` e `coletor.coleta.requisicoes` ganharam a dimensão `transmissora`, e o laço soma `coletor.agendamento.ciclos`. Com o Redis fora, as somas esperam na memória e as colunas da última hora saem zeradas; a coleta não para.
+- **Taxa de erro:** coletas da última hora com desfecho que conta falha no [UC07](../01-requisitos/casos-de-uso/README.md#uc07) (`falha_transitoria`, `timeout`, `paginacao_recusada`, `parametro_invalido`) divididas pelas coletas terminadas.
+- **Semáforo:** vermelho sem instância de `coleta` ativa, com atraso acima de 60 min ou com descarte na última hora; amarelo com atraso acima de 15 min ou taxa acima de 5%. Atraso é a idade do vencido mais antigo na fila. O nome da transmissora vem da coleção `transmissoras`; sem cadastro, sai o `organisationId`.
+- **Foto do minuto e alertas:** no papel `coleta`, 10 s depois de cada virada, a instância que inserir a trava `saude:{minuto}` em `travas` grava a foto em `fotos_de_saude` (30 dias) e confere os alertas da tabela acima. Tipos: `nenhuma_instancia_ativa`, `descarte`, `envio_desistido`, `atraso_de_envio`, `ingestor_recusando`, `atraso_da_coleta`, `parametro_invalido` e `quarentena_em_massa`. Um índice único garante um só alerta aberto por tipo e transmissora; ele passa a `resolvido` quando a condição some e sai depois de 90 dias. Mandar o alerta ao canal de cada nível é da plataforma de alertas.
+
+| Opção | Padrão |
+|---|---|
+| `Coletor:Saude:Semaforo:AtrasoVermelho` / `AtrasoAmarelo` / `TaxaDeErroAmarela` | `01:00:00` / `00:15:00` / `0.05` |
+| `Coletor:Saude:Alertas:AtrasoDaColeta` / `AtrasoDeEnvio` / `QuarentenaEmMassa` / `Janela` | `01:00:00` / `00:01:00` / `0.01` / `00:05:00` |
+| `Coletor:Saude:Despejo` | `00:00:05` |
+
+O amarelo maior ou igual ao vermelho impede a subida. As métricas novas são `coletor.saude.alertas` (`tipo`, `nivel`, `acao`) e `coletor.saude.fotos`. Os logs com nome próprio são `Saude.AlertaAberto` (aviso), `Saude.AlertaResolvido` (informação), `Saude.FotoFalhou` (erro), `Saude.ContagemAdiada` e `Saude.SinalFalhou` (aviso). Nenhum registro da saúde leva documento, conta, pseudônimo ou token.
+
+Até a API da spec 008, a ferramenta mostra a saúde, com `Coletor__Mongo__Conexao` e `Coletor__Redis__Conexao` ou por opção:
+
+```powershell
+dotnet run --project tools/OpenFinance.Coletor.Ferramentas -- saude
+dotnet run --project tools/OpenFinance.Coletor.Ferramentas -- saude series --de 2026-11-25T08:00:00Z --ate 2026-11-25T09:00:00Z --transmissora <id>
+dotnet run --project tools/OpenFinance.Coletor.Ferramentas -- saude alertas --estado aberto --nivel vermelho
+```
 
 ## Saúde do processo e portão de merge
 - `/saude/vivo` responde 200 enquanto o processo está de pé. `/saude/pronto` responde 200 só com o MongoDB, o Redis, o catálogo e os dois destinos do envio prontos (um destino fica fora sem URL configurada ou pausado por 401); senão, 503 em `application/problem+json`, com o estado de cada dependência ([RN85](../01-requisitos/regras-de-negocio.md#rn85)). As duas rotas ficam sem autenticação, para a orquestração.

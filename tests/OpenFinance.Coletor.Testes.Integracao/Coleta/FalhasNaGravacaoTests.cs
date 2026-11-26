@@ -142,7 +142,8 @@ public sealed class FalhasNaGravacaoTests(ContainersFixture containers) : IDispo
         var rodando = laco.RodarAsync(parar.Token);
 
         var limite = DateTime.UtcNow.AddSeconds(30);
-        while ((await FluxoAsync())["estado"].AsString != EstadosDoFluxo.EmQuarentena && DateTime.UtcNow < limite)
+        // Espera também a métrica: ela é somada logo depois da gravação, e cancelar no meio a perderia.
+        while (((await FluxoAsync())["estado"].AsString != EstadosDoFluxo.EmQuarentena || medidas.Soma("coletor.coleta.quarentenas") < 1) && DateTime.UtcNow < limite)
         {
             await Task.Delay(50);
         }

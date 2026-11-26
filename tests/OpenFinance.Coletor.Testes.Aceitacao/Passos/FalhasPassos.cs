@@ -340,6 +340,7 @@ public sealed class ConfiguracaoPassos(ContextoDaColetaAtiva contexto)
 {
     private ConfiguracaoDosFluxos? _servico;
     private bool _recusada;
+    private string _usuario = "rafael";
 
     private async Task<ConfiguracaoDosFluxos> ServicoAsync()
     {
@@ -372,6 +373,15 @@ public sealed class ConfiguracaoPassos(ContextoDaColetaAtiva contexto)
     [When(@"^Rafael muda a periodicidade das faturas com a versão (\d+) e um motivo$")]
     public Task RafaelMuda(int versao) => MudarAsync(versao, "rafael", "P6M");
 
+    /// <summary>O cenário da RN84 de <c>saude-do-coletor.feature</c>: a mesma mudança da spec 006, por Otávio.</summary>
+    [When("Otávio muda a periodicidade do fluxo de faturas")]
+    public async Task OtavioMuda()
+    {
+        await NaVersao(1);
+        _usuario = "otavio";
+        await MudarAsync(1, "otavio", "P6M");
+    }
+
     [When(@"^alguém muda a configuração com a versão (\d+)$")]
     public async Task AlguemMuda(int versao)
     {
@@ -392,7 +402,7 @@ public sealed class ConfiguracaoPassos(ContextoDaColetaAtiva contexto)
     public async Task HistoricoCompleto()
     {
         var ultimo = await (await HistoricoAsync()).Find(FilterDefinition<BsonDocument>.Empty).Sort(Builders<BsonDocument>.Sort.Descending("versao")).FirstAsync();
-        Assert.Equal("rafael", ultimo["usuario"].AsString);
+        Assert.Equal(_usuario, ultimo["usuario"].AsString);
         Assert.False(string.IsNullOrWhiteSpace(ultimo["motivo"].AsString));
         Assert.True(ultimo["em"].IsValidDateTime);
         Assert.True(ultimo["antes"].IsBsonDocument);

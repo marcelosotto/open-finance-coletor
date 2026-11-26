@@ -30,6 +30,9 @@ public sealed class MetricasDaColeta : IDisposable
     private readonly Counter<long> _tokenRecusado;
     private readonly Counter<long> _reativacoes;
     private readonly Counter<long> _configuracoes;
+    private readonly Counter<long> _ciclos;
+    private readonly Counter<long> _alertas;
+    private readonly Counter<long> _fotos;
     private readonly bool _dono;
     private Func<IEnumerable<Measurement<long>>> _porEstado = () => [];
     private Func<IEnumerable<Measurement<long>>> _vencidos = () => [];
@@ -48,8 +51,8 @@ public sealed class MetricasDaColeta : IDisposable
         _perdidos = _medidor.CreateCounter<long>("coletor.leases.perdidos", description: "Leases perdidos no meio da execução: a execução é cancelada.");
         _recusadas = _medidor.CreateCounter<long>("coletor.fluxos.gravacoes_recusadas", description: "Gravações de resultado recusadas porque o lease não era mais da instância (RN21).");
         _falhasDaExecucao = _medidor.CreateCounter<long>("coletor.fluxos.falhas_na_execucao", description: "Execuções que lançaram erro: o lease vence e o fluxo volta à fila.");
-        _coletas = _medidor.CreateCounter<long>("coletor.coleta.coletas", description: "Coletas terminadas, por desfecho e família.");
-        _requisicoes = _medidor.CreateCounter<long>("coletor.coleta.requisicoes", description: "Requisições ao proxy, por status ou desfecho.");
+        _coletas = _medidor.CreateCounter<long>("coletor.coleta.coletas", description: "Coletas terminadas, por desfecho, família e transmissora.");
+        _requisicoes = _medidor.CreateCounter<long>("coletor.coleta.requisicoes", description: "Requisições ao proxy, por status ou desfecho e transmissora.");
         _esperasDeFicha = _medidor.CreateCounter<long>("coletor.coleta.esperas_de_ficha", description: "Vezes que a coleta esperou o minuto seguinte por falta de ficha de TPM.");
         _reservas = _medidor.CreateCounter<long>("coletor.coleta.reservas", description: "Reservas de cota, por resultado (aceita, teto).");
         _consumoDosProdutos = _medidor.CreateCounter<long>("coletor.coleta.consumo_dos_produtos", description: "Respostas 2XX dos produtos contadas na cota, por resultado (contada, perdida).");
@@ -60,6 +63,9 @@ public sealed class MetricasDaColeta : IDisposable
         _tokenRecusado = _medidor.CreateCounter<long>("coletor.coleta.token_recusado", description: "Coletas encerradas porque o proxy recusou o token duas vezes.");
         _reativacoes = _medidor.CreateCounter<long>("coletor.fluxos.reativacoes", description: "Fluxos reativados ou recusados na reativação, por resultado (RN55).");
         _configuracoes = _medidor.CreateCounter<long>("coletor.fluxos.configuracoes", description: "Mudanças da configuração de fluxos, por resultado (gravada, recusada, versao_antiga).");
+        _ciclos = _medidor.CreateCounter<long>("coletor.agendamento.ciclos", description: "Ciclos do laço de cada transmissora: a saúde guarda a hora do último (RN80).");
+        _alertas = _medidor.CreateCounter<long>("coletor.saude.alertas", description: "Alertas abertos e resolvidos, por tipo, nível e ação (RN89).");
+        _fotos = _medidor.CreateCounter<long>("coletor.saude.fotos", description: "Fotos do minuto gravadas por esta instância (RN83).");
         _medidor.CreateObservableGauge("coletor.consentimentos.por_estado", () => _porEstado(), description: "Consentimentos na base, por estado.");
         _medidor.CreateObservableGauge("coletor.fluxos.vencidos", () => _vencidos(), description: "Fluxos na fila e vencidos, por transmissora.");
     }
@@ -92,10 +98,29 @@ public sealed class MetricasDaColeta : IDisposable
 
     public void FalhaNaExecucao(string transmissora) => _falhasDaExecucao.Add(1, new KeyValuePair<string, object?>("transmissora", transmissora));
 
-    public void Coleta(string desfecho, string familia) =>
-        _coletas.Add(1, new KeyValuePair<string, object?>("desfecho", desfecho), new KeyValuePair<string, object?>("familia", familia));
+    public void Coleta(string desfecho, string familia, string transmissora) =>
+        _coletas.Add(
+            1,
+            new KeyValuePair<string, object?>("desfecho", desfecho),
+            new KeyValuePair<string, object?>("familia", familia),
+            new KeyValuePair<string, object?>("transmissora", transmissora));
 
-    public void Requisicao(string resultado) => _requisicoes.Add(1, new KeyValuePair<string, object?>("resultado", resultado));
+    public void Requisicao(string resultado, string transmissora) =>
+        _requisicoes.Add(1, new KeyValuePair<string, object?>("resultado", resultado), new KeyValuePair<string, object?>("transmissora", transmissora));
+
+    /// <summary>Um alerta <c>aberto</c> ou <c>resolvido</c> (FR-016).</summary>
+    public void Alerta(string tipo, string nivel, string acao) =>
+        _alertas.Add(
+            1,
+            new KeyValuePair<string, object?>("tipo", tipo),
+            new KeyValuePair<string, object?>("nivel", nivel),
+            new KeyValuePair<string, object?>("acao", acao));
+
+    /// <summary>Esta instância gravou a foto do minuto.</summary>
+    public void FotoGravada() => _fotos.Add(1);
+
+    /// <summary>Um ciclo do laço de uma transmissora terminou (com ou sem fluxo).</summary>
+    public void Ciclo(string transmissora) => _ciclos.Add(1, new KeyValuePair<string, object?>("transmissora", transmissora));
 
     public void EsperaDeFicha() => _esperasDeFicha.Add(1);
 
