@@ -4,7 +4,7 @@ Relacionados: [casos de uso](../01-requisitos/casos-de-uso/README.md) · [cenár
 
 **Antes de rodar:** aprovar os casos de uso da spec e responder as perguntas da coluna "Bloqueada por".
 
-**Andamento:** as oito specs, de 001 a 008, estão implementadas (veja o `tasks.md` de cada uma em [specs/](../../specs/)). A coleta ativa, o gateway e a API de operação rodam contra o Simulator no ambiente local. Falta a proteção do branch `main`, feita pelo dono do repositório, e o aviso do contrato 0.5.0 e do gateway aos dois Validadores.
+**Andamento:** as nove specs, de 001 a 009, estão implementadas (veja o `tasks.md` de cada uma em [specs/](../../specs/)). A coleta ativa, o gateway e a API de operação rodam contra o Simulator no ambiente local. Falta a proteção do branch `main`, feita pelo dono do repositório, e o aviso do contrato 0.5.0 e do gateway aos dois Validadores.
 
 | # | Spec | Casos de uso | Cenários Gherkin | Depende de | Bloqueada por | Comando |
 |---|---|---|---|---|---|---|
@@ -16,6 +16,7 @@ Relacionados: [casos de uso](../01-requisitos/casos-de-uso/README.md) · [cenár
 | 006 | `falhas-e-reativacao` | [UC07](../01-requisitos/casos-de-uso/README.md#uc07), [UC08](../01-requisitos/casos-de-uso/README.md#uc08), [UC12](../01-requisitos/casos-de-uso/README.md#uc12) | falhas-e-quarentena | 005 | — | `/speckit-specify Falhas e reativação: política de desfecho, backoff, quarentena, bloqueio e reativação auditada. Usar docs/ e falhas-e-quarentena.feature. Nome curto: falhas-e-reativacao` |
 | 007 | `saude-e-operacao` | [UC10](../01-requisitos/casos-de-uso/README.md#uc10) | saude-do-coletor | 006 | — | `/speckit-specify Saúde e operação: sinal de vida, semáforo, fotos por minuto e o menu Coletor no back-office. Usar docs/, docs/08-operacao e saude-do-coletor.feature. Nome curto: saude-e-operacao` |
 | 008 | `api-do-back-office` | [UC16](../01-requisitos/casos-de-uso/README.md#uc16), [UC17](../01-requisitos/casos-de-uso/README.md#uc17) | api-de-operacao | 004, 006, 007 | [Q16](perguntas.md#q16) (segurança, só para a leitura da chave pelo BFF fora do local) | `/speckit-specify API do back-office: OpenAPI 3.1 com Swagger UI, autenticação de serviço, cabeçalhos de auditoria, ETag e If-Match, problem+json, consulta de consentimentos por pseudônimo, configuração por seção, transmissoras e alertas. Usar docs/, openapi/coletor-operacao.yaml e api-de-operacao.feature. Nome curto: api-do-back-office` |
+| 009 | `fluxos-e-resumo` | [UC17](../01-requisitos/casos-de-uso/README.md#uc17) | api-de-operacao | 008 | — | `/speckit-specify Fluxos e resumo: a lista de fluxos da API de operação em qualquer estado, com o motivo, e o resumo dos fluxos por transmissora, pedidos pelo back-office (linha 6 da primeira entrega visível). Usar docs/, openapi/coletor-operacao.yaml e api-de-operacao.feature. Nome curto: fluxos-e-resumo` |
 
 ## Ciclo de cada spec
 1. `/speckit-specify` da linha.

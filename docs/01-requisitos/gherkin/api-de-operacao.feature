@@ -89,6 +89,35 @@ Funcionalidade: Atender o BFF do back-office pela API de operação
     E "f-2" deve voltar com "nao_reativavel"
     E "f-3" deve voltar com "nao_encontrado"
 
+  # RN94, spec 009
+  Cenário: A lista traz os fluxos em todos os estados
+    Dado fluxos "ativo", "desligado", "em_quarentena" e "bloqueado" do Banco Estável e do Banco Lento
+    Quando o BFF lista "GET /api/v1/fluxos" sem "estado"
+    Então a resposta deve trazer os fluxos nos quatro estados
+    E o fluxo desligado deve vir com o "motivo" "fluxo_desligado"
+
+  # RN94, spec 009
+  Cenário: A lista filtra pelo estado ativo
+    Dado fluxos "ativo", "desligado", "em_quarentena" e "bloqueado" do Banco Estável e do Banco Lento
+    Quando o BFF lista "GET /api/v1/fluxos" com "estado" "ativo" e o Banco Lento
+    Então a resposta deve trazer só os fluxos ativos do Banco Lento
+
+  # RN94, spec 009
+  Cenário: Estado desconhecido na lista é recusado
+    Quando o BFF lista "GET /api/v1/fluxos" com "estado" "parado"
+    Então a resposta deve ser 422 com o campo "estado" em "errors"
+
+  # RN81, RN94, spec 009
+  Cenário: O resumo por transmissora
+    Dado que o Banco Estável está cadastrado e tem 3 fluxos ativos e 1 em quarentena
+    E que o Banco Lento não está cadastrado e tem 2 fluxos ativos vencidos há 90 minutos e 1 bloqueado
+    E que o Banco Alfa está cadastrado e desligado, sem fluxos
+    Quando o BFF lê "GET /api/v1/fluxos/resumo"
+    Então o Banco Estável deve vir com o nome cadastrado, 4 fluxos, 3 ativos, 1 em quarentena e nenhum vencido
+    E o Banco Lento deve vir pelo "organisationId", ativo, com 3 fluxos, 2 vencidos, 1 bloqueado e 90 minutos de atraso
+    E o Banco Alfa deve vir com "ativa" falso e todos os números em zero
+    E os totais devem somar 7 fluxos e 2 vencidos
+
   # C-08
   Cenário: Cadastro repetido de transmissora
     Dado que o Banco Estável está cadastrado

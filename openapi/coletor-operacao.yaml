@@ -1,10 +1,11 @@
 openapi: 3.1.0
 info:
   title: API de operação do Coletor
-  version: 0.2.0
+  version: 0.3.0
   summary: Consulta e configuração do Coletor, chamada pelo BFF do back-office e pelas ferramentas do próprio Coletor. Roda no papel operacao.
   description: |
-    Spec 008. As regras comuns, as decisões sobre cada pedido do back-office e os
+    Specs 008 e 009. A 0.3.0 (spec 009) lista os fluxos em qualquer estado, traz o motivo de
+    cada fluxo e acrescenta o resumo dos fluxos por transmissora. As regras comuns, as decisões sobre cada pedido do back-office e os
     perfis estão em docs/01-requisitos/api-de-operacao.md.
 
     - Autenticação de serviço: mTLS interno ou token de serviço. No ambiente local, um token de teste fixo. Sem token, 401 (NaoAutenticado).
@@ -119,10 +120,11 @@ paths:
     get:
       tags: [Fluxos]
       operationId: listarFluxos
-      summary: Fluxos em quarentena ou bloqueados (C-06)
+      summary: Fluxos em qualquer estado ou num estado só (C-06, RN94)
+      description: Sem estado, vêm os fluxos em todos os estados. O cursor vale só para o mesmo estado.
       parameters:
         - $ref: '#/components/parameters/CorrelationId'
-        - { name: estado, in: query, required: true, schema: { type: string, enum: [em_quarentena, bloqueado] } }
+        - { name: estado, in: query, schema: { $ref: '#/components/schemas/EstadoDoFluxo' } }
         - { name: transmissora, in: query, schema: { type: string, format: uuid } }
         - { name: familia, in: query, schema: { type: string } }
         - $ref: '#/components/parameters/Limite'
@@ -137,6 +139,22 @@ paths:
                 properties:
                   itens: { type: array, items: { $ref: '#/components/schemas/Fluxo' } }
                   proximoCursor: { type: [string, 'null'] }
+        '422': { $ref: '#/components/responses/Problema' }
+  /api/v1/fluxos/resumo:
+    get:
+      tags: [Fluxos]
+      operationId: resumirFluxos
+      summary: Os números dos fluxos por transmissora e por família (C-05, C-06, RN94)
+      description: Lido na hora, sem paginação. Responde também numa instância só com o papel operacao.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Resumo
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ResumoDosFluxos' }
+        '503': { $ref: '#/components/responses/Problema' }
   /api/v1/fluxos/reativacoes:
     post:
       tags: [Fluxos]
@@ -481,7 +499,8 @@ components:
         resourceId: { type: string }
         familia: { type: string }
         fluxo: { type: string }
-        estado: { type: string, enum: [ativo, bloqueado, em_quarentena] }
+        estado: { $ref: '#/components/schemas/EstadoDoFluxo' }
+        motivo: { type: [string, 'null'], description: 'O motivo gravado com o estado, como consentimento_revogado ou fluxo_desligado' }
         dataCoberta: { type: [string, 'null'], format: date }
         ultimaColetaEm: { type: [string, 'null'], format: date-time }
         ultimoDesfecho: { type: [string, 'null'] }
@@ -489,6 +508,47 @@ components:
         falhasSeguidas: { type: integer }
         proximoVencimento: { type: [string, 'null'], format: date-time }
         atrasoMinutos: { type: integer }
+    EstadoDoFluxo:
+      type: string
+      enum: [ativo, desligado, bloqueado, em_quarentena]
+    ContagemDeFluxos:
+      type: object
+      required: [total, ativos, desligados, emQuarentena, bloqueados, vencidos]
+      properties:
+        total: { type: integer }
+        ativos: { type: integer }
+        desligados: { type: integer }
+        emQuarentena: { type: integer }
+        bloqueados: { type: integer }
+        vencidos: { type: integer, description: 'Ativos, com consentimento e recurso valendo e vencimento passado, como na saúde (RN81)' }
+    ResumoDaTransmissora:
+      allOf:
+        - $ref: '#/components/schemas/ContagemDeFluxos'
+        - type: object
+          required: [organisationId, nome, ativa, atrasoMinutos, familias]
+          properties:
+            organisationId: { type: string, format: uuid }
+            nome: { type: string, description: O nome cadastrado; sem cadastro, o organisationId }
+            ativa: { type: boolean, description: Sem cadastro, verdadeiro }
+            vencidoMaisAntigoEm: { type: [string, 'null'], format: date-time }
+            atrasoMinutos: { type: integer, description: Minutos inteiros desde o vencido mais antigo; zero sem vencido }
+            ultimaColetaEm: { type: [string, 'null'], format: date-time }
+            familias:
+              type: array
+              items:
+                allOf:
+                  - $ref: '#/components/schemas/ContagemDeFluxos'
+                  - type: object
+                    required: [familia]
+                    properties:
+                      familia: { type: string }
+    ResumoDosFluxos:
+      type: object
+      required: [atualizadoEm, totais, itens]
+      properties:
+        atualizadoEm: { type: string, format: date-time }
+        totais: { $ref: '#/components/schemas/ContagemDeFluxos' }
+        itens: { type: array, items: { $ref: '#/components/schemas/ResumoDaTransmissora' } }
     RegistroDeAuditoria:
       type: object
       properties:

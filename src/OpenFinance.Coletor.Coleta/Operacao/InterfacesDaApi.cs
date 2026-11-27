@@ -1,4 +1,5 @@
 using OpenFinance.Coletor.Coleta.Configuracao;
+using OpenFinance.Coletor.Dominio.Fluxos;
 
 namespace OpenFinance.Coletor.Coleta.Operacao;
 
@@ -29,7 +30,8 @@ public sealed record FluxoConsultado(
     string? UltimoCodigoDeErro,
     int FalhasSeguidas,
     DateTimeOffset? ProximoVencimento,
-    int AtrasoMinutos);
+    int AtrasoMinutos,
+    string? Motivo = null);
 
 public sealed record ConsentimentoConsultado(
     string ConsentId,
@@ -149,10 +151,14 @@ public interface ILeituraDaAuditoria
     Task<Pagina<RegistroLido>> ListarAsync(string fluxoId, int limite, string? depoisDe, CancellationToken cancellationToken);
 }
 
-/// <summary>Os fluxos em quarentena ou bloqueados para a API, paginados (UC17, C-06).</summary>
-public interface IFluxosParados
+/// <summary>Os fluxos para a API: a lista paginada em qualquer estado e o resumo por transmissora (UC17, C-06, RN94).</summary>
+public interface IListaDeFluxos
 {
-    Task<Pagina<FluxoConsultado>> ListarAsync(string estado, string? transmissora, string? familia, int limite, string? depoisDe, DateTimeOffset agora, CancellationToken cancellationToken);
+    /// <summary>Sem <paramref name="estado"/>, os fluxos em todos os estados, por <c>fluxoId</c>.</summary>
+    Task<Pagina<FluxoConsultado>> ListarAsync(string? estado, string? transmissora, string? familia, int limite, string? depoisDe, DateTimeOffset agora, CancellationToken cancellationToken);
+
+    /// <summary>Os números dos fluxos por transmissora e por família, lidos na hora.</summary>
+    Task<ResumoDosFluxos> ResumirAsync(DateTimeOffset agora, CancellationToken cancellationToken);
 }
 
 /// <summary>Os alertas para a API, do mais novo para o mais antigo, com cursor (C-10).</summary>

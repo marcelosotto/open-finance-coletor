@@ -156,7 +156,7 @@ public sealed class OperacaoPassos : IAsyncDisposable
             ["recursos"] = new BsonArray { new BsonDocument { ["tipo"] = "ACCOUNT", ["resourceId"] = "conta-mariana", ["status"] = "AVAILABLE" } },
         });
 
-    private async Task FluxoAsync(string id, string org, string consentId, string estado, DateTime? vencimento = null) =>
+    private async Task FluxoAsync(string id, string org, string consentId, string estado, DateTime? vencimento = null, BsonDocument? extras = null) =>
         await (await AmbienteAsync()).GetCollection<BsonDocument>(ColecoesDaColeta.Fluxos).InsertOneAsync(new BsonDocument
         {
             ["_id"] = id,
@@ -171,7 +171,7 @@ public sealed class OperacaoPassos : IAsyncDisposable
             ["falhasSeguidas"] = estado == "em_quarentena" ? 5 : 0,
             ["leaseDono"] = BsonNull.Value,
             ["leaseAte"] = BsonNull.Value,
-        });
+        }.Merge(extras ?? new BsonDocument(), overwriteExistingElements: true));
 
     private static async Task EsperarAsync(Func<bool> condicao)
     {
@@ -432,6 +432,129 @@ public sealed class OperacaoPassos : IAsyncDisposable
         Assert.Empty(execucao.Execucoes);
         var fluxo = await Banco.GetCollection<BsonDocument>(ColecoesDaColeta.Fluxos).Find(Builders<BsonDocument>.Filter.Eq("_id", "f-lento-1")).FirstAsync();
         Assert.True(fluxo["leaseDono"].IsBsonNull);
+    }
+
+    // ---------- RN94 (spec 009)
+
+    private const string BancoAlfa = "44444444-4444-4444-8444-444444444444";
+    private static readonly BsonDocument NaFila = new() { ["consentimentoAutorizado"] = true, ["recursoDisponivel"] = true };
+
+    private static string Id(JsonNode? item) => item!["fluxoId"]!.GetValue<string>();
+
+    private JsonNode Linha(string organisationId) =>
+        _corpo!["itens"]!.AsArray().Single(i => i!["organisationId"]!.GetValue<string>() == organisationId)!;
+
+    private async Task CadastrarAsync(string organisationId, string nome, bool ativa = true)
+    {
+        await EnviarAsync(HttpMethod.Post, "/api/v1/transmissoras", $$"""{"organisationId":"{{organisationId}}","nome":"{{nome}}","ativa":{{(ativa ? "true" : "false")}}}""");
+        Assert.Equal(201, Status);
+    }
+
+    [Given(@"^fluxos ""ativo"", ""desligado"", ""em_quarentena"" e ""bloqueado"" do Banco Estável e do Banco Lento$")]
+    public async Task DadoFluxosNosQuatroEstados()
+    {
+        await FluxoAsync("e-ativo", BancoEstavel, "c-1", "ativo");
+        await FluxoAsync("e-desligado", BancoEstavel, "c-1", "desligado", extras: new BsonDocument("motivo", "fluxo_desligado"));
+        await FluxoAsync("l-ativo", BancoLento, "c-2", "ativo");
+        await FluxoAsync("l-quarentena", BancoLento, "c-2", "em_quarentena", extras: new BsonDocument("motivo", "falhas_seguidas"));
+        await FluxoAsync("l-bloqueado", BancoLento, "c-2", "bloqueado", extras: new BsonDocument("motivo", "consentimento_revogado"));
+    }
+
+    [When(@"^o BFF lista ""GET /api/v1/fluxos"" sem ""estado""$")]
+    public Task QuandoListaTodos() => EnviarAsync(HttpMethod.Get, "/api/v1/fluxos", motivo: null);
+
+    [When(@"^o BFF lista ""GET /api/v1/fluxos"" com ""estado"" ""(.+)"" e o Banco Lento$")]
+    public Task QuandoListaPorEstadoEBanco(string estado) => EnviarAsync(HttpMethod.Get, $"/api/v1/fluxos?estado={estado}&transmissora={BancoLento}", motivo: null);
+
+    [When(@"^o BFF lista ""GET /api/v1/fluxos"" com ""estado"" ""(.+)""$")]
+    public Task QuandoListaPorEstado(string estado) => EnviarAsync(HttpMethod.Get, $"/api/v1/fluxos?estado={estado}", motivo: null);
+
+    [Then(@"^a resposta deve trazer os fluxos nos quatro estados$")]
+    public void EntaoQuatroEstados()
+    {
+        Assert.Equal(200, Status);
+        var itens = _corpo!["itens"]!.AsArray();
+        Assert.Equal(5, itens.Count);
+        Assert.Equal(["ativo", "bloqueado", "desligado", "em_quarentena"], itens.Select(i => i!["estado"]!.GetValue<string>()).Distinct().Order(StringComparer.Ordinal));
+    }
+
+    [Then(@"^o fluxo desligado deve vir com o ""motivo"" ""(.+)""$")]
+    public void EntaoMotivoDoDesligado(string motivo) =>
+        Assert.Equal(motivo, _corpo!["itens"]!.AsArray().Single(i => Id(i) == "e-desligado")!["motivo"]!.GetValue<string>());
+
+    [Then(@"^a resposta deve trazer só os fluxos ativos do Banco Lento$")]
+    public void EntaoSoAtivosDoLento()
+    {
+        Assert.Equal(200, Status);
+        Assert.Equal(["l-ativo"], _corpo!["itens"]!.AsArray().Select(Id));
+    }
+
+    [Given(@"^que o Banco Estável está cadastrado e tem 3 fluxos ativos e 1 em quarentena$")]
+    public async Task DadoEstavelComFluxos()
+    {
+        await CadastrarAsync(BancoEstavel, "Banco Estável");
+        for (var i = 1; i <= 3; i++)
+        {
+            await FluxoAsync($"e-{i}", BancoEstavel, "c-1", "ativo", extras: NaFila);
+        }
+
+        await FluxoAsync("e-4", BancoEstavel, "c-1", "em_quarentena", DateTime.UtcNow.AddHours(-2), extras: NaFila);
+    }
+
+    [Given(@"^que o Banco Lento não está cadastrado e tem 2 fluxos ativos vencidos há (\d+) minutos e 1 bloqueado$")]
+    public async Task DadoLentoComVencidos(int minutos)
+    {
+        await FluxoAsync("l-1", BancoLento, "c-2", "ativo", DateTime.UtcNow.AddMinutes(-minutos).AddSeconds(-20), extras: NaFila);
+        await FluxoAsync("l-2", BancoLento, "c-2", "ativo", DateTime.UtcNow.AddMinutes(-5), extras: NaFila);
+        await FluxoAsync("l-3", BancoLento, "c-2", "bloqueado", extras: NaFila);
+    }
+
+    [Given(@"^que o Banco Alfa está cadastrado e desligado, sem fluxos$")]
+    public Task DadoAlfaDesligado() => CadastrarAsync(BancoAlfa, "Banco Alfa", ativa: false);
+
+    [When(@"^o BFF lê ""GET /api/v1/fluxos/resumo""$")]
+    public Task QuandoLeOResumo() => EnviarAsync(HttpMethod.Get, "/api/v1/fluxos/resumo", motivo: null);
+
+    [Then(@"^o Banco Estável deve vir com o nome cadastrado, (\d+) fluxos, (\d+) ativos, (\d+) em quarentena e nenhum vencido$")]
+    public void EntaoEstavel(long total, long ativos, long quarentena)
+    {
+        Assert.Equal(200, Status);
+        var linha = Linha(BancoEstavel);
+        Assert.Equal("Banco Estável", linha["nome"]!.GetValue<string>());
+        Assert.Equal(total, linha["total"]!.GetValue<long>());
+        Assert.Equal(ativos, linha["ativos"]!.GetValue<long>());
+        Assert.Equal(quarentena, linha["emQuarentena"]!.GetValue<long>());
+        Assert.Equal(0, linha["vencidos"]!.GetValue<long>());
+    }
+
+    [Then(@"^o Banco Lento deve vir pelo ""organisationId"", ativo, com (\d+) fluxos, (\d+) vencidos, (\d+) bloqueado e (\d+) minutos de atraso$")]
+    public void EntaoLento(long total, long vencidos, long bloqueados, long atraso)
+    {
+        var linha = Linha(BancoLento);
+        Assert.Equal(BancoLento, linha["nome"]!.GetValue<string>());
+        Assert.True(linha["ativa"]!.GetValue<bool>());
+        Assert.Equal(total, linha["total"]!.GetValue<long>());
+        Assert.Equal(vencidos, linha["vencidos"]!.GetValue<long>());
+        Assert.Equal(bloqueados, linha["bloqueados"]!.GetValue<long>());
+        Assert.InRange(linha["atrasoMinutos"]!.GetValue<long>(), atraso, atraso + 1);
+    }
+
+    [Then(@"^o Banco Alfa deve vir com ""ativa"" falso e todos os números em zero$")]
+    public void EntaoAlfa()
+    {
+        var linha = Linha(BancoAlfa);
+        Assert.False(linha["ativa"]!.GetValue<bool>());
+        foreach (var campo in new[] { "total", "ativos", "desligados", "emQuarentena", "bloqueados", "vencidos", "atrasoMinutos" })
+        {
+            Assert.Equal(0, linha[campo]!.GetValue<long>());
+        }
+    }
+
+    [Then(@"^os totais devem somar (\d+) fluxos e (\d+) vencidos$")]
+    public void EntaoTotais(long total, long vencidos)
+    {
+        Assert.Equal(total, _corpo!["totais"]!["total"]!.GetValue<long>());
+        Assert.Equal(vencidos, _corpo!["totais"]!["vencidos"]!.GetValue<long>());
     }
 
     // ---------- RN89

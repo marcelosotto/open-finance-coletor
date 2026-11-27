@@ -111,28 +111,16 @@ public sealed class LeituraDaSaudeMongo(IMongoDatabase banco) : ILeituraDaSaude
     public async Task<IReadOnlyList<FluxosDaTransmissora>> FluxosPorTransmissoraAsync(DateTimeOffset agora, CancellationToken cancellationToken)
     {
         var agoraBson = new BsonDateTime(agora.UtcDateTime);
-        // A mesma fila do claim e da contagem periódica (spec 004): ativo, consentimento e recurso valendo, vencido.
-        var naFila = new BsonDocument("$and", new BsonArray
-        {
-            Igual("$estado", EstadosDoFluxo.Ativo),
-            Igual("$consentimentoAutorizado", true),
-            Igual("$recursoDisponivel", true),
-            new BsonDocument("$or", new BsonArray
-            {
-                Igual(new BsonDocument("$ifNull", new BsonArray { "$expiraEm", BsonNull.Value }), BsonNull.Value),
-                new BsonDocument("$gt", new BsonArray { "$expiraEm", agoraBson }),
-            }),
-            new BsonDocument("$lte", new BsonArray { "$proximoVencimento", agoraBson }),
-        });
+        var naFila = CondicoesDosFluxos.NaFila(agoraBson);
         var grupos = await _banco.GetCollection<BsonDocument>(ColecoesDaColeta.Fluxos).Aggregate()
             .Group(new BsonDocument
             {
                 ["_id"] = "$transmissora",
                 ["total"] = new BsonDocument("$sum", 1),
-                ["vencidos"] = Contar(naFila),
-                ["maisAntigo"] = new BsonDocument("$min", new BsonDocument("$cond", new BsonArray { naFila, "$proximoVencimento", BsonNull.Value })),
-                ["emQuarentena"] = Contar(Igual("$estado", EstadosDoFluxo.EmQuarentena)),
-                ["bloqueados"] = Contar(Igual("$estado", EstadosDoFluxo.Bloqueado)),
+                ["vencidos"] = CondicoesDosFluxos.Contar(naFila),
+                ["maisAntigo"] = CondicoesDosFluxos.MaisAntigo(naFila),
+                ["emQuarentena"] = CondicoesDosFluxos.Contar(CondicoesDosFluxos.Igual("$estado", EstadosDoFluxo.EmQuarentena)),
+                ["bloqueados"] = CondicoesDosFluxos.Contar(CondicoesDosFluxos.Igual("$estado", EstadosDoFluxo.Bloqueado)),
             })
             .Sort(new BsonDocument("_id", 1))
             .ToListAsync(cancellationToken).ConfigureAwait(false);
@@ -170,9 +158,6 @@ public sealed class LeituraDaSaudeMongo(IMongoDatabase banco) : ILeituraDaSaude
         return documentos.ToDictionary(d => d["_id"].ToString()!, d => d["nome"].AsString, StringComparer.Ordinal);
     }
 
-    private static BsonDocument Igual(BsonValue campo, BsonValue valor) => new("$eq", new BsonArray { campo, valor });
-
-    private static BsonDocument Contar(BsonDocument condicao) => new("$sum", new BsonDocument("$cond", new BsonArray { condicao, 1, 0 }));
 }
 
 /// <summary>As fotos do minuto e a trava de uso único em <c>travas</c> (research R3, R4).</summary>
@@ -335,4 +320,29 @@ public sealed class AlertasMongo(IMongoDatabase banco) : IAlertas
         ["abertoEm"] = new BsonDateTime(alerta.AbertoEm.UtcDateTime),
         ["resolvidoEm"] = BsonNull.Value,
     };
+}
+
+/// <summary>As condições sobre os fluxos usadas nas agregações da saúde e do resumo (RN81, RN94).</summary>
+internal static class CondicoesDosFluxos
+{
+    /// <summary>A mesma fila do claim e da contagem periódica (spec 004): ativo, consentimento e recurso valendo, vencido.</summary>
+    public static BsonDocument NaFila(BsonDateTime agora) => new("$and", new BsonArray
+    {
+        Igual("$estado", EstadosDoFluxo.Ativo),
+        Igual("$consentimentoAutorizado", true),
+        Igual("$recursoDisponivel", true),
+        new BsonDocument("$or", new BsonArray
+        {
+            Igual(new BsonDocument("$ifNull", new BsonArray { "$expiraEm", BsonNull.Value }), BsonNull.Value),
+            new BsonDocument("$gt", new BsonArray { "$expiraEm", agora }),
+        }),
+        new BsonDocument("$lte", new BsonArray { "$proximoVencimento", agora }),
+    });
+
+    public static BsonDocument MaisAntigo(BsonDocument naFila) =>
+        new("$min", new BsonDocument("$cond", new BsonArray { naFila, "$proximoVencimento", BsonNull.Value }));
+
+    public static BsonDocument Igual(BsonValue campo, BsonValue valor) => new("$eq", new BsonArray { campo, valor });
+
+    public static BsonDocument Contar(BsonDocument condicao) => new("$sum", new BsonDocument("$cond", new BsonArray { condicao, 1, 0 }));
 }

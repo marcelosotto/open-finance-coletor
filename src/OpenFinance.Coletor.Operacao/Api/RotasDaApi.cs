@@ -41,6 +41,7 @@ public static class RotasDaApi
         api.MapGet("/saude", (Delegate)SaudeAsync);
         api.MapGet("/saude/series", SeriesAsync);
         api.MapGet("/fluxos", FluxosAsync);
+        api.MapGet("/fluxos/resumo", ResumoAsync);
         api.MapPost("/fluxos/reativacoes", (Delegate)ReativarAsync);
         api.MapGet("/auditoria", AuditoriaAsync);
         api.MapGet("/configuracao/historico", HistoricoAsync);
@@ -228,17 +229,63 @@ public static class RotasDaApi
 
     private sealed record PedidoDeReativacaoDaApi(IReadOnlyList<string> FluxoIds);
 
-    private static async Task<IResult> FluxosAsync(HttpContext contexto, IFluxosParados fluxos, TimeProvider relogio, string? estado, string? transmissora, string? familia, string? limite, string? cursor)
+    private static async Task<IResult> FluxosAsync(HttpContext contexto, IListaDeFluxos fluxos, TimeProvider relogio, string? estado, string? transmissora, string? familia, string? limite, string? cursor)
     {
-        if (estado is not (EstadosDoFluxo.EmQuarentena or EstadosDoFluxo.Bloqueado))
+        if (estado is not (null or EstadosDoFluxo.Ativo or EstadosDoFluxo.Desligado or EstadosDoFluxo.EmQuarentena or EstadosDoFluxo.Bloqueado))
         {
-            throw new ValorInvalidoException([new ErroDeCampo("estado", "use em_quarentena ou bloqueado.")]);
+            throw new ValorInvalidoException([new ErroDeCampo("estado", "use ativo, desligado, em_quarentena ou bloqueado, ou nenhum para todos.")]);
         }
 
-        const string rota = "fluxos";
+        // O cursor vale só para o mesmo estado (research R6 da spec 009).
+        var rota = "fluxos:" + (estado ?? "*");
         var pagina = await fluxos.ListarAsync(estado, transmissora, familia, Limite(limite), Cursor.Ler(rota, cursor), relogio.GetUtcNow(), contexto.RequestAborted).ConfigureAwait(false);
         return Results.Ok(Lista(rota, pagina, Fluxo, f => f.FluxoId));
     }
+
+    private static async Task<IResult> ResumoAsync(HttpContext contexto, IListaDeFluxos fluxos, TimeProvider relogio)
+    {
+        var resumo = await fluxos.ResumirAsync(relogio.GetUtcNow(), contexto.RequestAborted).ConfigureAwait(false);
+        return Results.Ok(new
+        {
+            atualizadoEm = Data(resumo.AtualizadoEm),
+            totais = Contagem(resumo.Totais),
+            itens = resumo.Itens.Select(t => new
+            {
+                organisationId = t.OrganisationId,
+                nome = t.Nome,
+                ativa = t.Ativa,
+                total = t.Contagem.Total,
+                ativos = t.Contagem.Ativos,
+                desligados = t.Contagem.Desligados,
+                emQuarentena = t.Contagem.EmQuarentena,
+                bloqueados = t.Contagem.Bloqueados,
+                vencidos = t.Contagem.Vencidos,
+                vencidoMaisAntigoEm = Data(t.VencidoMaisAntigoEm),
+                atrasoMinutos = t.AtrasoMinutos,
+                ultimaColetaEm = Data(t.UltimaColetaEm),
+                familias = t.Familias.Select(f => new
+                {
+                    familia = f.Familia,
+                    total = f.Contagem.Total,
+                    ativos = f.Contagem.Ativos,
+                    desligados = f.Contagem.Desligados,
+                    emQuarentena = f.Contagem.EmQuarentena,
+                    bloqueados = f.Contagem.Bloqueados,
+                    vencidos = f.Contagem.Vencidos,
+                }),
+            }),
+        });
+    }
+
+    private static object Contagem(ContagemDeFluxos c) => new
+    {
+        total = c.Total,
+        ativos = c.Ativos,
+        desligados = c.Desligados,
+        emQuarentena = c.EmQuarentena,
+        bloqueados = c.Bloqueados,
+        vencidos = c.Vencidos,
+    };
 
     private static async Task<IResult> ReativarAsync(HttpContext contexto)
     {
@@ -297,6 +344,7 @@ public static class RotasDaApi
         familia = f.Familia,
         fluxo = f.Fluxo,
         estado = f.Estado,
+        motivo = f.Motivo,
         dataCoberta = f.DataCoberta,
         ultimaColetaEm = Data(f.UltimaColetaEm),
         ultimoDesfecho = f.UltimoDesfecho,

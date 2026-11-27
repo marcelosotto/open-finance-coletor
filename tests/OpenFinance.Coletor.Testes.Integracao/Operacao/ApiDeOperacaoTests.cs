@@ -8,6 +8,7 @@ using MongoDB.Bson;
 using MongoDB.Driver;
 using OpenFinance.Coletor.Coleta.Configuracao;
 using OpenFinance.Coletor.Coleta.Saude;
+using OpenFinance.Coletor.Infra.Saude;
 using OpenFinance.Coletor.Operacao.Api;
 using OpenFinance.Coletor.Testes.Integracao.Infraestrutura;
 
@@ -22,7 +23,7 @@ public sealed class RegrasComunsTests(ContainersFixture containers)
         await using var ambiente = new AmbienteDaApi(containers);
         using var semToken = ambiente.SemToken();
 
-        foreach (var rota in new[] { "/api/v1/saude", "/api/v1/alertas", "/swagger/index.html", ContratoDaApi.Caminho })
+        foreach (var rota in new[] { "/api/v1/saude", "/api/v1/alertas", "/api/v1/fluxos/resumo", "/swagger/index.html", ContratoDaApi.Caminho })
         {
             var resposta = await semToken.GetAsync(new Uri(rota, UriKind.Relative), TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.Unauthorized, resposta.StatusCode);
@@ -146,6 +147,7 @@ public sealed class ConsultaDeConsentimentosTests(ContainersFixture containers)
         Assert.Equal("f-1", fluxo["fluxoId"]!.GetValue<string>());
         Assert.Equal("2026-11-25", fluxo["dataCoberta"]!.GetValue<string>());
         Assert.InRange(fluxo["atrasoMinutos"]!.GetValue<int>(), 29, 31);
+        Assert.Null(fluxo["motivo"]);
         Assert.Null(resposta.Corpo!["proximoCursor"]);
         Assert.DoesNotContain(ambiente.Logs.Registros, r => r.Mensagem.Contains(AmbienteDaApi.Hash('a'), StringComparison.Ordinal));
     }
@@ -429,8 +431,174 @@ public sealed class FluxosTests(ContainersFixture containers)
         Assert.Equal(5, primeira.Corpo!["itens"]![0]!["falhasSeguidas"]!.GetValue<int>());
         Assert.Equal("f-b", segunda.Corpo!["itens"]![0]!["fluxoId"]!.GetValue<string>());
         Assert.Null(segunda.Corpo!["proximoCursor"]);
-        Assert.Equal(422, (await ambiente.GetAsync("/api/v1/fluxos?estado=ativo")).Status);
     }
+
+    [Fact]
+    public async Task Sem_estado_lista_todos_os_fluxos_em_paginas_com_o_motivo()
+    {
+        await using var ambiente = new AmbienteDaApi(containers);
+        await ambiente.FluxoAsync("f-a", AmbienteDaApi.BancoEstavel, "c-1", "ativo");
+        await ambiente.FluxoAsync("f-b", AmbienteDaApi.BancoEstavel, "c-1", "desligado", extras: new BsonDocument("motivo", "fluxo_desligado"));
+        await ambiente.FluxoAsync("f-c", AmbienteDaApi.BancoLento, "c-2", "em_quarentena", extras: new BsonDocument("motivo", "falhas_seguidas"));
+        await ambiente.FluxoAsync("f-d", AmbienteDaApi.BancoLento, "c-2", "bloqueado", extras: new BsonDocument("motivo", "consentimento_revogado"));
+        await ambiente.FluxoAsync("f-e", AmbienteDaApi.BancoLento, "c-2", "ativo");
+
+        var vistos = new List<JsonNode>();
+        string? cursor = null;
+        do
+        {
+            var pagina = await ambiente.GetAsync("/api/v1/fluxos?limite=2" + (cursor is null ? string.Empty : "&cursor=" + cursor));
+            Assert.Equal(200, pagina.Status);
+            vistos.AddRange(pagina.Corpo!["itens"]!.AsArray().Select(i => i!));
+            cursor = pagina.Corpo!["proximoCursor"]?.GetValue<string>();
+        }
+        while (cursor is not null);
+
+        Assert.Equal(["f-a", "f-b", "f-c", "f-d", "f-e"], vistos.Select(f => f["fluxoId"]!.GetValue<string>()));
+        Assert.Equal(["ativo", "desligado", "em_quarentena", "bloqueado", "ativo"], vistos.Select(f => f["estado"]!.GetValue<string>()));
+        Assert.Equal("fluxo_desligado", vistos[1]["motivo"]!.GetValue<string>());
+        Assert.Equal("consentimento_revogado", vistos[3]["motivo"]!.GetValue<string>());
+        Assert.Null(vistos[0]["motivo"]);
+    }
+
+    [Fact]
+    public async Task Filtra_por_estado_ativo_ou_desligado_e_recusa_estado_desconhecido()
+    {
+        await using var ambiente = new AmbienteDaApi(containers);
+        await ambiente.FluxoAsync("f-a", AmbienteDaApi.BancoEstavel, "c-1", "ativo");
+        await ambiente.FluxoAsync("f-b", AmbienteDaApi.BancoLento, "c-2", "ativo");
+        await ambiente.FluxoAsync("f-c", AmbienteDaApi.BancoEstavel, "c-1", "desligado");
+        await ambiente.FluxoAsync("f-d", AmbienteDaApi.BancoEstavel, "c-1", "em_quarentena");
+
+        var ativos = await ambiente.GetAsync($"/api/v1/fluxos?estado=ativo&transmissora={AmbienteDaApi.BancoEstavel}");
+        var desligados = await ambiente.GetAsync("/api/v1/fluxos?estado=desligado");
+        var invalido = await ambiente.GetAsync("/api/v1/fluxos?estado=parado");
+
+        Assert.Equal(["f-a"], ativos.Corpo!["itens"]!.AsArray().Select(i => i!["fluxoId"]!.GetValue<string>()));
+        Assert.Equal(["f-c"], desligados.Corpo!["itens"]!.AsArray().Select(i => i!["fluxoId"]!.GetValue<string>()));
+        Assert.Equal(422, invalido.Status);
+        Assert.Contains(invalido.Corpo!["errors"]!.AsArray(), e => e!["campo"]!.GetValue<string>() == "estado");
+        Assert.Empty((await ambiente.GetAsync("/api/v1/fluxos?familia=inexistente")).Corpo!["itens"]!.AsArray());
+    }
+
+    [Fact]
+    public async Task O_cursor_de_um_estado_nao_vale_em_outro()
+    {
+        await using var ambiente = new AmbienteDaApi(containers);
+        await ambiente.FluxoAsync("f-a", AmbienteDaApi.BancoEstavel, "c-1", "ativo");
+        await ambiente.FluxoAsync("f-b", AmbienteDaApi.BancoEstavel, "c-1", "ativo");
+
+        var primeira = await ambiente.GetAsync("/api/v1/fluxos?estado=ativo&limite=1");
+        var cursor = primeira.Corpo!["proximoCursor"]!.GetValue<string>();
+
+        Assert.Equal(422, (await ambiente.GetAsync("/api/v1/fluxos?limite=1&cursor=" + cursor)).Status);
+        Assert.Equal(422, (await ambiente.GetAsync("/api/v1/fluxos?estado=bloqueado&limite=1&cursor=" + cursor)).Status);
+    }
+
+    [Fact]
+    public async Task O_resumo_soma_por_transmissora_e_familia_numa_instancia_so_de_operacao()
+    {
+        await using var ambiente = new AmbienteDaApi(containers);
+        var naFila = new BsonDocument { ["consentimentoAutorizado"] = true, ["recursoDisponivel"] = true };
+        var coletou = new BsonDateTime(DateTime.UtcNow.AddMinutes(-5));
+        await ambiente.FluxoAsync("e-1", AmbienteDaApi.BancoEstavel, "c-1", "ativo", extras: new BsonDocument(naFila) { ["ultimaExecucaoEm"] = coletou });
+        await ambiente.FluxoAsync("e-2", AmbienteDaApi.BancoEstavel, "c-1", "ativo", familia: "cartoes", extras: naFila);
+        await ambiente.FluxoAsync("e-3", AmbienteDaApi.BancoEstavel, "c-1", "ativo", extras: naFila);
+        await ambiente.FluxoAsync("e-4", AmbienteDaApi.BancoEstavel, "c-1", "em_quarentena", DateTime.UtcNow.AddHours(-3), extras: naFila);
+        await ambiente.FluxoAsync("l-1", AmbienteDaApi.BancoLento, "c-2", "ativo", DateTime.UtcNow.AddMinutes(-90).AddSeconds(-20), extras: naFila);
+        await ambiente.FluxoAsync("l-2", AmbienteDaApi.BancoLento, "c-2", "ativo", DateTime.UtcNow.AddMinutes(-10), extras: naFila);
+        await ambiente.FluxoAsync("l-3", AmbienteDaApi.BancoLento, "c-2", "bloqueado", extras: naFila);
+        // Ativo e vencido, mas com o consentimento sem validade: fora da fila, não conta como vencido.
+        await ambiente.FluxoAsync("l-4", AmbienteDaApi.BancoLento, "c-3", "ativo", DateTime.UtcNow.AddHours(-5), extras: new BsonDocument(naFila) { ["consentimentoAutorizado"] = false });
+        var transmissoras = ambiente.Banco.GetCollection<BsonDocument>("transmissoras");
+        await transmissoras.InsertOneAsync(new BsonDocument { ["_id"] = AmbienteDaApi.BancoEstavel, ["nome"] = "Banco Estável", ["ativa"] = true, ["versao"] = 1L }, cancellationToken: TestContext.Current.CancellationToken);
+        await transmissoras.InsertOneAsync(new BsonDocument { ["_id"] = BancoAlfa, ["nome"] = "Banco Alfa", ["ativa"] = false, ["versao"] = 1L }, cancellationToken: TestContext.Current.CancellationToken);
+
+        var resposta = await ambiente.GetAsync("/api/v1/fluxos/resumo");
+
+        Assert.Equal(200, resposta.Status);
+        var itens = resposta.Corpo!["itens"]!.AsArray().ToDictionary(i => i!["organisationId"]!.GetValue<string>(), i => i!);
+        Assert.Equal(3, itens.Count);
+        var estavel = itens[AmbienteDaApi.BancoEstavel];
+        Assert.Equal("Banco Estável", estavel["nome"]!.GetValue<string>());
+        Assert.Equal(4, estavel["total"]!.GetValue<long>());
+        Assert.Equal(3, estavel["ativos"]!.GetValue<long>());
+        Assert.Equal(1, estavel["emQuarentena"]!.GetValue<long>());
+        Assert.Equal(0, estavel["vencidos"]!.GetValue<long>());
+        Assert.Equal(0, estavel["atrasoMinutos"]!.GetValue<long>());
+        Assert.NotNull(estavel["ultimaColetaEm"]);
+        Assert.Equal(["cartoes", "contas"], estavel["familias"]!.AsArray().Select(f => f!["familia"]!.GetValue<string>()));
+        var lento = itens[AmbienteDaApi.BancoLento];
+        Assert.Equal(AmbienteDaApi.BancoLento, lento["nome"]!.GetValue<string>());
+        Assert.True(lento["ativa"]!.GetValue<bool>());
+        Assert.Equal(4, lento["total"]!.GetValue<long>());
+        Assert.Equal(2, lento["vencidos"]!.GetValue<long>());
+        Assert.Equal(1, lento["bloqueados"]!.GetValue<long>());
+        Assert.InRange(lento["atrasoMinutos"]!.GetValue<long>(), 90, 91);
+        Assert.Null(lento["ultimaColetaEm"]);
+        var alfa = itens[BancoAlfa];
+        Assert.False(alfa["ativa"]!.GetValue<bool>());
+        Assert.Equal(0, alfa["total"]!.GetValue<long>());
+        var totais = resposta.Corpo!["totais"]!;
+        Assert.Equal(8, totais["total"]!.GetValue<long>());
+        Assert.Equal(6, totais["ativos"]!.GetValue<long>());
+        Assert.Equal(2, totais["vencidos"]!.GetValue<long>());
+
+        // Os vencidos do resumo são os mesmos da saúde (FR-008).
+        var saude = await new LeituraDaSaudeMongo(ambiente.Banco).FluxosPorTransmissoraAsync(DateTimeOffset.UtcNow, TestContext.Current.CancellationToken);
+        Assert.Equal(saude.Sum(s => s.Vencidos), totais["vencidos"]!.GetValue<long>());
+    }
+
+    [Fact]
+    public async Task Sem_fluxo_nem_cadastro_o_resumo_vem_vazio()
+    {
+        await using var ambiente = new AmbienteDaApi(containers);
+
+        var resposta = await ambiente.GetAsync("/api/v1/fluxos/resumo");
+
+        Assert.Equal(200, resposta.Status);
+        Assert.Empty(resposta.Corpo!["itens"]!.AsArray());
+        Assert.Equal(0, resposta.Corpo!["totais"]!["total"]!.GetValue<long>());
+    }
+
+    [Fact]
+    public async Task O_resumo_com_100_mil_fluxos_responde_e_o_tempo_fica_no_log()
+    {
+        await using var ambiente = new AmbienteDaApi(containers);
+        var agora = DateTime.UtcNow;
+        var lotes = Enumerable.Range(0, 100_000).Select(i => new BsonDocument
+        {
+            ["_id"] = $"f-{i:D6}",
+            ["transmissora"] = $"{i % 200:D8}-0000-4000-8000-000000000000",
+            ["familia"] = (i % 3) switch { 0 => "contas", 1 => "cartoes", _ => "emprestimos" },
+            ["estado"] = (i % 10) switch { 0 => "em_quarentena", 1 => "bloqueado", 2 => "desligado", _ => "ativo" },
+            ["consentimentoAutorizado"] = true,
+            ["recursoDisponivel"] = true,
+            ["proximoVencimento"] = new BsonDateTime(agora.AddMinutes((i % 7) - 3)),
+        }).Chunk(10_000);
+        foreach (var lote in lotes)
+        {
+            await ambiente.Banco.GetCollection<BsonDocument>("fluxos").InsertManyAsync(lote, cancellationToken: TestContext.Current.CancellationToken);
+        }
+
+        await ambiente.GetAsync("/api/v1/fluxos/resumo");
+        var tempos = new List<TimeSpan>();
+        for (var i = 0; i < 5; i++)
+        {
+            var relogio = System.Diagnostics.Stopwatch.StartNew();
+            var resposta = await ambiente.GetAsync("/api/v1/fluxos/resumo");
+            tempos.Add(relogio.Elapsed);
+            Assert.Equal(100_000, resposta.Corpo!["totais"]!["total"]!.GetValue<long>());
+            Assert.Equal(200, resposta.Corpo!["itens"]!.AsArray().Count);
+        }
+
+        // SC-003: a mediana fica no log do teste. O limite aqui é folgado porque o contêiner varia muito de máquina para máquina.
+        var mediana = tempos.Order().ElementAt(2);
+        TestContext.Current.SendDiagnosticMessage($"resumo com 100 mil fluxos: mediana de {mediana.TotalMilliseconds:F0} ms");
+        Assert.True(mediana < TimeSpan.FromSeconds(5), $"mediana de {mediana}");
+    }
+
+    private const string BancoAlfa = "44444444-4444-4444-8444-444444444444";
 
     [Fact]
     public async Task A_reativacao_responde_por_fluxo_e_audita()
