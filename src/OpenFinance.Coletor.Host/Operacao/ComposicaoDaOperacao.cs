@@ -3,7 +3,6 @@ using Microsoft.Extensions.Options;
 using MongoDB.Driver;
 using OpenFinance.Coletor.Captura.Gateway;
 using OpenFinance.Coletor.Captura.Gateway.Dominio;
-using OpenFinance.Coletor.Catalogo;
 using OpenFinance.Coletor.Coleta;
 using OpenFinance.Coletor.Coleta.Configuracao;
 using OpenFinance.Coletor.Coleta.Execucao;
@@ -74,6 +73,7 @@ internal static class ComposicaoDaOperacao
         servicos.TryAddSingleton<IFluxosParados>(sp => new FluxosParadosMongo(sp.GetRequiredService<IMongoDatabase>()));
         servicos.TryAddSingleton<IAlertasPaginados>(sp => new AlertasPaginadosMongo(sp.GetRequiredService<IMongoDatabase>()));
         servicos.TryAddSingleton<ILeituraDaAuditoria>(sp => new AuditoriaMongo(sp.GetRequiredService<IMongoDatabase>()));
+        servicos.TryAddSingleton<IClassificadorDeFalhas, ClassificadorDeFalhasMongo>();
         // A reativação da spec 006. Sem o proxy configurado, os bloqueados voltam sem_resposta (research R9).
         servicos.TryAddSingleton<IFluxosDaOperacao>(sp => new RepositorioDeFluxosMongo(sp.GetRequiredService<IMongoDatabase>()));
         servicos.TryAddSingleton<OpenFinance.Coletor.Coleta.Consentimentos.IBaseDeConsentimentos>(sp => new OpenFinance.Coletor.Infra.Consentimentos.BaseDeConsentimentosMongo(sp.GetRequiredService<IMongoDatabase>()));

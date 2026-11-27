@@ -76,13 +76,25 @@ public sealed class AgendamentoPassos(ContextoDaColeta contexto)
         contexto.Parar = new CancellationTokenSource();
         contexto.Ciclo = laco.CicloAsync(contexto.Parar.Token);
         await Esperar(() => FluxoEmLeaseAsync());
-        for (var i = 1; i <= minutos * 2; i++)
+
+        // O relógio anda de renovação em renovação. Se o passo chega antes de o laço armar o próximo timer, aquela
+        // renovação só sai no passo seguinte; por isso cada passo espera pouco e o tempo segue. Dois passos sem
+        // renovação somam 60 s, bem dentro do lease de 2 min.
+        var regras = new RegrasDoAgendamento();
+        var passou = TimeSpan.Zero;
+        var renovadas = renovacoes.Soma("coletor.leases.renovados");
+        var rodadas = 0;
+        while (passou < TimeSpan.FromMinutes(minutos))
         {
-            await Task.Delay(50);
-            ambiente.Relogio.Advance(TimeSpan.FromSeconds(30));
-            var esperado = i;
-            await Esperar(() => Task.FromResult(renovacoes.Soma("coletor.leases.renovados") >= 2 * esperado));
+            ambiente.Relogio.Advance(regras.Renovacao);
+            passou += regras.Renovacao;
+            var antes = renovadas;
+            await EsperarAte(() => renovacoes.Soma("coletor.leases.renovados") > antes, TimeSpan.FromSeconds(1));
+            renovadas = renovacoes.Soma("coletor.leases.renovados");
+            rodadas += renovadas > antes ? 1 : 0;
         }
+
+        Assert.True(rodadas >= minutos, $"o lease foi renovado só {rodadas} vezes em {minutos} minutos.");
     }
 
     [Then("o lease dele deve continuar válido")]
@@ -197,6 +209,16 @@ public sealed class AgendamentoPassos(ContextoDaColeta contexto)
         RecursoDisponivel = true,
         Periodicidade = "P1D",
     };
+
+    /// <summary>Espera a condição por até <paramref name="prazo"/>, sem falhar.</summary>
+    private static async Task EsperarAte(Func<bool> condicao, TimeSpan prazo)
+    {
+        var limite = Stopwatch.StartNew();
+        while (!condicao() && limite.Elapsed < prazo)
+        {
+            await Task.Delay(20);
+        }
+    }
 
     private static async Task Esperar(Func<Task<bool>> condicao)
     {

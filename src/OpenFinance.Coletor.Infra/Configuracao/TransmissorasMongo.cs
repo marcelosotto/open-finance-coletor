@@ -17,7 +17,9 @@ public sealed class TransmissorasMongo(IMongoDatabase banco, TimeProvider? relog
 
     public const string Colecao = "transmissoras";
 
-    private readonly IMongoCollection<BsonDocument> _colecao = (banco ?? throw new ArgumentNullException(nameof(banco)))
+    private readonly IMongoDatabase _banco = banco ?? throw new ArgumentNullException(nameof(banco));
+
+    private readonly IMongoCollection<BsonDocument> _colecao = banco
         .WithWriteConcern(WriteConcern.WMajority)
         .WithReadConcern(ReadConcern.Majority)
         .GetCollection<BsonDocument>(Colecao);
@@ -47,18 +49,24 @@ public sealed class TransmissorasMongo(IMongoDatabase banco, TimeProvider? relog
         var id = Normalizar(organisationId);
         var agora = _relogio.GetUtcNow();
         var documento = new BsonDocument { ["_id"] = id, ["nome"] = nome, ["ativa"] = ativa, ["versao"] = 1L, ["atualizadoEm"] = new BsonDateTime(agora.UtcDateTime) };
+        var registro = RepositorioDeSecoesMongo.Registro(Secoes.Transmissoras, id, 1, "cadastrar_transmissora", autoria, BsonNull.Value, Valor(documento), agora);
         try
         {
-            await _colecao.InsertOneAsync(documento, cancellationToken: cancellationToken).ConfigureAwait(false);
+            await TransacaoMongo.ExecutarAsync(
+                _banco,
+                async (sessao, ct) =>
+                {
+                    await _colecao.InsertOneAsync(sessao, documento, cancellationToken: ct).ConfigureAwait(false);
+                    await _historico.InsertOneAsync(sessao, registro, cancellationToken: ct).ConfigureAwait(false);
+                    return true;
+                },
+                cancellationToken).ConfigureAwait(false);
         }
         catch (MongoWriteException erro) when (erro.WriteError.Category == ServerErrorCategory.DuplicateKey)
         {
             throw new TransmissoraRepetidaException();
         }
 
-        await _historico.InsertOneAsync(
-            RepositorioDeSecoesMongo.Registro(Secoes.Transmissoras, id, 1, "cadastrar_transmissora", autoria, BsonNull.Value, Valor(documento), agora),
-            cancellationToken: cancellationToken).ConfigureAwait(false);
         return Ler(documento);
     }
 
@@ -79,21 +87,35 @@ public sealed class TransmissorasMongo(IMongoDatabase banco, TimeProvider? relog
             mudancas.Add(u.Set("ativa", valor));
         }
 
-        var antes = await _colecao.FindOneAndUpdateAsync(
-            Filtro.Eq("_id", id) & Filtro.Eq("versao", versaoLida),
-            u.Combine(mudancas),
-            new FindOneAndUpdateOptions<BsonDocument> { ReturnDocument = ReturnDocument.Before },
+        var gravado = await TransacaoMongo.ExecutarAsync<BsonDocument?>(
+            _banco,
+            async (sessao, ct) =>
+            {
+                var antes = await _colecao.FindOneAndUpdateAsync(
+                    sessao,
+                    Filtro.Eq("_id", id) & Filtro.Eq("versao", versaoLida),
+                    u.Combine(mudancas),
+                    new FindOneAndUpdateOptions<BsonDocument> { ReturnDocument = ReturnDocument.Before },
+                    ct).ConfigureAwait(false);
+                if (antes is null)
+                {
+                    return null;
+                }
+
+                var depois = await _colecao.Find(sessao, Filtro.Eq("_id", id)).FirstAsync(ct).ConfigureAwait(false);
+                await _historico.InsertOneAsync(
+                    sessao,
+                    RepositorioDeSecoesMongo.Registro(Secoes.Transmissoras, id, depois["versao"].ToInt64(), "alterar_transmissora", autoria, Valor(antes), Valor(depois), agora),
+                    cancellationToken: ct).ConfigureAwait(false);
+                return depois;
+            },
             cancellationToken).ConfigureAwait(false);
-        if (antes is null)
+        if (gravado is null)
         {
             return await ObterAsync(id, cancellationToken).ConfigureAwait(false) is null ? null : throw new TransmissoraDesatualizadaException();
         }
 
-        var depois = await _colecao.Find(Filtro.Eq("_id", id)).FirstAsync(cancellationToken).ConfigureAwait(false);
-        await _historico.InsertOneAsync(
-            RepositorioDeSecoesMongo.Registro(Secoes.Transmissoras, id, depois["versao"].ToInt64(), "alterar_transmissora", autoria, Valor(antes), Valor(depois), agora),
-            cancellationToken: cancellationToken).ConfigureAwait(false);
-        return Ler(depois);
+        return Ler(gravado);
     }
 
     public async Task<IReadOnlySet<string>> DesligadasAsync(CancellationToken cancellationToken)

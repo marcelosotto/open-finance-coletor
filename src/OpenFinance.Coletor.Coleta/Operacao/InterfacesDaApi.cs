@@ -160,3 +160,9 @@ public interface IAlertasPaginados
 {
     Task<Pagina<OpenFinance.Coletor.Coleta.Saude.Alerta>> ListarAsync(string? estado, string? nivel, int limite, string? depoisDe, CancellationToken cancellationToken);
 }
+
+/// <summary>Diz se um erro é o banco fora do ar, para a API responder 503 sem conhecer o driver do banco.</summary>
+public interface IClassificadorDeFalhas
+{
+    bool BancoIndisponivel(Exception erro);
+}
