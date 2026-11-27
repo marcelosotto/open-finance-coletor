@@ -109,9 +109,10 @@ public sealed class ConsultaDeConsentimentosMongo(IMongoDatabase banco) : IConsu
             JsonBson.Texto(f, "ultimoCodigoDeErro"),
             f.GetValue("falhasSeguidas", 0).ToInt32(),
             proximo,
-            atraso);
+            atraso,
+            JsonBson.Texto(f, "motivo"));
     }
 
-    /// <summary>O mesmo mapeamento para a lista de fluxos parados.</summary>
+    /// <summary>O mesmo mapeamento para a lista de fluxos.</summary>
     internal static FluxoConsultado FluxoDe(BsonDocument f, DateTimeOffset agora) => Fluxo(f, agora);
 }

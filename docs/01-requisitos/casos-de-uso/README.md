@@ -405,8 +405,9 @@ Todos começam como **Rascunho**.
   - Com `ativa` falso, os fluxos dela deixam de entrar na coleta em até 30 s; com `ativa` verdadeiro, eles voltam.
   - Não há `DELETE`, e o histórico fica.
   - O endereço, o certificado e o QCA do banco não entram: a coleta vai pelo proxy do fornecedor, e o QCA é calculado ([ADR-010](../../05-adr/ADR-010-gateway-de-medicao.md)).
-- **Fluxo alternativo — fluxos parados:**
-  - O BFF lista os fluxos em quarentena ou bloqueados, com filtro por transmissora e família.
+- **Fluxo alternativo — fluxos e resumo:**
+  - O BFF lista os fluxos em qualquer estado, ou só os de um estado (`ativo`, `desligado`, `em_quarentena` ou `bloqueado`), com filtro por transmissora e família e o `motivo` de cada um (spec 009, [RN94](../regras-de-negocio.md#rn94)).
+  - O BFF lê o resumo dos fluxos por transmissora e por família: total, cada estado, vencidos, o atraso do vencido mais antigo e a última coleta, com os totais ([RN94](../regras-de-negocio.md#rn94)).
   - Reativa até 500 por `fluxoId`, com motivo. O Coletor usa a mesma reativação do [UC08](#uc08) e não usa `If-Match` ([RN87](../regras-de-negocio.md#rn87)).
   - A resposta vem por fluxo: `reativado`, `nao_reativavel`, `consentimento_revogado`, `consentimento_nao_autorizado`, `sem_resposta` ou `nao_encontrado`.
   - O BFF lê a auditoria de um fluxo por cursor.
@@ -425,7 +426,7 @@ Todos começam como **Rascunho**.
   - seção ou transmissora que não existe → 404; cadastro repetido → 409;
   - sem token de serviço → 401; o processo sem MongoDB → 503.
 - **Contrato:** OpenAPI 3.1 em `openapi/coletor-operacao.yaml`, com Swagger UI em `/swagger`, atrás da mesma autenticação. Os erros saem em `application/problem+json`. Sem `X-Correlation-Id`, o Coletor gera um e o devolve.
-- **Regras:** [RN17](../regras-de-negocio.md#rn17), [RN34](../regras-de-negocio.md#rn34), [RN55](../regras-de-negocio.md#rn55), [RN74a](../regras-de-negocio.md#rn74a), [RN82](../regras-de-negocio.md#rn82), [RN84](../regras-de-negocio.md#rn84) a [RN87](../regras-de-negocio.md#rn87), [RN89](../regras-de-negocio.md#rn89), [RNF12](../requisitos.md#rnf12).
+- **Regras:** [RN17](../regras-de-negocio.md#rn17), [RN34](../regras-de-negocio.md#rn34), [RN55](../regras-de-negocio.md#rn55), [RN74a](../regras-de-negocio.md#rn74a), [RN82](../regras-de-negocio.md#rn82), [RN84](../regras-de-negocio.md#rn84) a [RN87](../regras-de-negocio.md#rn87), [RN89](../regras-de-negocio.md#rn89), [RN94](../regras-de-negocio.md#rn94), [RNF12](../requisitos.md#rnf12).
 - **Exemplo:**
   1. Helena propõe baixar o teto da coleta de 20% para 15%, e Otávio aprova.
   2. Enquanto a proposta esperava, Rafael mudou a mesma seção, e o `PUT` aprovado volta 412.

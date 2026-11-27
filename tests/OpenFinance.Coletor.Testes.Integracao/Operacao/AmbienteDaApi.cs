@@ -119,14 +119,14 @@ internal sealed class AmbienteDaApi : IAsyncDisposable
             cancellationToken: TestContext.Current.CancellationToken);
 
     /// <summary>Um fluxo da spec 004 no estado pedido.</summary>
-    public Task FluxoAsync(string id, string org, string consentId, string estado, DateTime? vencimento = null) =>
+    public Task FluxoAsync(string id, string org, string consentId, string estado, DateTime? vencimento = null, string familia = "contas", BsonDocument? extras = null) =>
         Banco.GetCollection<BsonDocument>("fluxos").InsertOneAsync(
             new BsonDocument
             {
                 ["_id"] = id,
                 ["transmissora"] = org,
                 ["consentId"] = consentId,
-                ["familia"] = "contas",
+                ["familia"] = familia,
                 ["resourceId"] = "conta-1",
                 ["fluxo"] = "transacoes",
                 ["estado"] = estado,
@@ -136,7 +136,7 @@ internal sealed class AmbienteDaApi : IAsyncDisposable
                 ["leaseDono"] = BsonNull.Value,
                 ["leaseAte"] = BsonNull.Value,
                 ["dataCoberta"] = new BsonDateTime(new DateTime(2026, 11, 25, 0, 0, 0, DateTimeKind.Utc)),
-            },
+            }.Merge(extras ?? new BsonDocument(), overwriteExistingElements: true),
             cancellationToken: TestContext.Current.CancellationToken);
 
     public static string Hash(char c) => new(c, 64);

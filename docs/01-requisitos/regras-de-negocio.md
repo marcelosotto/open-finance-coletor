@@ -138,6 +138,7 @@ Contrato em [api-de-operacao.md](api-de-operacao.md) e em [OpenAPI 3.1](../../op
 | <a id="rn87"></a>RN87 | Item de configuração e transmissora saem com `ETag`. A escrita exige `If-Match`: 412 se a versão mudou, 428 sem o cabeçalho. A reativação de fluxos não usa `If-Match`: ela só age sobre o fluxo que ainda está em quarentena ou bloqueado e responde por fluxo. | Produto |
 | <a id="rn88"></a>RN88 | `documentHash` e `accountHash` só chegam no corpo de um `POST` de consulta, nunca na URL. O Coletor não grava esse corpo em log nem em trace. Nenhuma resposta traz documento ou conta em claro. | Produto |
 | <a id="rn89"></a>RN89 | Os alertas do Coletor usam os três níveis da plataforma: severidade crítica vira `vermelho`, alta vira `amarelo` e média vira `informativo`. Os destinos de cada nível são só referências a canais, configuradas na seção `destinos-de-alerta`. Um alerta tem estado `aberto` ou `resolvido` e nunca traz dado de cliente. | Produto |
+| <a id="rn94"></a>RN94 | A API de operação lista os fluxos em qualquer estado (`ativo`, `desligado`, `em_quarentena`, `bloqueado`), com o `motivo` gravado, e conta os fluxos por transmissora e por família: total, cada estado, vencidos, o vencido mais antigo, o atraso e a última coleta. "Vencido" é o mesmo da saúde ([RN81](#rn81)): ativo, com consentimento e recurso valendo e vencimento passado. A transmissora sem cadastro aparece pelo `organisationId` e conta como ativa; a cadastrada sem fluxo aparece com zeros. | Produto |
 
 ## Catálogo de endpoints
 | ID | Regra | Origem |

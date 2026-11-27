@@ -1,6 +1,6 @@
 # API de operação
 
-> **Versão 0.2.0, da spec 008.** É a API de consulta e configuração do Coletor. O contrato está em [OpenAPI 3.1](../../openapi/coletor-operacao.yaml), com Swagger UI em `/swagger`.
+> **Versão 0.3.0, da spec 009** (a 0.2.0 veio da spec 008). É a API de consulta e configuração do Coletor. O contrato está em [OpenAPI 3.1](../../openapi/coletor-operacao.yaml), com Swagger UI em `/swagger`.
 
 Relacionados: [regras de negócio](regras-de-negocio.md#api-de-operação) · [contrato de envio](contrato-de-envio.md) · [modelo de dados](../04-dados/modelo-de-dados.md) · [operação](../08-operacao/README.md) · [ADR-009](../05-adr/ADR-009-componente-de-pseudonimo.md)
 
@@ -37,7 +37,8 @@ Prefixo `/api/v1`. "Perfil" é o perfil que o BFF usa para chamar a rota; o Cole
 | `POST /consentimentos/consultas` | Consentimentos, recursos e fluxos de um cliente, por `documentHashes[]`, `accountHashes[]` ou `consentId`. Um critério por vez | atendimento, engenharia | C-04 |
 | `GET /saude` | Semáforo e motivo, tabela por transmissora, captura, envio, buffer, base de transações e instâncias ([RN80](regras-de-negocio.md#rn80) a [RN82](regras-de-negocio.md#rn82)) | configuracao, engenharia | C-05 |
 | `GET /saude/series?transmissora=&de=&ate=` | Fotos por minuto para os gráficos de 24 h ([RN83](regras-de-negocio.md#rn83)). Janela de até 24 h por pedido | configuracao, engenharia | C-05 |
-| `GET /fluxos?estado=&transmissora=&familia=&cursor=` | Fluxos `em_quarentena` ou `bloqueado` | engenharia | C-06 |
+| `GET /fluxos?estado=&transmissora=&familia=&cursor=` | Fluxos em qualquer estado, ou só os de um estado: `ativo`, `desligado`, `em_quarentena` ou `bloqueado` ([RN94](regras-de-negocio.md#rn94)) | engenharia | C-06 |
+| `GET /fluxos/resumo` | Os números dos fluxos por transmissora e por família, com os totais ([RN94](regras-de-negocio.md#rn94)) | configuracao, engenharia | C-05, C-06 |
 | `POST /fluxos/reativacoes` | Reativa até 500 fluxos por `fluxoId`, com `motivo`. Resposta por fluxo, com a reativação do [UC08](casos-de-uso/README.md#uc08) ([RN55](regras-de-negocio.md#rn55)) | engenharia | C-06 |
 | `GET /auditoria?fluxoId=&cursor=` | Auditoria de um fluxo ([RN84](regras-de-negocio.md#rn84)) | engenharia | C-06 |
 | `GET /configuracao/{secao}` e `PUT /configuracao/{secao}` | Seções `fluxos`, `cota`, `filtro-mqd`, `semaforo`, `coleta` e `destinos-de-alerta` | configuracao, engenharia | C-07, C-09 |
@@ -59,7 +60,7 @@ Resposta, por consentimento:
 - `consentId`, `transmissora` (`organisationId` e `nome`), `status`, `permissions` e `atualizadoEm`;
 - `rejection`, como na API de Consentimentos oficial: `rejectedBy` (`USER`, `ASPSP` ou `TPP`) e `reason.code` ([F12](../00-visao-geral/referencias.md#f12)). Sem rejeição, `null`;
 - `recursos[]`: `resourceId`, `type` e `status` (`AVAILABLE`, `UNAVAILABLE`, `TEMPORARILY_UNAVAILABLE`, `PENDING_AUTHORISATION`);
-- `fluxos[]`: `fluxoId`, `familia`, `fluxo`, `estado` (`ativo`, `bloqueado`, `em_quarentena`), `dataCoberta`, `ultimaColetaEm`, `ultimoDesfecho`, `ultimoCodigoDeErro`, `falhasSeguidas`, `proximoVencimento` e `atrasoMinutos`.
+- `fluxos[]`: `fluxoId`, `familia`, `fluxo`, `estado` (`ativo`, `desligado`, `bloqueado`, `em_quarentena`), `motivo`, `dataCoberta`, `ultimaColetaEm`, `ultimoDesfecho`, `ultimoCodigoDeErro`, `falhasSeguidas`, `proximoVencimento` e `atrasoMinutos`.
 
 O Coletor conhece só os consentimentos da coleta ativa, que vêm do sistema de consentimentos ([RN18](regras-de-negocio.md#rn18)).
 
@@ -82,6 +83,16 @@ Cada seção fica no MongoDB, com versão e histórico, como a seção `fluxos` 
 - `organisationId` repetido no cadastro responde 409.
 
 ### Fluxos (C-06)
+**Lista (spec 009).** Sem `estado`, vêm os fluxos em todos os estados; com `estado`, só os daquele estado. Os valores aceitos são `ativo`, `desligado` (o fluxo saiu da configuração), `em_quarentena` e `bloqueado`; outro valor responde 422. Os filtros `transmissora` e `familia` e o cursor continuam como na 0.2.0, e o cursor vale só para o mesmo `estado`. Cada fluxo traz o `motivo` gravado com o estado (por exemplo, `consentimento_revogado` ou `fluxo_desligado`), ou `null`.
+
+**Resumo (spec 009).** `GET /fluxos/resumo` responde, sem paginação, `{ atualizadoEm, totais, itens }`. Cada item é uma transmissora com fluxo ou cadastro, em ordem de `organisationId`:
+- `organisationId`, `nome` (o cadastrado; sem cadastro, o `organisationId`) e `ativa` (sem cadastro, verdadeiro);
+- `total`, `ativos`, `desligados`, `emQuarentena`, `bloqueados` e `vencidos`;
+- `vencidoMaisAntigoEm`, `atrasoMinutos` (minutos inteiros desde o vencido mais antigo; zero sem vencido) e `ultimaColetaEm`;
+- `familias[]`, com os mesmos números por família.
+
+"Vencido" é o mesmo da saúde: fluxo ativo, consentimento e recurso valendo e vencimento passado ([RN81](regras-de-negocio.md#rn81), [RN94](regras-de-negocio.md#rn94)). O resumo é lido na hora, só do MongoDB, e responde também numa instância só com o papel `operacao`. Ele não traz as respostas 429, 423 e 529 nem a taxa de erro, que ficam na saúde.
+
 A reativação responde por fluxo:
 
 | Resultado | Quando |
@@ -113,7 +124,7 @@ Cada alerta tem `alertaId`, `tipo`, `nivel`, `estado` (`aberto` ou `resolvido`),
 | C-02 | ✅ Aceito, pendente do time de segurança | Pacote `OpenFinance.Coletor.Pseudonimo` ([ADR-009](../05-adr/ADR-009-componente-de-pseudonimo.md), [Q16](../07-gerenciamento/perguntas.md#q16)) |
 | C-03 | ✏️ Alterado | A rejeição fica como `rejection.rejectedBy` e `rejection.reason.code`, a estrutura oficial da API de Consentimentos, no lugar de `rejectedBy` e `rejectionReason` soltos |
 | C-04 | ✏️ Alterado | `rejection` no formato oficial; `fluxoId` em cada fluxo, para a reativação |
-| C-05, C-06 | ✅ Aceito | Rotas como pedidas. Série limitada a 24 h por pedido. A reativação responde com os resultados da spec 006, mais `nao_encontrado` |
+| C-05, C-06 | ✅ Aceito, ampliado na 0.3.0 | Rotas como pedidas. Na spec 009, a lista aceita qualquer estado e traz o `motivo`, e entra `GET /fluxos/resumo`, com os números por transmissora. Série limitada a 24 h por pedido. A reativação responde com os resultados da spec 006, mais `nao_encontrado` |
 | C-07 | ✅ Aceito | O gateway relê a seção `filtro-mqd` a cada 30 s ([RN74a](regras-de-negocio.md#rn74a)). As rotas da biblioteca saíram com o [ADR-010](../05-adr/ADR-010-gateway-de-medicao.md). A seção `familias` virou a seção `fluxos`, que já existia |
 | C-08 | ✏️ Alterado | Sem `DELETE`: `ativa = false`. Só `nome` e `ativa`: sem `urlBase`, certificado nem QCA, porque a coleta vai pelo proxy ([ADR-010](../05-adr/ADR-010-gateway-de-medicao.md)) |
 | C-09 | ✅ Aceito | `destinos-de-alerta` é uma seção de `/configuracao/{secao}` |
