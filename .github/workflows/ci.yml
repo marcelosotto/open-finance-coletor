@@ -1,8 +1,15 @@
 name: CI
 
+# Os portões rodam na máquina antes do merge (bash tools/cobertura-no-docker.sh). O CI do GitHub
+# confere de novo o que chega na main e pode ser disparado à mão pela aba Actions.
 on:
   push:
-  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -47,10 +54,11 @@ jobs:
       - name: Conferir o catálogo gerado
         run: dotnet run --project tools/OpenFinance.Coletor.Ferramentas --no-build -- catalogo conferir
 
-      - name: Diferenças das specs (PR que troca o commit)
-        if: github.event_name == 'pull_request'
+      - name: Diferenças das specs (quando o commit fixado muda)
         run: |
-          git show "origin/${{ github.base_ref }}:specs.lock.json" > "$RUNNER_TEMP/base.lock.json" || exit 0
+          base="${{ github.event.before }}"
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then base="HEAD^"; fi
+          git show "$base:specs.lock.json" > "$RUNNER_TEMP/base.lock.json" 2>/dev/null || exit 0
           if ! cmp -s "$RUNNER_TEMP/base.lock.json" specs.lock.json; then
             dotnet run --project tools/OpenFinance.Coletor.Ferramentas --no-build -- specs diferencas \
               --base "$RUNNER_TEMP/base.lock.json" --novo specs.lock.json --resumo "$GITHUB_STEP_SUMMARY"

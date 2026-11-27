@@ -45,6 +45,12 @@ dotnet run --project tools/OpenFinance.Coletor.Ferramentas -- specs baixar
 dotnet test OpenFinance.Coletor.slnx
 ```
 
+Antes de mesclar, rode os portões na máquina. É o mesmo pipeline do CI, num contêiner Linux: formatação, build, specs, catálogo, testes com cobertura e as imagens. O CI do GitHub só roda na `main` e pelo botão manual da aba Actions.
+
+```powershell
+bash tools/cobertura-no-docker.sh
+```
+
 | Pasta | Conteúdo |
 |---|---|
 | `src/` | Os projetos do [C4 — Código](docs/02-arquitetura/c4/C4-codigo.md): `Catalogo`, `Contrato`, `Captura` (envio e gateway), `Pseudonimo`, `Dominio` e `Coleta` (consentimentos, fluxos e agendador), `Operacao` (saúde), `Infra` e `Host` |

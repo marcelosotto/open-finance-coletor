@@ -1,6 +1,7 @@
 # Estratégia de Testes
 
-- **Meta:** 100% no domínio e 80% no total ([RNF10](../01-requisitos/requisitos.md#rnf10)). O CI quebra abaixo disso.
+- **Meta:** 100% no domínio e 80% no total ([RNF10](../01-requisitos/requisitos.md#rnf10)). Os portões quebram abaixo disso.
+- **Portões antes do merge:** rodam na máquina, com `bash tools/cobertura-no-docker.sh`: formatação, build com análise estática, specs, catálogo, testes com cobertura e as três imagens, num contêiner Linux igual ao do CI. O CI do GitHub roda o mesmo pipeline só no que chega na `main` e pelo botão manual da aba Actions, para gastar menos minutos.
 - **Testes primeiro:** o teste nasce falhando antes do código.
 - **Fonte de dados:** nos testes de integração e de ponta a ponta, as transmissoras são as instituições do Simulator ([PR08](../00-visao-geral/premissas.md#pr08)). Cenários de falha usam as regras de cenário e os bancos de perfil dele. A medição fica na biblioteca, nunca no Simulator.
 - **Execução local:** todo teste roda na máquina do desenvolvedor, com `docker compose` e Testcontainers ([RNF11](../01-requisitos/requisitos.md#rnf11)).
