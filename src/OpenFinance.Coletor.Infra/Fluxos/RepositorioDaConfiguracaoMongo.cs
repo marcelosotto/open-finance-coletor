@@ -3,6 +3,7 @@ using MongoDB.Driver;
 using OpenFinance.Coletor.Coleta.Fluxos;
 using OpenFinance.Coletor.Dominio.Fluxos;
 using OpenFinance.Coletor.Infra.Coleta;
+using OpenFinance.Coletor.Infra.Configuracao;
 
 namespace OpenFinance.Coletor.Infra.Fluxos;
 
@@ -16,7 +17,9 @@ public sealed class RepositorioDaConfiguracaoMongo(IMongoDatabase banco) : IRepo
 
     public const string UsuarioDaSemente = "sistema";
 
-    private readonly IMongoCollection<BsonDocument> _configuracao = (banco ?? throw new ArgumentNullException(nameof(banco)))
+    private readonly IMongoDatabase _banco = banco ?? throw new ArgumentNullException(nameof(banco));
+
+    private readonly IMongoCollection<BsonDocument> _configuracao = banco
         .WithWriteConcern(WriteConcern.WMajority)
         .WithReadConcern(ReadConcern.Majority)
         .GetCollection<BsonDocument>(ColecoesDaColeta.Configuracao);
@@ -38,55 +41,54 @@ public sealed class RepositorioDaConfiguracaoMongo(IMongoDatabase banco) : IRepo
         ArgumentNullException.ThrowIfNull(inicial);
         try
         {
-            await _configuracao.InsertOneAsync(
-                new BsonDocument { ["_id"] = Secao, ["versao"] = 1L, ["valor"] = Documento(inicial), ["atualizadoEm"] = new BsonDateTime(agora.UtcDateTime) },
-                cancellationToken: cancellationToken).ConfigureAwait(false);
+            return await TransacaoMongo.ExecutarAsync(
+                _banco,
+                async (sessao, ct) =>
+                {
+                    await _configuracao.InsertOneAsync(
+                        sessao,
+                        new BsonDocument { ["_id"] = Secao, ["versao"] = 1L, ["valor"] = Documento(inicial), ["atualizadoEm"] = new BsonDateTime(agora.UtcDateTime) },
+                        cancellationToken: ct).ConfigureAwait(false);
+                    await GravarHistoricoAsync(sessao, 1, null, inicial, UsuarioDaSemente, "valor inicial da configuração do serviço (Coletor:Fluxos)", "semente", agora, ct)
+                        .ConfigureAwait(false);
+                    return true;
+                },
+                cancellationToken).ConfigureAwait(false);
         }
         catch (MongoWriteException erro) when (erro.WriteError.Category == ServerErrorCategory.DuplicateKey)
         {
             return false;
         }
-
-        await GravarHistoricoAsync(1, null, inicial, UsuarioDaSemente, "valor inicial da configuração do serviço (Coletor:Fluxos)", "semente", agora, cancellationToken).ConfigureAwait(false);
-        return true;
     }
 
     public async Task<bool> GravarAsync(MudancaDeConfiguracao mudanca, DateTimeOffset agora, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(mudanca);
         var nova = mudanca.VersaoLida + 1;
-        var antes = await _configuracao.FindOneAndUpdateAsync(
-            Filtro.Eq("_id", Secao) & Filtro.Eq("versao", mudanca.VersaoLida),
-            Builders<BsonDocument>.Update.Combine(
-                Builders<BsonDocument>.Update.Set("versao", nova),
-                Builders<BsonDocument>.Update.Set("valor", Documento(mudanca.Nova)),
-                Builders<BsonDocument>.Update.Set("atualizadoEm", new BsonDateTime(agora.UtcDateTime))),
-            new FindOneAndUpdateOptions<BsonDocument> { ReturnDocument = ReturnDocument.Before },
+        return await TransacaoMongo.ExecutarAsync(
+            _banco,
+            async (sessao, ct) =>
+            {
+                var antes = await _configuracao.FindOneAndUpdateAsync(
+                    sessao,
+                    Filtro.Eq("_id", Secao) & Filtro.Eq("versao", mudanca.VersaoLida),
+                    Builders<BsonDocument>.Update.Combine(
+                        Builders<BsonDocument>.Update.Set("versao", nova),
+                        Builders<BsonDocument>.Update.Set("valor", Documento(mudanca.Nova)),
+                        Builders<BsonDocument>.Update.Set("atualizadoEm", new BsonDateTime(agora.UtcDateTime))),
+                    new FindOneAndUpdateOptions<BsonDocument> { ReturnDocument = ReturnDocument.Before },
+                    ct).ConfigureAwait(false);
+                if (antes is null)
+                {
+                    return false;
+                }
+
+                var valorAntes = Ler(antes["valor"].AsBsonDocument);
+                await GravarHistoricoAsync(sessao, nova, valorAntes, mudanca.Nova, mudanca.Usuario!, mudanca.Motivo!, mudanca.CorrelationId, agora, ct, mudanca.Perfil, mudanca.Aprovador, mudanca.PropostaId)
+                    .ConfigureAwait(false);
+                return true;
+            },
             cancellationToken).ConfigureAwait(false);
-        if (antes is null)
-        {
-            return false;
-        }
-
-        var valorAntes = Ler(antes["valor"].AsBsonDocument);
-        try
-        {
-            await GravarHistoricoAsync(nova, valorAntes, mudanca.Nova, mudanca.Usuario!, mudanca.Motivo!, mudanca.CorrelationId, agora, cancellationToken, mudanca.Perfil, mudanca.Aprovador, mudanca.PropostaId).ConfigureAwait(false);
-        }
-        catch
-        {
-            // Sem histórico, a mudança não vale: volta a versão anterior, se ninguém mudou depois (RN84).
-            await _configuracao.UpdateOneAsync(
-                Filtro.Eq("_id", Secao) & Filtro.Eq("versao", nova),
-                Builders<BsonDocument>.Update.Combine(
-                    Builders<BsonDocument>.Update.Set("versao", mudanca.VersaoLida),
-                    Builders<BsonDocument>.Update.Set("valor", antes["valor"]),
-                    Builders<BsonDocument>.Update.Set("atualizadoEm", antes["atualizadoEm"])),
-                cancellationToken: CancellationToken.None).ConfigureAwait(false);
-            throw;
-        }
-
-        return true;
     }
 
     internal static BsonDocument Documento(ConfiguracaoDeFluxos configuracao) => new()
@@ -104,6 +106,7 @@ public sealed class RepositorioDaConfiguracaoMongo(IMongoDatabase banco) : IRepo
     };
 
     private Task GravarHistoricoAsync(
+        IClientSessionHandle sessao,
         long versao,
         ConfiguracaoDeFluxos? antes,
         ConfiguracaoDeFluxos depois,
@@ -116,6 +119,7 @@ public sealed class RepositorioDaConfiguracaoMongo(IMongoDatabase banco) : IRepo
         string? aprovador = null,
         string? propostaId = null) =>
         _historico.InsertOneAsync(
+            sessao,
             new BsonDocument
             {
                 ["secao"] = Secao,

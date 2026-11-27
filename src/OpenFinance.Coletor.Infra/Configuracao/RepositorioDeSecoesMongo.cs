@@ -55,7 +55,9 @@ internal static class JsonBson
 /// <summary>As seções da spec 008 na coleção <c>configuracao</c>, com o histórico em <c>historico</c> (research R1).</summary>
 public sealed class RepositorioDeSecoesMongo(IMongoDatabase banco) : IRepositorioDeSecoes, IHistoricoDaConfiguracao
 {
-    private readonly IMongoCollection<BsonDocument> _configuracao = (banco ?? throw new ArgumentNullException(nameof(banco)))
+    private readonly IMongoDatabase _banco = banco ?? throw new ArgumentNullException(nameof(banco));
+
+    private readonly IMongoCollection<BsonDocument> _configuracao = banco
         .WithWriteConcern(WriteConcern.WMajority)
         .WithReadConcern(ReadConcern.Majority)
         .GetCollection<BsonDocument>(ColecoesDaColeta.Configuracao);
@@ -75,21 +77,27 @@ public sealed class RepositorioDeSecoesMongo(IMongoDatabase banco) : IRepositori
     public async Task<bool> SemearAsync(string secao, string valorJson, DateTimeOffset agora, CancellationToken cancellationToken)
     {
         var valor = JsonBson.Documento(valorJson);
+        var autoria = new Autoria("sistema", null, "valor inicial da configuração do serviço", null, null, "semente");
         try
         {
-            await _configuracao.InsertOneAsync(
-                new BsonDocument { ["_id"] = secao, ["versao"] = 1L, ["valor"] = valor, ["atualizadoEm"] = new BsonDateTime(agora.UtcDateTime) },
-                cancellationToken: cancellationToken).ConfigureAwait(false);
+            return await TransacaoMongo.ExecutarAsync(
+                _banco,
+                async (sessao, ct) =>
+                {
+                    await _configuracao.InsertOneAsync(
+                        sessao,
+                        new BsonDocument { ["_id"] = secao, ["versao"] = 1L, ["valor"] = valor, ["atualizadoEm"] = new BsonDateTime(agora.UtcDateTime) },
+                        cancellationToken: ct).ConfigureAwait(false);
+                    await _historico.InsertOneAsync(sessao, Registro(secao, secao, 1, "semente", autoria, BsonNull.Value, valor, agora), cancellationToken: ct)
+                        .ConfigureAwait(false);
+                    return true;
+                },
+                cancellationToken).ConfigureAwait(false);
         }
         catch (MongoWriteException erro) when (erro.WriteError.Category == ServerErrorCategory.DuplicateKey)
         {
             return false;
         }
-
-        await _historico.InsertOneAsync(
-            Registro(secao, secao, 1, "semente", new Autoria("sistema", null, "valor inicial da configuração do serviço", null, null, "semente"), BsonNull.Value, valor, agora),
-            cancellationToken: cancellationToken).ConfigureAwait(false);
-        return true;
     }
 
     public async Task<bool> GravarAsync(string secao, long versaoLida, string valorJson, Autoria autoria, DateTimeOffset agora, CancellationToken cancellationToken)
@@ -97,38 +105,29 @@ public sealed class RepositorioDeSecoesMongo(IMongoDatabase banco) : IRepositori
         ArgumentNullException.ThrowIfNull(autoria);
         var valor = JsonBson.Documento(valorJson);
         var nova = versaoLida + 1;
-        var antes = await _configuracao.FindOneAndUpdateAsync(
-            Filtro.Eq("_id", secao) & Filtro.Eq("versao", versaoLida),
-            Builders<BsonDocument>.Update.Combine(
-                Builders<BsonDocument>.Update.Set("versao", nova),
-                Builders<BsonDocument>.Update.Set("valor", valor),
-                Builders<BsonDocument>.Update.Set("atualizadoEm", new BsonDateTime(agora.UtcDateTime))),
-            new FindOneAndUpdateOptions<BsonDocument> { ReturnDocument = ReturnDocument.Before },
+        return await TransacaoMongo.ExecutarAsync(
+            _banco,
+            async (sessao, ct) =>
+            {
+                var antes = await _configuracao.FindOneAndUpdateAsync(
+                    sessao,
+                    Filtro.Eq("_id", secao) & Filtro.Eq("versao", versaoLida),
+                    Builders<BsonDocument>.Update.Combine(
+                        Builders<BsonDocument>.Update.Set("versao", nova),
+                        Builders<BsonDocument>.Update.Set("valor", valor),
+                        Builders<BsonDocument>.Update.Set("atualizadoEm", new BsonDateTime(agora.UtcDateTime))),
+                    new FindOneAndUpdateOptions<BsonDocument> { ReturnDocument = ReturnDocument.Before },
+                    ct).ConfigureAwait(false);
+                if (antes is null)
+                {
+                    return false;
+                }
+
+                await _historico.InsertOneAsync(sessao, Registro(secao, secao, nova, "alterar", autoria, antes["valor"], valor, agora), cancellationToken: ct)
+                    .ConfigureAwait(false);
+                return true;
+            },
             cancellationToken).ConfigureAwait(false);
-        if (antes is null)
-        {
-            return false;
-        }
-
-        try
-        {
-            await _historico.InsertOneAsync(Registro(secao, secao, nova, "alterar", autoria, antes["valor"], valor, agora), cancellationToken: cancellationToken)
-                .ConfigureAwait(false);
-        }
-        catch
-        {
-            // Sem histórico, a mudança não vale: volta a versão anterior, se ninguém mudou depois (RN84).
-            await _configuracao.UpdateOneAsync(
-                Filtro.Eq("_id", secao) & Filtro.Eq("versao", nova),
-                Builders<BsonDocument>.Update.Combine(
-                    Builders<BsonDocument>.Update.Set("versao", versaoLida),
-                    Builders<BsonDocument>.Update.Set("valor", antes["valor"]),
-                    Builders<BsonDocument>.Update.Set("atualizadoEm", antes["atualizadoEm"])),
-                cancellationToken: CancellationToken.None).ConfigureAwait(false);
-            throw;
-        }
-
-        return true;
     }
 
     public async Task<Pagina<RegistroDoHistorico>> ListarAsync(string? secao, int limite, string? depoisDe, CancellationToken cancellationToken)
