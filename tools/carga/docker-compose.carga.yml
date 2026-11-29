@@ -1,0 +1,51 @@
+# Ambiente de carga de ponta a ponta (spec 010). Entra por cima do compose principal:
+#   docker compose -p open-finance-coletor-carga --env-file tools/carga/carga.env \
+#     -f docker-compose.yml -f tools/carga/docker-compose.carga.yml \
+#     --profile coletor --profile simulator --profile carga up -d --build --wait
+# O roteiro inteiro está em tools/carga/rodar.sh e em specs/010-carga-de-ponta-a-ponta/quickstart.md.
+services:
+  coletor:
+    environment:
+      # O gateway passa pelo proxy do Simulator, no formato {consentId}/{rota}, no lugar do proxy falso.
+      Coletor__Gateway__Proxy__Url: http://simulator:8080/proxy
+    depends_on:
+      simulator:
+        condition: service_started
+
+  simulator:
+    environment:
+      # Com o padrão do driver (100 conexões), o Simulator responde 500 por fila de conexões cheia a partir de umas
+      # mil chamadas por segundo. Na carga, o pool é maior, para o limite medido ser o do Coletor.
+      Simulador__Mongo__Conexao: mongodb://mongodb:27017/simulador?replicaSet=rs0&maxPoolSize=1000
+
+  ingestor-mqd:
+    # Na carga, guarda só os primeiros eventos; a memória não cresce com o volume.
+    command: ["--destino", "mqd", "--porta", "8080", "--guardar-ate", "10000"]
+
+  ingestor-pcm:
+    # A contagem por minuto (/_falso/contagem) não tem teto; só a lista de recebidos tem.
+    command: ["--destino", "pcm", "--porta", "8080", "--guardar-ate", "10000"]
+
+  ferramenta:
+    # Os comandos "carga preparar", "carga saude" e "carga relatorio", na rede do compose.
+    profiles: ["carga"]
+    build:
+      context: .
+      dockerfile: tools/OpenFinance.Coletor.Ferramentas/Dockerfile
+    volumes:
+      - ./tools/carga:/carga
+    user: "0"
+    depends_on:
+      redpanda:
+        condition: service_healthy
+
+  k6:
+    # O gerador de carga (research R6). Versão fixa.
+    profiles: ["carga"]
+    image: grafana/k6:1.0.0
+    volumes:
+      - ./tools/carga:/carga
+    user: "0"
+    environment:
+      RITMO: ${RITMO:-150}
+      DURACAO: ${DURACAO:-5m}

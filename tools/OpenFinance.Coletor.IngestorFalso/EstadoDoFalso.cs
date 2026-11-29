@@ -1,5 +1,6 @@
 using System.Text.Json;
 using OpenFinance.Coletor.Contrato;
+using OpenFinance.Coletor.Contrato.Eventos;
 
 namespace OpenFinance.Coletor.IngestorFalso;
 
@@ -28,13 +29,21 @@ public sealed record EventoRecebido(string EventId, string EventType, string? Co
 /// <summary>Uma requisição recebida, como aparece em <c>/_falso/tentativas</c>.</summary>
 public sealed record TentativaRecebida(DateTimeOffset Em, string EventType, int Eventos, int Status);
 
-/// <summary>Roteiro, recebidos e tentativas, em memória.</summary>
-public sealed class EstadoDoFalso
+/// <summary>
+/// Eventos <c>chamada.capturada</c> de uma origem, transmissora e endpoint num minuto cheio do <c>timestamp</c> da chamada,
+/// como aparece em <c>/_falso/contagem</c> (spec 010). Sem pseudônimo nem <c>consentId</c>.
+/// </summary>
+public sealed record ContagemPorMinuto(string Source, string ServerOrgId, string Endpoint, DateTimeOffset Minuto, long Eventos);
+
+/// <summary>Roteiro, recebidos, tentativas e contagem por minuto, em memória.</summary>
+/// <param name="guardarAte">Teto de eventos guardados em <c>/_falso/recebidos</c>; nulo guarda todos. A contagem não tem teto.</param>
+public sealed class EstadoDoFalso(int? guardarAte = null)
 {
     private readonly Lock _trava = new();
     private readonly LinkedList<PassoDoRoteiro> _roteiro = new();
     private readonly List<EventoRecebido> _recebidos = [];
     private readonly List<TentativaRecebida> _tentativas = [];
+    private readonly Dictionary<(string, string, string, DateTimeOffset), long> _contagem = [];
 
     public void Programar(IEnumerable<PassoDoRoteiro> passos)
     {
@@ -75,10 +84,46 @@ public sealed class EstadoDoFalso
 
     public void Receber(EventoRecebido evento)
     {
+        ArgumentNullException.ThrowIfNull(evento);
+        var chave = Chave(evento);
         lock (_trava)
         {
-            _recebidos.Add(evento);
+            if (guardarAte is not { } teto || _recebidos.Count < teto)
+            {
+                _recebidos.Add(evento);
+            }
+
+            if (chave is { } c)
+            {
+                _contagem[c] = _contagem.GetValueOrDefault(c) + 1;
+            }
         }
+    }
+
+    public IReadOnlyList<ContagemPorMinuto> Contagem()
+    {
+        lock (_trava)
+        {
+            return [.. _contagem
+                .Select(p => new ContagemPorMinuto(p.Key.Item1, p.Key.Item2, p.Key.Item3, p.Key.Item4, p.Value))
+                .OrderBy(c => c.Minuto).ThenBy(c => c.Source, StringComparer.Ordinal).ThenBy(c => c.ServerOrgId, StringComparer.Ordinal).ThenBy(c => c.Endpoint, StringComparer.Ordinal)];
+        }
+    }
+
+    /// <summary>A chave da contagem; nula quando o evento não é <c>chamada.capturada</c> ou não tem um <c>timestamp</c> válido.</summary>
+    private static (string, string, string, DateTimeOffset)? Chave(EventoRecebido evento)
+    {
+        var json = evento.Evento;
+        if (evento.EventType != TiposDeEvento.ChamadaCapturada || json.ValueKind != JsonValueKind.Object
+            || !json.TryGetProperty("timestamp", out var t) || t.ValueKind != JsonValueKind.String || !t.TryGetDateTimeOffset(out var instante))
+        {
+            return null;
+        }
+
+        string Texto(string nome) => json.TryGetProperty(nome, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : string.Empty;
+        var utc = instante.ToUniversalTime();
+        var minuto = new DateTimeOffset(utc.Year, utc.Month, utc.Day, utc.Hour, utc.Minute, 0, TimeSpan.Zero);
+        return (Texto("source"), Texto("serverOrgId"), Texto("endpoint"), minuto);
     }
 
     public void Registrar(TentativaRecebida tentativa)
@@ -112,6 +157,7 @@ public sealed class EstadoDoFalso
             _roteiro.Clear();
             _recebidos.Clear();
             _tentativas.Clear();
+            _contagem.Clear();
         }
     }
 }

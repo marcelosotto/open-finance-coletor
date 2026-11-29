@@ -20,6 +20,9 @@ public sealed record OpcoesDoFalso
 
     public bool ExigirCredencial { get; init; }
 
+    /// <summary>Teto de eventos guardados em <c>/_falso/recebidos</c>, para a carga não encher a memória (spec 010).</summary>
+    public int? GuardarAte { get; init; }
+
     /// <summary>Os tipos que este destino aceita.</summary>
     public IReadOnlyList<string> TiposAceitos => Destino == "pcm"
         ? [TiposDeEvento.ChamadaCapturada]
@@ -39,6 +42,7 @@ public sealed record OpcoesDoFalso
                 "--porta" => opcoes with { Porta = int.Parse(Valor(), CultureInfo.InvariantCulture) },
                 "--endereco" => opcoes with { Endereco = Valor() },
                 "--exigir-credencial" => opcoes with { ExigirCredencial = true },
+                "--guardar-ate" => opcoes with { GuardarAte = int.Parse(Valor(), CultureInfo.InvariantCulture) },
                 _ => throw new ArgumentException($"opção desconhecida: {args[i]}."),
             };
         }

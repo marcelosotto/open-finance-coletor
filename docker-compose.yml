@@ -1,6 +1,7 @@
 # Ambiente local do Coletor (ADR-002, RNF11). Sobe com: docker compose up -d --wait
 # O perfil "coletor" acrescenta o Host: docker compose --profile coletor up -d --wait
-# Os ingestores falsos dos Validadores (spec 002) e o proxy falso do fornecedor (spec 003) sobem junto. O Simulator entra no lugar do proxy falso quando aceitar o formato {consentId}/{rota}.
+# Os ingestores falsos dos Validadores (spec 002) e o proxy falso do fornecedor (spec 003) sobem junto. No ambiente de carga
+# (spec 010, tools/carga/docker-compose.carga.yml), o gateway passa pelo proxy do Simulator no lugar do proxy falso.
 # O perfil "simulator" acrescenta o Simulator como fonte da lista de consentimentos (spec 004), construído do repositório
 # dele ao lado deste (ou de COLETOR_SIMULATOR_DIR): docker compose --profile coletor --profile simulator up -d --build --wait
 # As portas no host têm padrões próprios do Coletor e podem ser trocadas por variável de ambiente.
@@ -128,7 +129,7 @@ services:
       retries: 20
 
   proxy-falso:
-    # Proxy falso do fornecedor de Open Finance (spec 003), até o Simulator aceitar {consentId}/{rota}.
+    # Proxy falso do fornecedor de Open Finance (spec 003). O ambiente de carga usa o proxy do Simulator no lugar dele.
     build:
       context: .
       dockerfile: tools/OpenFinance.Coletor.ProxyFalso/Dockerfile

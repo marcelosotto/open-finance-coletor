@@ -13,3 +13,6 @@ coverage*.xml
 .idea/
 *.feature.cs
 *.tmp
+
+# Saída do roteiro de carga (spec 010)
+tools/carga/saida/
