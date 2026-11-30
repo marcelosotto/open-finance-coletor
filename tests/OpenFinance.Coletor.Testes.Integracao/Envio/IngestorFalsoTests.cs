@@ -136,6 +136,44 @@ public sealed class IngestorFalsoTests
         Assert.Throws<ArgumentException>(() => OpcoesDoFalso.Ler(["--porta"]));
     }
 
+    [Fact]
+    public async Task Na_carga_guarda_ate_o_teto_e_conta_por_origem_transmissora_endpoint_e_minuto()
+    {
+        await using var falso = await IngestorFalsoApp.IniciarAsync(new OpcoesDoFalso { Destino = "pcm", GuardarAte = 1 }, TestContext.Current.CancellationToken);
+        using var cliente = new HttpClient { BaseAddress = falso.Endereco };
+
+        using var resposta = await Postar(cliente, "chamada.capturada", Exemplos.Chamada(), Exemplos.Chamada(), Exemplos.Chamada(correlationId: "correlacao-1"));
+        var contagem = await cliente.GetFromJsonAsync<ContagemPorMinuto[]>(new Uri("_falso/contagem", UriKind.Relative), IngestorFalsoApp.Json, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.Accepted, resposta.StatusCode);
+        Assert.Single(falso.Estado.Recebidos());
+        Assert.Equal(2, contagem!.Length);
+        var trafego = contagem.Single(c => c.Source == "trafego");
+        Assert.Equal(2, trafego.Eventos);
+        Assert.Equal("/open-banking/accounts/v2/accounts", trafego.Endpoint);
+        Assert.Equal(0, trafego.Minuto.Second);
+        Assert.Equal(TimeSpan.Zero, trafego.Minuto.Offset);
+        Assert.Equal(1, contagem.Single(c => c.Source == "coleta").Eventos);
+
+        using var limpar = await cliente.DeleteAsync(new Uri("_falso", UriKind.Relative), TestContext.Current.CancellationToken);
+        Assert.Empty(falso.Estado.Contagem());
+    }
+
+    [Fact]
+    public void Evento_que_nao_e_chamada_ou_sem_timestamp_nao_conta()
+    {
+        var estado = new EstadoDoFalso();
+        using var semTimestamp = System.Text.Json.JsonDocument.Parse("{\"source\":\"coleta\"}");
+        using var outroTipo = System.Text.Json.JsonDocument.Parse("{\"timestamp\":\"2026-11-28T10:00:00Z\"}");
+
+        estado.Receber(new EventoRecebido("1", "chamada.capturada", null, null, DateTimeOffset.UnixEpoch, semTimestamp.RootElement.Clone()));
+        estado.Receber(new EventoRecebido("2", "resposta.capturada", null, null, DateTimeOffset.UnixEpoch, outroTipo.RootElement.Clone()));
+
+        Assert.Equal(2, estado.Recebidos().Count);
+        Assert.Empty(estado.Contagem());
+        Assert.Equal(5, OpcoesDoFalso.Ler(["--guardar-ate", "5"]).GuardarAte);
+    }
+
     private static string Json(OpenFinance.Coletor.Contrato.Eventos.Evento evento) => Encoding.UTF8.GetString(SerializadorDeEventos.ParaJson(evento));
 
     private static Task<HttpResponseMessage> Postar(HttpClient cliente, string tipo, params OpenFinance.Coletor.Contrato.Eventos.Evento[] eventos) =>

@@ -21,6 +21,9 @@ namespace OpenFinance.Coletor.Ferramentas
               cobertura conferir  --relatorios <glob> [--dominio 100] [--total 80] [--filtro-dominio "A.*;B.*"]
               envio carga         [--eventos-por-segundo 1000] [--duracao 00:10:00] [--mqd <url>] [--pcm <url>] [--parar mqd|pcm] [--parar-por 00:02:00]
               gateway carga       [--chamadas-por-segundo 200] [--duracao 00:05:00] [--gateway <url com prefixo>] [--proxy <url com prefixo>] [--consentimento <id>]
+              carga preparar      [--simulador http://simulator:8081] [--total 1000000] [--semente 42] [--consentimentos 20000] [--perfil cliente-comum] [--servidores redpanda:9092] [--saida /carga/saida]
+              carga saude         --saida <arquivo> [--operacao http://coletor:8080] [--token <token de serviço>]
+              carga relatorio     [--pasta /carga/saida] [--ingestor-pcm http://ingestor-pcm:8080] [--esperar 00:00:30] [--saida <arquivo.md>]
               consentimentos exemplo  [--saida <eventos.json>]
               consentimentos publicar --arquivo <eventos.json> [--servidores localhost:19192] [--topico consentimentos] [--pular N]
               fluxos listar       [--transmissora <id>] [--familia <f>] [--estado em_quarentena|bloqueado] [--mongo <conexão>]
@@ -50,6 +53,9 @@ namespace OpenFinance.Coletor.Ferramentas
                     "cobertura conferir" => await ConferirCobertura.Executar(opcoes, saida).ConfigureAwait(false),
                     "envio carga" => await CargaDeEnvio.Executar(opcoes, saida).ConfigureAwait(false),
                     "gateway carga" => await CargaDoGateway.Executar(opcoes, saida).ConfigureAwait(false),
+                    "carga preparar" => await Carga.Preparar(opcoes, saida).ConfigureAwait(false),
+                    "carga saude" => await Carga.Saude(opcoes, saida).ConfigureAwait(false),
+                    "carga relatorio" => await Carga.Relatorio(opcoes, saida).ConfigureAwait(false),
                     "consentimentos exemplo" => await ConsentimentosExemplo.Executar(opcoes, saida).ConfigureAwait(false),
                     "consentimentos publicar" => await ConsentimentosPublicar.Executar(opcoes, saida).ConfigureAwait(false),
                     "fluxos listar" => await Fluxos.Listar(opcoes, saida).ConfigureAwait(false),

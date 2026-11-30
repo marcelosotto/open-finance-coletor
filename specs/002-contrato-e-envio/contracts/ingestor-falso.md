@@ -17,7 +17,8 @@ O ingestor do Validador MQD aceita só `resposta.capturada` e `paginacao.conclui
 | `POST /_falso/roteiro` | Programa as próximas respostas, em ordem. Cada item: `{"status": 503, "retryAfter": "10", "atrasoMs": 0, "rejected": [...], "vezes": 1}`. Com `"queda": true`, o falso fecha a conexão sem responder. Sem roteiro, ele responde pela validação |
 | `GET /_falso/recebidos` | Os eventos aceitos, na ordem de chegada, com `eventId`, `eventType`, `correlationId`, `page` e a hora |
 | `GET /_falso/tentativas` | Cada requisição recebida, com a hora e o status devolvido. Serve para contar as tentativas (SC-008) |
-| `DELETE /_falso` | Zera o roteiro, os recebidos e as tentativas |
+| `GET /_falso/contagem` | Os `chamada.capturada` aceitos por `source`, `serverOrgId`, `endpoint` e minuto cheio do `timestamp`, sem pseudônimo. Acrescentado pela spec 010, para a carga medir o TPM da coleta |
+| `DELETE /_falso` | Zera o roteiro, os recebidos, as tentativas e a contagem |
 
 ## Opções
 
@@ -27,6 +28,7 @@ O ingestor do Validador MQD aceita só `resposta.capturada` e `paginacao.conclui
 | `--versao 0.5.0\|0.4.0` | `0.5.0` | Com `0.4.0`, valida com o esquema sem os campos da 0.5.0 e aceita `schemaVersion` 0.x. É o ingestor que "não conhece o campo novo" (US1, cenário 6) |
 | `--porta` | `8080` | No compose: 18190 para o MQD e 18191 para o PCM |
 | `--exigir-credencial` | desligado | Responde 401 sem `Authorization`. Prepara o teste do 401 sem depender do roteiro |
+| `--guardar-ate N` | sem teto | Guarda só os N primeiros em `/_falso/recebidos`; a contagem continua. Usado no ambiente de carga (spec 010) |
 
 ## Uso nos testes
 

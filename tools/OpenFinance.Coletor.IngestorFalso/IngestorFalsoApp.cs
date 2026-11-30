@@ -20,7 +20,7 @@ public static class IngestorFalsoApp
         builder.WebHost.UseUrls($"http://{opcoes.Endereco}:{opcoes.Porta}");
         builder.Logging.ClearProviders();
         builder.Services.AddSingleton(opcoes);
-        builder.Services.AddSingleton<EstadoDoFalso>();
+        builder.Services.AddSingleton(new EstadoDoFalso(opcoes.GuardarAte));
         builder.Services.AddSingleton(new ValidadorDeEsquema(opcoes.Versao));
 
         var app = builder.Build();
@@ -34,6 +34,7 @@ public static class IngestorFalsoApp
         });
         app.MapGet("/_falso/recebidos", (EstadoDoFalso estado) => Results.Json(estado.Recebidos(), Json));
         app.MapGet("/_falso/tentativas", (EstadoDoFalso estado) => Results.Json(estado.Tentativas(), Json));
+        app.MapGet("/_falso/contagem", (EstadoDoFalso estado) => Results.Json(estado.Contagem(), Json));
         app.MapDelete("/_falso", (EstadoDoFalso estado) =>
         {
             estado.Zerar();
