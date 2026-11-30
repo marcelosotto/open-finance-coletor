@@ -116,6 +116,8 @@ classDiagram
   Coleta "1" --> "*" RegistroDeTransacao : base da engenharia
 ```
 
+<!-- svg: 03-design--classes--modelo-de-dominio--1.svg --><sub>🔍 [Abrir o diagrama em tela cheia (SVG, com zoom)](../../diagramas/03-design--classes--modelo-de-dominio--1.svg)</sub>
+
 ## Entidades e invariantes
 | Entidade | Invariantes | Regras |
 |---|---|---|
@@ -141,3 +143,5 @@ stateDiagram-v2
   Bloqueado --> Ativo : reativação com consentimento AUTHORISED
   Bloqueado --> [*] : consentimento encerrado
 ```
+
+<!-- svg: 03-design--classes--modelo-de-dominio--2.svg --><sub>🔍 [Abrir o diagrama em tela cheia (SVG, com zoom)](../../diagramas/03-design--classes--modelo-de-dominio--2.svg)</sub>

@@ -53,6 +53,8 @@ flowchart TB
   vault -.->|"Certificados"| wk
 ```
 
+<!-- svg: 02-arquitetura--c4--C2-conteineres--1.svg --><sub>🔍 [Abrir o diagrama em tela cheia (SVG, com zoom)](../../diagramas/02-arquitetura--c4--C2-conteineres--1.svg)</sub>
+
 | Contêiner | Por quê |
 |---|---|
 | Gateway de medição | Mede num ponto único todas as chamadas que a instituição faz ao Open Finance, repassando ao proxy do fornecedor. Fica no caminho da chamada, com meta de 10 ms no p99 e alta disponibilidade ([RN02](../../01-requisitos/regras-de-negocio.md#rn02), [RN05](../../01-requisitos/regras-de-negocio.md#rn05), [RNF15](../../01-requisitos/requisitos.md#rnf15), [ADR-010](../../05-adr/ADR-010-gateway-de-medicao.md), [ADR-006](../../05-adr/ADR-006-pseudonimo-hmac.md)) |

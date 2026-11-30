@@ -42,6 +42,8 @@ sequenceDiagram
   end
 ```
 
+<!-- svg: 03-design--sequencia--01-captura-de-chamada--1.svg --><sub>🔍 [Abrir o diagrama em tela cheia (SVG, com zoom)](../../diagramas/03-design--sequencia--01-captura-de-chamada--1.svg)</sub>
+
 - O documento vira pseudônimo dentro do processo, em segundo plano, e é descartado ([RN71](../../01-requisitos/regras-de-negocio.md#rn71)).
 - Com um ingestor fora do ar, a biblioteca tenta de novo com backoff, dentro do limite da fila daquele destino. O outro destino segue ([RN05](../../01-requisitos/regras-de-negocio.md#rn05)).
 - No `SERVER`, não há contagem de cota, porque a cota é da receptora.

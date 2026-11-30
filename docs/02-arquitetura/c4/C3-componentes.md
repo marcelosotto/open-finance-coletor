@@ -35,6 +35,8 @@ flowchart LR
   p5 --> fp
 ```
 
+<!-- svg: 02-arquitetura--c4--C3-componentes--1.svg --><sub>🔍 [Abrir o diagrama em tela cheia (SVG, com zoom)](../../diagramas/02-arquitetura--c4--C3-componentes--1.svg)</sub>
+
 ## Coleta ativa (worker)
 
 ```mermaid
@@ -74,6 +76,8 @@ flowchart LR
   sin-.->fl
 ```
 
+<!-- svg: 02-arquitetura--c4--C3-componentes--2.svg --><sub>🔍 [Abrir o diagrama em tela cheia (SVG, com zoom)](../../diagramas/02-arquitetura--c4--C3-componentes--2.svg)</sub>
+
 ## Envio e operação
 
 ```mermaid
@@ -96,6 +100,8 @@ flowchart LR
   ft-->sa
   re-->au
 ```
+
+<!-- svg: 02-arquitetura--c4--C3-componentes--3.svg --><sub>🔍 [Abrir o diagrama em tela cheia (SVG, com zoom)](../../diagramas/02-arquitetura--c4--C3-componentes--3.svg)</sub>
 
 | Componente | Onde roda | Responsabilidade | Regras |
 |---|---|---|---|
