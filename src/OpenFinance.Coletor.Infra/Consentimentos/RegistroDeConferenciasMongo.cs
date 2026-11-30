@@ -36,7 +36,7 @@ public sealed class RegistroDeConferenciasMongo(IMongoDatabase banco) : IRegistr
         return id.ToString();
     }
 
-    public async Task ConcluirAsync(string id, bool sucesso, ContagemDaConferencia contagem, DateTimeOffset fim, CancellationToken cancellationToken)
+    public async Task ConcluirAsync(string id, bool sucesso, ContagemDaConferencia contagem, string? falha, DateTimeOffset fim, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(contagem);
         var u = Builders<BsonDocument>.Update;
@@ -49,7 +49,8 @@ public sealed class RegistroDeConferenciasMongo(IMongoDatabase banco) : IRegistr
                 u.Set("lidos", contagem.Lidos),
                 u.Set("gravados", contagem.Gravados),
                 u.Set("invalidos", contagem.Invalidos),
-                u.Set("ausentes", contagem.Ausentes)),
+                u.Set("ausentes", contagem.Ausentes),
+                u.Set<BsonValue>("falha", falha is null ? BsonNull.Value : new BsonString(falha))),
             cancellationToken: cancellationToken).ConfigureAwait(false);
     }
 
@@ -59,6 +60,27 @@ public sealed class RegistroDeConferenciasMongo(IMongoDatabase banco) : IRegistr
         var ultima = await InicioAsync(filtro.Eq("resultado", Ok), cancellationToken).ConfigureAwait(false);
         var inteira = await InicioAsync(filtro.Eq("resultado", Ok) & filtro.Eq("tipo", "inteira"), cancellationToken).ConfigureAwait(false);
         return (ultima, inteira);
+    }
+
+    public async Task<RodadaDaConferencia?> UltimaTerminadaAsync(CancellationToken cancellationToken)
+    {
+        var documento = await _colecao.Find(Builders<BsonDocument>.Filter.Ne("resultado", EmAndamento))
+            .Sort(Builders<BsonDocument>.Sort.Descending("inicio"))
+            .Limit(1)
+            .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        if (documento is null)
+        {
+            return null;
+        }
+
+        return new RodadaDaConferencia(
+            documento["tipo"].AsString,
+            new DateTimeOffset(documento["inicio"].ToUniversalTime()),
+            documento.TryGetValue("fim", out var fim) && fim.IsValidDateTime ? new DateTimeOffset(fim.ToUniversalTime()) : null,
+            documento["resultado"].AsString,
+            documento.TryGetValue("lidos", out var lidos) && lidos.IsInt32 ? lidos.AsInt32 : 0,
+            documento.TryGetValue("gravados", out var gravados) && gravados.IsInt32 ? gravados.AsInt32 : 0,
+            documento.TryGetValue("falha", out var falha) && falha.IsString ? falha.AsString : null);
     }
 
     private async Task<DateTimeOffset?> InicioAsync(FilterDefinition<BsonDocument> filtro, CancellationToken cancellationToken)

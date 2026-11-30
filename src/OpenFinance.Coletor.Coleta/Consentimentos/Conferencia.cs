@@ -105,6 +105,7 @@ public sealed partial class Conferencia(
         var renovacao = RenovarAsync(numero, posse);
         int paginas = 0, lidos = 0, gravados = 0, invalidos = 0, ausentes = 0;
         var sucesso = false;
+        string? falha = null;
         try
         {
             await foreach (var pagina in lista.LerAsync(decisao.AtualizadoDesde, posse.Token).ConfigureAwait(false))
@@ -145,6 +146,7 @@ public sealed partial class Conferencia(
 #pragma warning restore CA1031
         {
             RodadaFalhou(log, tipo, paginas, erro.GetType().Name, erro);
+            falha = MotivoDaFalha(erro);
         }
         finally
         {
@@ -152,10 +154,16 @@ public sealed partial class Conferencia(
             await renovacao.ConfigureAwait(false);
             var fim = relogio.GetUtcNow();
             metricas.ConferenciaTerminada(tipo, fim - inicio, sucesso);
-            await registro.ConcluirAsync(id, sucesso, new ContagemDaConferencia(paginas, lidos, gravados, invalidos, ausentes), fim, CancellationToken.None)
+            await registro.ConcluirAsync(id, sucesso, new ContagemDaConferencia(paginas, lidos, gravados, invalidos, ausentes), falha, fim, CancellationToken.None)
                 .ConfigureAwait(false);
         }
     }
+
+    /// <summary>
+    /// O motivo que a Saúde mostra. A falha da lista tem texto próprio, sem dado de cliente; das outras fica só o tipo,
+    /// porque a mensagem pode trazer o que veio do item (RN88).
+    /// </summary>
+    internal static string MotivoDaFalha(Exception erro) => erro is FalhaDaListaException ? erro.Message : erro.GetType().Name;
 
     private async Task<int> ContarAusentesAsync(DateTimeOffset inicio, CancellationToken cancellationToken)
     {

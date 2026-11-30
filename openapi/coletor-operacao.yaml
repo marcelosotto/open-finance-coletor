@@ -687,6 +687,28 @@ components:
           properties:
             ativas: { type: integer }
             paradas: { type: integer }
+        releitura:
+          type: [object, 'null']
+          description: >-
+            A releitura da lista de consentimentos (RN81a). Nula onde a conferência não roda.
+          properties:
+            ultima:
+              type: [object, 'null']
+              description: A última rodada que terminou, com sucesso ou não. Nula se nenhuma terminou ainda.
+              properties:
+                tipo: { type: string, enum: [mudancas, inteira] }
+                inicio: { type: string, format: date-time }
+                fim: { type: [string, 'null'], format: date-time }
+                resultado: { type: string, enum: [ok, falha] }
+                lidos: { type: integer }
+                gravados: { type: integer }
+                falha:
+                  type: [string, 'null']
+                  description: O motivo curto da falha, sem dado de cliente. Nulo quando deu certo.
+            ultimaComSucessoEm:
+              type: [string, 'null']
+              format: date-time
+              description: O início da última rodada que deu certo.
     Cor:
       type: string
       enum: [verde, amarelo, vermelho]

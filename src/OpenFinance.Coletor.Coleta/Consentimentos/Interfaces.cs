@@ -89,15 +89,29 @@ public interface IBaseDeConsentimentos
 /// <summary>As contagens de uma rodada da conferência.</summary>
 public sealed record ContagemDaConferencia(int Paginas, int Lidos, int Gravados, int Invalidos, int Ausentes);
 
+/// <summary>Uma rodada da conferência como a Saúde mostra (RN81): o tipo, quando correu, como acabou e o motivo da falha.</summary>
+public sealed record RodadaDaConferencia(
+    string Tipo,
+    DateTimeOffset Inicio,
+    DateTimeOffset? Fim,
+    string Resultado,
+    int Lidos,
+    int Gravados,
+    string? Falha);
+
 /// <summary>O registro das rodadas da conferência, na coleção <c>conferencias</c> (research R8).</summary>
 public interface IRegistroDeConferencias
 {
     Task<string> IniciarAsync(DecisaoDaConferencia decisao, string instancia, DateTimeOffset inicio, CancellationToken cancellationToken);
 
-    Task ConcluirAsync(string id, bool sucesso, ContagemDaConferencia contagem, DateTimeOffset fim, CancellationToken cancellationToken);
+    /// <summary>Fecha a rodada; <paramref name="falha"/> é o motivo curto quando não deu certo, sem dado de cliente.</summary>
+    Task ConcluirAsync(string id, bool sucesso, ContagemDaConferencia contagem, string? falha, DateTimeOffset fim, CancellationToken cancellationToken);
 
     /// <summary>O início da última rodada com sucesso, e o da última lista inteira com sucesso.</summary>
     Task<(DateTimeOffset? Ultima, DateTimeOffset? UltimaInteira)> SituacaoAsync(CancellationToken cancellationToken);
+
+    /// <summary>A última rodada que terminou, com sucesso ou não; nula se nenhuma terminou ainda.</summary>
+    Task<RodadaDaConferencia?> UltimaTerminadaAsync(CancellationToken cancellationToken);
 }
 
 /// <summary>Travas com lease, para uma tarefa rodar numa só instância (research R8).</summary>

@@ -2,9 +2,11 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using MongoDB.Driver;
 using OpenFinance.Coletor.Coleta;
+using OpenFinance.Coletor.Coleta.Consentimentos;
 using OpenFinance.Coletor.Coleta.Saude;
 using OpenFinance.Coletor.Dominio.Saude;
 using OpenFinance.Coletor.Host.Coleta;
+using OpenFinance.Coletor.Infra.Consentimentos;
 using OpenFinance.Coletor.Infra.Saude;
 using StackExchange.Redis;
 
@@ -74,6 +76,8 @@ internal static class ComposicaoDaSaude
             servicos.TryAddSingleton<IFotosDeSaude, FotosMongo>();
             servicos.TryAddSingleton<IAlertas, AlertasMongo>();
             servicos.TryAddSingleton<PainelDeSaude>();
+            // Só lê as rodadas da conferência para a linha da releitura (RN81a), onde quer que ela rode.
+            servicos.TryAddSingleton<IRegistroDeConferencias, RegistroDeConferenciasMongo>();
         }
 
         if (coleta)

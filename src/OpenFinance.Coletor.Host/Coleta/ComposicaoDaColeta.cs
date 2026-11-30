@@ -59,7 +59,7 @@ internal static class ComposicaoDaColeta
         servicos.AddSingleton<IPseudonimizacao>(sp => new PseudonimizacaoDoComponente(new Pseudonimizador(sp.GetRequiredService<IVersoesDaChave>())));
 
         servicos.AddSingleton<IBaseDeConsentimentos, BaseDeConsentimentosMongo>();
-        servicos.AddSingleton<IRegistroDeConferencias, RegistroDeConferenciasMongo>();
+        servicos.TryAddSingleton<IRegistroDeConferencias, RegistroDeConferenciasMongo>();
         servicos.AddSingleton<ITravas, TravasMongo>();
         servicos.AddSingleton<IRepositorioDeFluxos, RepositorioDeFluxosMongo>();
         servicos.AddSingleton<ProcessadorDeConsentimento>();

@@ -7,7 +7,9 @@ using Microsoft.OpenApi.Reader;
 using MongoDB.Bson;
 using MongoDB.Driver;
 using OpenFinance.Coletor.Coleta.Configuracao;
+using OpenFinance.Coletor.Coleta.Consentimentos;
 using OpenFinance.Coletor.Coleta.Saude;
+using OpenFinance.Coletor.Dominio.Consentimentos;
 using OpenFinance.Coletor.Infra.Saude;
 using OpenFinance.Coletor.Operacao.Api;
 using OpenFinance.Coletor.Testes.Integracao.Infraestrutura;
@@ -719,6 +721,39 @@ public sealed class SaudeDaApiTests(ContainersFixture containers)
         Assert.Equal(painel.Motivo, saude.Corpo!["motivo"]!.GetValue<string>());
         Assert.Equal(OpenFinance.Coletor.Dominio.Saude.Cores.Texto(painel.Semaforo), saude.Corpo!["semaforo"]!.GetValue<string>());
         Assert.NotNull(saude.Corpo!["instancias"]!["ativas"]);
+    }
+
+    [Fact]
+    public async Task A_saude_traz_a_ultima_releitura_da_lista_e_a_ultima_que_deu_certo()
+    {
+        await using var ambiente = new AmbienteDaApi(containers);
+        var ct = TestContext.Current.CancellationToken;
+        var registro = ambiente.Servicos.GetRequiredService<IRegistroDeConferencias>();
+
+        var antes = await ambiente.GetAsync("/api/v1/saude");
+        Assert.Null(antes.Corpo!["releitura"]!["ultima"]);
+        Assert.Null(antes.Corpo!["releitura"]!["ultimaComSucessoEm"]);
+
+        var mudancas = new DecisaoDaConferencia(TipoDeConferencia.Mudancas, "agenda", new DateTimeOffset(2026, 11, 30, 21, 0, 0, TimeSpan.Zero));
+        var ok = new DateTimeOffset(2026, 11, 30, 21, 26, 0, TimeSpan.Zero);
+        var certa = await registro.IniciarAsync(mudancas, "i-1", ok, ct);
+        await registro.ConcluirAsync(certa, true, new ContagemDaConferencia(1, 12, 10, 2, 0), null, ok.AddSeconds(1), ct);
+        var falhou = ok.AddMinutes(3);
+        var errada = await registro.IniciarAsync(mudancas, "i-1", falhou, ct);
+        await registro.ConcluirAsync(errada, false, new ContagemDaConferencia(0, 0, 0, 0, 0), "a página 1 da lista não respondeu (NameResolutionError).", falhou.AddSeconds(9), ct);
+        await registro.IniciarAsync(mudancas, "i-1", falhou.AddMinutes(1), ct);
+
+        var depois = await ambiente.GetAsync("/api/v1/saude");
+
+        var releitura = depois.Corpo!["releitura"]!;
+        Assert.Equal("2026-11-30T21:26:00.000Z", releitura["ultimaComSucessoEm"]!.GetValue<string>());
+        var ultima = releitura["ultima"]!;
+        Assert.Equal("mudancas", ultima["tipo"]!.GetValue<string>());
+        Assert.Equal("falha", ultima["resultado"]!.GetValue<string>());
+        Assert.Equal("2026-11-30T21:29:00.000Z", ultima["inicio"]!.GetValue<string>());
+        Assert.Equal("2026-11-30T21:29:09.000Z", ultima["fim"]!.GetValue<string>());
+        Assert.Equal("a página 1 da lista não respondeu (NameResolutionError).", ultima["falha"]!.GetValue<string>());
+        Assert.Equal(0, ultima["lidos"]!.GetValue<int>());
     }
 
     [Fact]

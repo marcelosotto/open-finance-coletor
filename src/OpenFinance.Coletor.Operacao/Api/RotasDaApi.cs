@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using OpenFinance.Coletor.Coleta.Configuracao;
+using OpenFinance.Coletor.Coleta.Consentimentos;
 using OpenFinance.Coletor.Coleta.Fluxos;
 using OpenFinance.Coletor.Coleta.Operacao;
 using OpenFinance.Coletor.Coleta.Saude;
@@ -140,6 +141,7 @@ public static class RotasDaApi
     {
         var painel = contexto.RequestServices.GetService<PainelDeSaude>() ?? throw new IndisponivelException("a saúde roda nas instâncias com o papel coleta.");
         var saude = await painel.CalcularAsync(contexto.RequestAborted).ConfigureAwait(false);
+        var releitura = await ReleituraAsync(contexto).ConfigureAwait(false);
         return Results.Ok(new
         {
             semaforo = saude.Semaforo.Texto(),
@@ -171,7 +173,34 @@ public static class RotasDaApi
             },
             baseDeTransacoes = new { gravadosUltimaHora = saude.BaseDeTransacoes.Gravadas, falhasUltimaHora = saude.BaseDeTransacoes.Falhas },
             instancias = new { ativas = saude.InstanciasAtivas, paradas = saude.InstanciasParadas },
+            releitura,
         });
+    }
+
+    /// <summary>A última rodada da conferência da lista e a última que deu certo (RN81a); nula onde a conferência não roda.</summary>
+    private static async Task<object?> ReleituraAsync(HttpContext contexto)
+    {
+        if (contexto.RequestServices.GetService<IRegistroDeConferencias>() is not { } registro)
+        {
+            return null;
+        }
+
+        var ultima = await registro.UltimaTerminadaAsync(contexto.RequestAborted).ConfigureAwait(false);
+        var (ultimaComSucesso, _) = await registro.SituacaoAsync(contexto.RequestAborted).ConfigureAwait(false);
+        return new
+        {
+            ultima = ultima is null ? null : new
+            {
+                tipo = ultima.Tipo,
+                inicio = Data(ultima.Inicio),
+                fim = Data(ultima.Fim),
+                resultado = ultima.Resultado,
+                lidos = ultima.Lidos,
+                gravados = ultima.Gravados,
+                falha = ultima.Falha,
+            },
+            ultimaComSucessoEm = Data(ultimaComSucesso),
+        };
     }
 
     private static async Task<IResult> SeriesAsync(HttpContext contexto, string? de, string? ate, string? transmissora)
