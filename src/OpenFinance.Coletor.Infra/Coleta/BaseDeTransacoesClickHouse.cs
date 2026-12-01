@@ -32,12 +32,19 @@ public sealed class OpcoesDaBaseDeTransacoes
 /// <summary>
 /// A base de transações no ClickHouse, pela interface HTTP (research R10): um registro por item de <c>data[]</c>, com o
 /// pseudônimo do cliente e nunca o documento. Tabela particionada por mês, com TTL. Uma falha é contada e logada e não
-/// segura a coleta.
+/// segura a coleta. O INSERT vai como insert assíncrono: o ClickHouse junta as páginas de todas as instâncias num lote
+/// e grava um part só, em vez de um part por página (ADR-004, revisão de 01/12/2026).
 /// </summary>
 public sealed partial class BaseDeTransacoesClickHouse(
     HttpClient cliente, OpcoesDaBaseDeTransacoes opcoes, MetricasDaColeta metricas, ILogger<BaseDeTransacoesClickHouse> log) : IBaseDeTransacoes
 {
     public const string Tabela = "transacoes";
+
+    /// <summary>
+    /// O insert assíncrono, esperando o lote ser gravado: a resposta só volta depois da gravação, e uma falha do lote
+    /// ainda chega aqui e é contada (RN47).
+    /// </summary>
+    public const string InsertAssincrono = "async_insert=1&wait_for_async_insert=1";
 
     public bool Ligada => opcoes.Ligada;
 
@@ -80,7 +87,7 @@ public sealed partial class BaseDeTransacoesClickHouse(
                 return;
             }
 
-            await ExecutarAsync($"INSERT INTO {opcoes.Banco}.{Tabela} FORMAT JSONEachRow", linhas, cancellationToken).ConfigureAwait(false);
+            await ExecutarAsync($"INSERT INTO {opcoes.Banco}.{Tabela} FORMAT JSONEachRow", linhas, cancellationToken, InsertAssincrono).ConfigureAwait(false);
             metricas.PaginaNaBase("gravada");
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -127,9 +134,9 @@ public sealed partial class BaseDeTransacoesClickHouse(
         return texto.ToString();
     }
 
-    private async Task ExecutarAsync(string consulta, string? corpo, CancellationToken cancellationToken)
+    private async Task ExecutarAsync(string consulta, string? corpo, CancellationToken cancellationToken, string? ajustes = null)
     {
-        var endereco = new Uri(opcoes.Url!, "?query=" + Uri.EscapeDataString(consulta));
+        var endereco = new Uri(opcoes.Url!, "?query=" + Uri.EscapeDataString(consulta) + (ajustes is null ? string.Empty : "&" + ajustes));
         using var pedido = new HttpRequestMessage(HttpMethod.Post, endereco) { Content = new StringContent(corpo ?? string.Empty, Encoding.UTF8) };
         pedido.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes($"{opcoes.Usuario}:{opcoes.Senha}")));
         using var resposta = await cliente.SendAsync(pedido, cancellationToken).ConfigureAwait(false);
