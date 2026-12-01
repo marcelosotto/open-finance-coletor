@@ -1,6 +1,6 @@
 # API de operação
 
-> **Versão 0.4.0, da agenda da coleta** (a 0.3.0 veio da spec 009, e a 0.2.0, da spec 008). É a API de consulta e configuração do Coletor. O contrato está em [OpenAPI 3.1](../../openapi/coletor-operacao.yaml), com Swagger UI em `/swagger`.
+> **Versão 0.5.0, de todas as famílias da coleta** (a 0.4.0 trouxe a agenda da coleta, a 0.3.0 veio da spec 009, e a 0.2.0, da spec 008). É a API de consulta e configuração do Coletor. O contrato está em [OpenAPI 3.1](../../openapi/coletor-operacao.yaml), com Swagger UI em `/swagger`.
 
 Relacionados: [regras de negócio](regras-de-negocio.md#api-de-operação) · [contrato de envio](contrato-de-envio.md) · [modelo de dados](../04-dados/modelo-de-dados.md) · [operação](../08-operacao/README.md) · [ADR-009](../05-adr/ADR-009-componente-de-pseudonimo.md)
 
@@ -62,6 +62,27 @@ Resposta, por consentimento:
 - `recursos[]`: `resourceId`, `type` e `status` (`AVAILABLE`, `UNAVAILABLE`, `TEMPORARILY_UNAVAILABLE`, `PENDING_AUTHORISATION`);
 - `fluxos[]`: `fluxoId`, `familia`, `fluxo`, `estado` (`ativo`, `desligado`, `bloqueado`, `em_quarentena`), `motivo`, `periodicidade`, `dataCoberta`, `ultimaColetaEm`, `ultimoDesfecho`, `ultimoCodigoDeErro`, `falhasSeguidas`, `proximoVencimento` e `atrasoMinutos`.
 
+**Famílias e fluxos (0.5.0).** O par `familia` / `fluxo` é um dos da [tabela de fluxos](regras-de-negocio.md#fluxos-da-coleta-ativa), com o `type` de Recursos de cada família em [Famílias e permissões](regras-de-negocio.md#familias-e-permissoes):
+
+| `familia` | `fluxo` | Nome oficial da família | `dataCoberta` |
+|---|---|---|---|
+| `recursos` | `recursos` | Recursos | Sempre `null` |
+| `contas` | `transacoes` | Contas | Sim, depois da primeira coleta com sucesso |
+| `cartao` | `transacoes` | Cartão de Crédito | Sim |
+| `cartao` | `faturas` | Cartão de Crédito | Sim |
+| `emprestimo` | `pagamentos` | Empréstimo | Sempre `null` (foto) |
+| `financiamento` | `pagamentos` | Financiamento | Sempre `null` (foto) |
+| `adiantamento_a_depositantes` | `pagamentos` | Adiantamento a Depositantes | Sempre `null` (foto) |
+| `direitos_creditorios` | `pagamentos` | Direitos Creditórios Descontados | Sempre `null` (foto) |
+| `cambio` | `eventos` | Câmbio | Sempre `null` (foto paginada) |
+| `renda_fixa_bancaria` | `transacoes` | Renda Fixa Bancária | Sim |
+| `renda_fixa_credito` | `transacoes` | Renda Fixa Crédito | Sim |
+| `renda_variavel` | `transacoes` | Renda Variável | Sim |
+| `tesouro_direto` | `transacoes` | Tesouro Direto | Sim |
+| `fundos` | `transacoes` | Fundos | Sim |
+
+Num fluxo com data coberta, `dataCoberta` é `null` até a primeira coleta com sucesso; depois, é o último dia que os dois ingestores aceitaram ([RN16](regras-de-negocio.md#rn16)). Numa foto, a coleta traz tudo o que o contrato devolve a cada vez, e o acompanhamento é `ultimaColetaEm`.
+
 O Coletor conhece só os consentimentos da coleta ativa, que vêm do sistema de consentimentos ([RN18](regras-de-negocio.md#rn18)).
 
 ### Configuração (C-07 e C-09)
@@ -69,7 +90,7 @@ Cada seção fica no MongoDB, com versão e histórico, como a seção `fluxos` 
 
 | Seção | Conteúdo | Validação (422) |
 |---|---|---|
-| `fluxos` | `ligados[]` (`familia`, `fluxo`, `periodicidade`), `periodicidadeDeRecursos` e `versoesDesligadas[]` ([UC12](casos-de-uso/README.md#uc12)) | Como na spec 006: fluxo e versão do catálogo, periodicidade que cabe na cota ([RN17](regras-de-negocio.md#rn17)) |
+| `fluxos` | `ligados[]` (`familia`, `fluxo`, `periodicidade`), `periodicidadeDeRecursos` e `versoesDesligadas[]` ([UC12](casos-de-uso/README.md#uc12)). Os pares aceitos em `ligados[]` são os da [tabela de fluxos](regras-de-negocio.md#fluxos-da-coleta-ativa). A versão 1 da seção é a tabela toda ligada; uma seção gravada antes da 0.5.0 continua como estava, e os fluxos novos entram quando alguém os liga | Como na spec 006: fluxo e versão do catálogo, periodicidade que cabe na cota ([RN17](regras-de-negocio.md#rn17)) |
 | `cota` | `tetoDaColetaPct` (padrão 20) e `paradaPeloTotalPct` (padrão 70) ([RN34](regras-de-negocio.md#rn34)) | De 0 a 100, e o teto da coleta não pode passar da parada pelo total |
 | `filtro-mqd` | `metodos`, `statusDe`, `statusAte`, `corpoNaoVazio` e `soEndpointDoCatalogo` ([RN74](regras-de-negocio.md#rn74), [RN74a](regras-de-negocio.md#rn74a)) | Métodos conhecidos, status de 100 a 599 com o início antes do fim. O filtro nunca deixa passar corpo ao Validador PCM |
 | `semaforo` | `vermelhoAtrasoMinutos` (60), `amareloAtrasoMinutos` (15) e `amareloTaxaDeErroPct` (5) ([RN82](regras-de-negocio.md#rn82)) | Maiores que zero, e o amarelo abaixo do vermelho |
@@ -129,7 +150,7 @@ Cada alerta tem `alertaId`, `tipo`, `nivel`, `estado` (`aberto` ou `resolvido`),
 | C-01 | ✅ Aceito | `accountHash` no contrato de envio 0.5.0, só para a família Contas ([RN76](regras-de-negocio.md#rn76)) |
 | C-02 | ✅ Aceito, pendente do time de segurança | Pacote `OpenFinance.Coletor.Pseudonimo` ([ADR-009](../05-adr/ADR-009-componente-de-pseudonimo.md), [Q16](../07-gerenciamento/perguntas.md#q16)) |
 | C-03 | ✏️ Alterado | A rejeição fica como `rejection.rejectedBy` e `rejection.reason.code`, a estrutura oficial da API de Consentimentos, no lugar de `rejectedBy` e `rejectionReason` soltos |
-| C-04 | ✏️ Alterado | `rejection` no formato oficial; `fluxoId` em cada fluxo, para a reativação |
+| C-04 | ✏️ Alterado, ampliado na 0.5.0 | `rejection` no formato oficial; `fluxoId` em cada fluxo, para a reativação. Na 0.5.0, os fluxos cobrem todas as famílias que aparecem na API de Recursos |
 | C-05, C-06 | ✅ Aceito, ampliado na 0.3.0 e na 0.4.0 | Rotas como pedidas. Na spec 009, a lista aceita qualquer estado e traz o `motivo`, e entra `GET /fluxos/resumo`, com os números por transmissora. Na 0.4.0, a lista traz a `periodicidade`, filtra por `atrasados`, `consentId` e `resourceId` e ordena pela próxima coleta. Série limitada a 24 h por pedido. A reativação responde com os resultados da spec 006, mais `nao_encontrado` |
 | C-07 | ✅ Aceito | O gateway relê a seção `filtro-mqd` a cada 30 s ([RN74a](regras-de-negocio.md#rn74a)). As rotas da biblioteca saíram com o [ADR-010](../05-adr/ADR-010-gateway-de-medicao.md). A seção `familias` virou a seção `fluxos`, que já existia |
 | C-08 | ✏️ Alterado | Sem `DELETE`: `ativa = false`. Só `nome` e `ativa`: sem `urlBase`, certificado nem QCA, porque a coleta vai pelo proxy ([ADR-010](../05-adr/ADR-010-gateway-de-medicao.md)) |

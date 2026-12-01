@@ -171,7 +171,7 @@ Todos começam como **Rascunho**.
   7. Ao fim, com todas as páginas aceitas pelos dois ingestores, avança a data coberta e agenda o próximo vencimento ([RN16](../regras-de-negocio.md#rn16), [RN17](../regras-de-negocio.md#rn17)).
 - **Fluxo alternativo — fluxo `recursos`:** chama a API de Recursos do consentimento pelo proxy, com cota e TPM, pagina e aplica o resultado aos fluxos do consentimento ([RN11](../regras-de-negocio.md#rn11), [UC03](#uc03)). Não tem janela nem data coberta.
 - **Fluxo alternativo — sem cota:** a coleta chegou a 20% ou a instituição chegou a 70% → não chama e agenda para o mês seguinte ([RN34](../regras-de-negocio.md#rn34), [RN37](../regras-de-negocio.md#rn37)).
-- **Fluxo alternativo — foto:** pagamentos de empréstimo, sem datas nem paginação ([RN14](../regras-de-negocio.md#rn14)).
+- **Fluxo alternativo — foto:** pagamentos de Empréstimo, Financiamento, Adiantamento a Depositantes e Direitos Creditórios Descontados, sem datas nem paginação, e eventos de Câmbio, sem datas e com paginação ([RN14](../regras-de-negocio.md#rn14)).
 - **Fluxo alternativo — token do proxy recusado:** o proxy responde 401 → o Coletor pede um token novo uma vez e repete; se for recusado de novo, encerra a coleta com falha e alerta.
 - **Exceções:** ver [UC07](#uc07): cada desfecho tem a reação da tabela de desfechos, com o backoff, a quarentena e o bloqueio.
 - **Fora deste caso de uso:** a política de falha, o backoff e a quarentena são da spec 006 ([UC07](#uc07)).

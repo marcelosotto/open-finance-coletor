@@ -84,7 +84,8 @@ public class PlanoDeFluxosTests
                 new RecursoDaApi("CREDIT_CARD_ACCOUNT", "cartao-1", "AVAILABLE"),
                 new RecursoDaApi("LOAN", "contrato-1", "AVAILABLE"),
                 new RecursoDaApi("ACCOUNT", "conta-sem-permissao", "AVAILABLE"),
-                new RecursoDaApi("FINANCING", "fora-da-tabela", "AVAILABLE"),
+                new RecursoDaApi("FINANCING", "financiamento-sem-permissao", "AVAILABLE"),
+                new RecursoDaApi("CUSTOMER", "fora-da-tabela", "AVAILABLE"),
             ],
             Padrao);
 
@@ -132,7 +133,8 @@ public class PlanoDeFluxosTests
     [Fact]
     public void A_configuracao_padrao_e_a_tabela_toda_e_valida()
     {
-        Assert.Equal(4, Padrao.Ligados.Count);
+        Assert.Equal(Familias.Tabela.Count, Padrao.Ligados.Count);
+        Assert.Equal(13, Padrao.Ligados.Count);
         Assert.Empty(Padrao.Validar());
         Assert.NotNull(Padrao.Ligado("contas", "transacoes"));
         Assert.Null(Padrao.Ligado("contas", "faturas"));
@@ -168,7 +170,8 @@ public class PlanoDeFluxosTests
         Assert.Equal(["ACCOUNT"], Familias.TiposDa(Familias.Contas));
         Assert.Empty(Familias.TiposDa("dados-cadastrais"));
         Assert.Null(Familias.DoTipo(null));
-        Assert.Null(Familias.DoTipo("INVOICE_FINANCING"));
+        Assert.Equal(Familias.DireitosCreditorios, Familias.DoTipo("INVOICE_FINANCING"));
+        Assert.Null(Familias.DoTipo("CUSTOMER"));
         Assert.False(Familias.Permitida("dados-cadastrais", ["ACCOUNTS_READ"]));
         Assert.Equal("cartao:faturas", Familias.Fluxo("cartao", "faturas")!.Chave);
         Assert.Equal("cartao:faturas", new FluxoLigado("cartao", "faturas", "P1M").Chave);

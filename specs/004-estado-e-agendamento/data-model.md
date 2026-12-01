@@ -38,9 +38,9 @@ Um documento por recurso × fluxo, mais o fluxo `recursos` de cada consentimento
 | `_id` | string | `transmissora:familia:resourceId:fluxo`, ou `transmissora:recursos:consentId:recursos` (FR-014) |
 | `transmissora` | string | O `serverOrgId` |
 | `consentId` | string | |
-| `familia` | string | `recursos`, `contas`, `cartao`, `emprestimo` etc., como na [tabela de fluxos](../../docs/01-requisitos/regras-de-negocio.md#fluxos-da-coleta-ativa) |
+| `familia` | string | `recursos`, `contas`, `cartao`, `emprestimo`, `financiamento`, `adiantamento_a_depositantes`, `direitos_creditorios`, `cambio`, `renda_fixa_bancaria`, `renda_fixa_credito`, `renda_variavel`, `tesouro_direto` ou `fundos`, como na [tabela de fluxos](../../docs/01-requisitos/regras-de-negocio.md#fluxos-da-coleta-ativa) |
 | `resourceId` | string | O `consentId` no fluxo `recursos` |
-| `fluxo` | string | `recursos`, `transacoes`, `faturas`, `pagamentos` |
+| `fluxo` | string | `recursos`, `transacoes`, `faturas`, `pagamentos`, `eventos` |
 | `estado` | string | `ativo`, `desligado`, `bloqueado` ou `em_quarentena` |
 | `motivo` | string? | `consentimento_revogado`, `consentimento_vencido`, `fluxo_desligado` etc. |
 | `consentimentoAutorizado` | bool | Cópia do estado do consentimento (research R4) |
@@ -127,7 +127,16 @@ Uma rodada da conferência por documento (research R8).
         { "Familia": "contas", "Fluxo": "transacoes", "Periodicidade": "P1D" },
         { "Familia": "cartao", "Fluxo": "transacoes", "Periodicidade": "P6D" },
         { "Familia": "cartao", "Fluxo": "faturas", "Periodicidade": "P1M" },
-        { "Familia": "emprestimo", "Fluxo": "pagamentos", "Periodicidade": "P7D" }
+        { "Familia": "emprestimo", "Fluxo": "pagamentos", "Periodicidade": "P7D" },
+        { "Familia": "financiamento", "Fluxo": "pagamentos", "Periodicidade": "P7D" },
+        { "Familia": "adiantamento_a_depositantes", "Fluxo": "pagamentos", "Periodicidade": "P7D" },
+        { "Familia": "direitos_creditorios", "Fluxo": "pagamentos", "Periodicidade": "P7D" },
+        { "Familia": "cambio", "Fluxo": "eventos", "Periodicidade": "P7D" },
+        { "Familia": "renda_fixa_bancaria", "Fluxo": "transacoes", "Periodicidade": "P2D" },
+        { "Familia": "renda_fixa_credito", "Fluxo": "transacoes", "Periodicidade": "P2D" },
+        { "Familia": "renda_variavel", "Fluxo": "transacoes", "Periodicidade": "P6D" },
+        { "Familia": "tesouro_direto", "Fluxo": "transacoes", "Periodicidade": "P2D" },
+        { "Familia": "fundos", "Fluxo": "transacoes", "Periodicidade": "P2D" }
       ]
     }
   }

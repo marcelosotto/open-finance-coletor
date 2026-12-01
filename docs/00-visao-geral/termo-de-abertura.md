@@ -38,7 +38,7 @@ Todos aparecem no back-office da plataforma, dentro do portal interno da institu
 
 ## Escopo inicial
 - **Captura do tráfego**, como receptora e como transmissora, pela biblioteca de captura: handler no `CLIENT` e middleware no `SERVER` ([ADR-003](../05-adr/ADR-003-captura-por-biblioteca.md)).
-- **Coleta ativa** das famílias configuradas, começando por transações, faturas e pagamentos, com agendamento, lease, cota mensal, limite de tráfego e paginação oficiais.
+- **Coleta ativa** das famílias configuradas, de transações, faturas, pagamentos dos contratos de crédito, eventos de câmbio e transações de investimento, com agendamento, lease, cota mensal, limite de tráfego e paginação oficiais.
 - **Catálogo de endpoints** a partir das specs oficiais fixadas por commit, embutido na biblioteca.
 - **Pseudonimização** do cliente com a chave única da plataforma, calculada só na biblioteca.
 - **Envio** em lote a cada ingestor, com idempotência, retry e backpressure ([ADR-001](../05-adr/ADR-001-um-ingestor-por-modulo.md)).
