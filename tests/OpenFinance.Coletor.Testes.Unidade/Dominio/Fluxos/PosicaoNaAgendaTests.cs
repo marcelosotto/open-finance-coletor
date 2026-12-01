@@ -40,6 +40,7 @@ public class PosicaoNaAgendaTests
     [InlineData("abc|f-1")]
     [InlineData("1.5|f-1")]
     [InlineData("999999999999999999|f-1")]
+    [InlineData("-999999999999999999|f-1")]
     [InlineData("|f-1")]
     public void Chave_de_outra_ordem_e_recusada(string chave) =>
         Assert.Throws<CursorInvalidoException>(() => PosicaoNaAgenda.Ler(chave));
