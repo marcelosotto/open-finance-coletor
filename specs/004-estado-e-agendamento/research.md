@@ -81,6 +81,7 @@ Cada decisão traz o motivo e as alternativas. Nenhum ponto ficou como "NEEDS CL
   - **Execução:** chama `IExecucaoDeFluxo`. Sem implementação registrada, o agendador não sobe (FR-021). Os testes registram uma execução falsa.
 - **Motivo:** um laço por transmissora isola a lenta (RN22, SC-005). A concorrência dentro do laço ainda não importa, porque a cota e o TPM entram na spec 005.
 - **Alternativas:** um laço só com uma fila por transmissora foi descartado, porque teria o mesmo efeito com mais código. Um `Channel` por transmissora fica para a spec 005, se a carga pedir.
+- **Revisão de 01/12/2026, laço contínuo:** o laço pegava até o teto por claim (50) e só pedia o claim seguinte quando todos terminavam. Com fluxos de dezenas de páginas misturados a fluxos de uma, as vagas ficavam paradas esperando o mais longo, e os fluxos pegos e ainda parados seguravam o lease. Numa massa grande, o banco usava cerca de 60% das vagas. Agora o laço mantém as vagas cheias: pede só as vagas livres, até o teto por claim, e pede de novo assim que uma execução termina. A renovação passa a valer para o laço inteiro. O `CicloAsync` (um claim executado até o fim) continua, usado pelos testes que conferem um ciclo isolado.
 
 ## R8. Conferência numa só instância
 
