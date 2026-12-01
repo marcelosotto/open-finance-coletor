@@ -9,9 +9,9 @@ using OpenFinance.Coletor.Dominio.Fluxos;
 namespace OpenFinance.Coletor.Coleta.Agendamento;
 
 /// <summary>
-/// O laço de uma transmissora nesta instância (RN20 a RN22, research R7): claim de até N fluxos, execução com
-/// concorrência limitada, renovação dos leases enquanto trabalha e gravação do resultado com a cerca do número.
-/// Sem fluxo vencido, espera o intervalo curto. Uma transmissora lenta só ocupa o próprio laço. Antes de gravar, a
+/// O laço de uma transmissora nesta instância (RN20 a RN22, research R7): claim das vagas livres, até o teto por
+/// claim, execução com concorrência limitada e sem esperar o lote, renovação dos leases enquanto trabalha e gravação
+/// do resultado com a cerca do número. Sem fluxo vencido, espera o intervalo curto. Uma transmissora lenta só ocupa o próprio laço. Antes de gravar, a
 /// política de desfecho decide a contagem de falhas, o backoff, a quarentena e o bloqueio (spec 006, UC07).
 /// </summary>
 public sealed partial class LacoDaTransmissora(
@@ -35,33 +35,60 @@ public sealed partial class LacoDaTransmissora(
 
     public string Transmissora => transmissora;
 
+    /// <summary>
+    /// O laço contínuo: mantém até <see cref="RegrasDoAgendamento.Concorrencia"/> fluxos em execução e pega mais assim
+    /// que uma vaga abre, sem esperar os outros terminarem. O claim pede só as vagas livres, até o teto por claim, para
+    /// não segurar leases de fluxos que ainda não vão rodar (RN20, RN22). Sem vaga, espera a primeira que abrir; sem
+    /// fluxo vencido, espera a vaga ou o intervalo curto, o que vier antes.
+    /// </summary>
     public async Task RodarAsync(CancellationToken cancellationToken)
     {
-        while (!cancellationToken.IsCancellationRequested)
+        var ativos = new ConcurrentDictionary<string, (FluxoPego Fluxo, CancellationTokenSource Posse)>(StringComparer.Ordinal);
+        var execucoes = new List<Task>();
+        using var fim = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var renovacao = RenovarAsync(ativos, fim.Token);
+        try
         {
-            int pegos;
-            try
+            while (!cancellationToken.IsCancellationRequested)
             {
-                pegos = await CicloAsync(cancellationToken).ConfigureAwait(false);
-                metricas.Ciclo(transmissora);
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                return;
-            }
-#pragma warning disable CA1031 // Uma falha do ciclo não derruba o laço: alerta e tenta depois da espera.
-            catch (Exception erro)
-#pragma warning restore CA1031
-            {
-                CicloFalhou(log, transmissora, erro.GetType().Name, erro);
-                pegos = 0;
-            }
+                execucoes.RemoveAll(e => e.IsCompleted);
+                var pedidos = Math.Min(Teto, regras.Concorrencia - execucoes.Count);
+                var pegos = 0;
+                if (pedidos > 0)
+                {
+                    try
+                    {
+                        foreach (var fluxo in await PegarAsync(pedidos, cancellationToken).ConfigureAwait(false))
+                        {
+                            var posse = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                            ativos[fluxo.Id] = (fluxo, posse);
+                            execucoes.Add(ExecutarAsync(fluxo, posse, ativos, null, cancellationToken));
+                            pegos++;
+                        }
 
-            if (pegos == 0)
-            {
+                        metricas.Ciclo(transmissora);
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        return;
+                    }
+#pragma warning disable CA1031 // Uma falha do claim não derruba o laço: alerta e tenta depois da espera.
+                    catch (Exception erro)
+#pragma warning restore CA1031
+                    {
+                        CicloFalhou(log, transmissora, erro.GetType().Name, erro);
+                    }
+                }
+
+                if (pedidos > 0 && pegos == pedidos)
+                {
+                    // Pode haver mais vencidos e ainda pode sobrar vaga: pede de novo na hora.
+                    continue;
+                }
+
                 try
                 {
-                    await Task.Delay(regras.Espera, relogio, cancellationToken).ConfigureAwait(false);
+                    await EsperarVagaAsync(execucoes, comEspera: pedidos > 0, cancellationToken).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
                 {
@@ -69,25 +96,24 @@ public sealed partial class LacoDaTransmissora(
                 }
             }
         }
+        finally
+        {
+            // As execuções tratam o próprio cancelamento: o lease de quem não terminou vence e o fluxo volta à fila.
+            await Task.WhenAll(execucoes).ConfigureAwait(false);
+            await fim.CancelAsync().ConfigureAwait(false);
+            await renovacao.ConfigureAwait(false);
+        }
     }
 
-    /// <summary>Um claim e a execução dos fluxos pegos. Devolve quantos foram pegos.</summary>
+    /// <summary>Um claim e a execução de todos os fluxos pegos, até o fim. Devolve quantos foram pegos.</summary>
     public async Task<int> CicloAsync(CancellationToken cancellationToken)
     {
-        if (viva?.Desligada(transmissora) == true)
-        {
-            // A transmissora desligada no cadastro fica fora do claim (spec 008, research R3).
-            return 0;
-        }
-
-        var agora = relogio.GetUtcNow();
-        var pegos = await fluxos.PegarAsync(transmissora, Teto, instancia.Nome, agora, agora + Lease, cancellationToken).ConfigureAwait(false);
+        var pegos = await PegarAsync(Teto, cancellationToken).ConfigureAwait(false);
         if (pegos.Count == 0)
         {
             return 0;
         }
 
-        metricas.Pegos(transmissora, pegos.Count);
         var ativos = new ConcurrentDictionary<string, (FluxoPego Fluxo, CancellationTokenSource Posse)>(StringComparer.Ordinal);
         using var fim = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var renovacao = RenovarAsync(ativos, fim.Token);
@@ -113,16 +139,63 @@ public sealed partial class LacoDaTransmissora(
         return pegos.Count;
     }
 
+    /// <summary>O claim de até <paramref name="teto"/> fluxos vencidos. A transmissora desligada fica fora (spec 008, research R3).</summary>
+    private async Task<IReadOnlyList<FluxoPego>> PegarAsync(int teto, CancellationToken cancellationToken)
+    {
+        if (viva?.Desligada(transmissora) == true)
+        {
+            return [];
+        }
+
+        var agora = relogio.GetUtcNow();
+        var pegos = await fluxos.PegarAsync(transmissora, teto, instancia.Nome, agora, agora + Lease, cancellationToken).ConfigureAwait(false);
+        if (pegos.Count > 0)
+        {
+            metricas.Pegos(transmissora, pegos.Count);
+        }
+
+        return pegos;
+    }
+
+    /// <summary>
+    /// Sem execução, espera o intervalo curto. Com as vagas cheias, espera a primeira execução terminar. Com vaga e sem
+    /// vencido, espera a primeira execução ou o intervalo curto, o que vier antes.
+    /// </summary>
+    private async Task EsperarVagaAsync(List<Task> execucoes, bool comEspera, CancellationToken cancellationToken)
+    {
+        if (execucoes.Count == 0)
+        {
+            await Task.Delay(regras.Espera, relogio, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        if (!comEspera)
+        {
+            await Task.WhenAny(execucoes).WaitAsync(cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        using var cedo = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var espera = Task.Delay(regras.Espera, relogio, cedo.Token);
+        await Task.WhenAny(Task.WhenAny(execucoes), espera).ConfigureAwait(false);
+        await cedo.CancelAsync().ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+    }
+
     private async Task ExecutarAsync(
         FluxoPego fluxo,
         CancellationTokenSource posse,
         ConcurrentDictionary<string, (FluxoPego, CancellationTokenSource)> ativos,
-        SemaphoreSlim vagas,
+        SemaphoreSlim? vagas,
         CancellationToken cancellationToken)
     {
         try
         {
-            await vagas.WaitAsync(posse.Token).ConfigureAwait(false);
+            if (vagas is not null)
+            {
+                await vagas.WaitAsync(posse.Token).ConfigureAwait(false);
+            }
+
             try
             {
                 var resultado = await execucao.ExecutarAsync(fluxo, posse.Token).ConfigureAwait(false);
@@ -146,7 +219,7 @@ public sealed partial class LacoDaTransmissora(
             }
             finally
             {
-                vagas.Release();
+                vagas?.Release();
             }
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)

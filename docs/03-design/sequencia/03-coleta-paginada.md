@@ -26,6 +26,8 @@ sequenceDiagram
   P->>C: paginacao.concluida (2 páginas, totalRecords, ids)
 ```
 
+<!-- svg: 03-design--sequencia--03-coleta-paginada--1.svg --><sub>🔍 [Abrir o diagrama em tela cheia (SVG, com zoom)](../../diagramas/03-design--sequencia--03-coleta-paginada--1.svg)</sub>
+
 - As repetições não reservam cota: página seguinte não conta no limite operacional ([RN33](../../01-requisitos/regras-de-negocio.md#rn33), [RN44](../../01-requisitos/regras-de-negocio.md#rn44)).
 - Com a chave recusada com 422, ou depois de 50 minutos, a paginação é encerrada sem `paginacao.concluida`, e a coleta recomeça da página 1 ([RN42](../../01-requisitos/regras-de-negocio.md#rn42), [RN43](../../01-requisitos/regras-de-negocio.md#rn43)).
 - Nenhuma página fica guardada no paginador: só contadores e identificadores ([RN45](../../01-requisitos/regras-de-negocio.md#rn45)).

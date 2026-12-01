@@ -42,11 +42,15 @@ public sealed class LimitesTests(ContainersFixture containers) : IAsyncLifetime
             await instancias[i % 3].PegarFichaAsync(transmissora, "/accounts", 1_000, parar.Token);
             Interlocked.Increment(ref fichas);
         })).ToList();
-        while (_medidas.Soma("coletor.coleta.esperas_de_ficha") < 100)
+        // Espera os 100 que ficaram sem ficha e também o total dos 900 que ganharam: com a máquina ocupada, uma tarefa pode
+        // ter a ficha e ainda não ter somado. Depois, um intervalo curto para pegar uma ficha a mais, se houver.
+        var prazo = DateTime.UtcNow.AddSeconds(20);
+        while ((_medidas.Soma("coletor.coleta.esperas_de_ficha") < 100 || Volatile.Read(ref fichas) < 900) && DateTime.UtcNow < prazo)
         {
             await Task.Delay(20);
         }
 
+        await Task.Delay(100);
         Assert.Equal(900, Volatile.Read(ref fichas));
 
         // Outro endpoint não divide a ficha (RN30), e o minuto cheio seguinte libera o resto (RN32).

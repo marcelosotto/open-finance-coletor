@@ -7,7 +7,9 @@ using Microsoft.OpenApi.Reader;
 using MongoDB.Bson;
 using MongoDB.Driver;
 using OpenFinance.Coletor.Coleta.Configuracao;
+using OpenFinance.Coletor.Coleta.Consentimentos;
 using OpenFinance.Coletor.Coleta.Saude;
+using OpenFinance.Coletor.Dominio.Consentimentos;
 using OpenFinance.Coletor.Infra.Saude;
 using OpenFinance.Coletor.Operacao.Api;
 using OpenFinance.Coletor.Testes.Integracao.Infraestrutura;
@@ -496,6 +498,135 @@ public sealed class FluxosTests(ContainersFixture containers)
     }
 
     [Fact]
+    public async Task Cada_fluxo_traz_a_periodicidade_gravada()
+    {
+        await using var ambiente = new AmbienteDaApi(containers);
+        await ambiente.FluxoAsync("f-a", AmbienteDaApi.BancoEstavel, "c-1", "ativo");
+        await ambiente.FluxoAsync("f-b", AmbienteDaApi.BancoEstavel, "c-1", "ativo", extras: new BsonDocument("periodicidade", "P1M"));
+        await ambiente.FluxoAsync("f-c", AmbienteDaApi.BancoEstavel, "c-1", "ativo", extras: new BsonDocument("periodicidade", "P6D"));
+
+        var porId = await ambiente.GetAsync("/api/v1/fluxos");
+        var pelaAgenda = await ambiente.GetAsync("/api/v1/fluxos?ordem=proximaColeta");
+
+        Assert.Equal(["P1D", "P1M", "P6D"], porId.Corpo!["itens"]!.AsArray().Select(i => i!["periodicidade"]!.GetValue<string>()));
+        Assert.All(pelaAgenda.Corpo!["itens"]!.AsArray(), i => Assert.NotNull(i!["periodicidade"]));
+    }
+
+    [Fact]
+    public async Task Atrasados_sao_so_os_ativos_com_vencimento_passado()
+    {
+        await using var ambiente = new AmbienteDaApi(containers);
+        await ambiente.FluxoAsync("f-a", AmbienteDaApi.BancoEstavel, "c-1", "ativo", DateTime.UtcNow.AddMinutes(-30));
+        await ambiente.FluxoAsync("f-b", AmbienteDaApi.BancoEstavel, "c-1", "ativo", DateTime.UtcNow.AddHours(1));
+        await ambiente.FluxoAsync("f-c", AmbienteDaApi.BancoEstavel, "c-1", "em_quarentena", DateTime.UtcNow.AddHours(-3));
+        await ambiente.FluxoAsync("f-d", AmbienteDaApi.BancoLento, "c-2", "desligado", DateTime.UtcNow.AddHours(-1));
+        await ambiente.FluxoAsync("f-e", AmbienteDaApi.BancoLento, "c-2", "ativo", DateTime.UtcNow.AddHours(-2));
+
+        var atrasados = await ambiente.GetAsync("/api/v1/fluxos?atrasados=true");
+        var doEstavel = await ambiente.GetAsync($"/api/v1/fluxos?atrasados=true&transmissora={AmbienteDaApi.BancoEstavel}");
+        var semFiltro = await ambiente.GetAsync("/api/v1/fluxos?atrasados=false");
+        var emQuarentena = await ambiente.GetAsync("/api/v1/fluxos?atrasados=true&estado=em_quarentena");
+        var pelaAgenda = await ambiente.GetAsync("/api/v1/fluxos?atrasados=true&ordem=proximaColeta");
+        var invalido = await ambiente.GetAsync("/api/v1/fluxos?atrasados=talvez");
+
+        Assert.Equal(["f-a", "f-e"], Ids(atrasados));
+        Assert.All(atrasados.Corpo!["itens"]!.AsArray(), i => Assert.True(i!["atrasoMinutos"]!.GetValue<int>() >= 29));
+        Assert.Equal(["f-a"], Ids(doEstavel));
+        Assert.Equal(["f-a", "f-b", "f-c", "f-d", "f-e"], Ids(semFiltro));
+        Assert.Empty(Ids(emQuarentena));
+        Assert.Equal(["f-e", "f-a"], Ids(pelaAgenda));
+        Assert.Equal(422, invalido.Status);
+        Assert.Contains(invalido.Corpo!["errors"]!.AsArray(), e => e!["campo"]!.GetValue<string>() == "atrasados");
+    }
+
+    [Fact]
+    public async Task Filtra_por_consentimento_e_por_recurso()
+    {
+        await using var ambiente = new AmbienteDaApi(containers);
+        await ambiente.FluxoAsync("f-a", AmbienteDaApi.BancoEstavel, "c-1", "ativo");
+        await ambiente.FluxoAsync("f-b", AmbienteDaApi.BancoEstavel, "c-1", "ativo", extras: new BsonDocument("resourceId", "conta-2"));
+        await ambiente.FluxoAsync("f-c", AmbienteDaApi.BancoLento, "c-2", "bloqueado");
+        await ambiente.FluxoAsync("f-d", AmbienteDaApi.BancoLento, "c-10", "ativo", extras: new BsonDocument("resourceId", "conta-10"));
+
+        Assert.Equal(["f-a", "f-b"], Ids(await ambiente.GetAsync("/api/v1/fluxos?consentId=c-1")));
+        Assert.Equal(["f-a", "f-c"], Ids(await ambiente.GetAsync("/api/v1/fluxos?resourceId=conta-1")));
+        Assert.Equal(["f-a"], Ids(await ambiente.GetAsync("/api/v1/fluxos?consentId=c-1&resourceId=conta-1")));
+        Assert.Equal(["f-c"], Ids(await ambiente.GetAsync("/api/v1/fluxos?resourceId=conta-1&estado=bloqueado")));
+        Assert.Empty(Ids(await ambiente.GetAsync("/api/v1/fluxos?consentId=c")));
+    }
+
+    [Fact]
+    public async Task Pela_proxima_coleta_as_paginas_nao_repetem_nem_pulam_com_empates()
+    {
+        await using var ambiente = new AmbienteDaApi(containers);
+        var marco = new DateTime(2026, 11, 30, 12, 0, 0, DateTimeKind.Utc);
+
+        // Os _id fora da ordem dos vencimentos, três empates no mesmo milissegundo e um fluxo sem vencimento.
+        await ambiente.FluxoAsync("f-1", AmbienteDaApi.BancoEstavel, "c-1", "ativo", marco.AddMinutes(30));
+        await ambiente.FluxoAsync("f-2", AmbienteDaApi.BancoEstavel, "c-1", "ativo", marco);
+        await ambiente.FluxoAsync("f-3", AmbienteDaApi.BancoLento, "c-2", "em_quarentena", marco.AddMinutes(10));
+        await ambiente.FluxoAsync("f-4", AmbienteDaApi.BancoLento, "c-2", "ativo", marco.AddMinutes(10));
+        await ambiente.FluxoAsync("f-5", AmbienteDaApi.BancoEstavel, "c-1", "desligado", marco.AddMinutes(-90));
+        await ambiente.FluxoAsync("f-6", AmbienteDaApi.BancoEstavel, "c-1", "ativo", marco.AddMinutes(10));
+        await ambiente.FluxoAsync("f-7", AmbienteDaApi.BancoLento, "c-2", "ativo", extras: new BsonDocument("proximoVencimento", BsonNull.Value));
+        await ambiente.FluxoAsync("f-8", AmbienteDaApi.BancoLento, "c-2", "ativo", marco.AddDays(2));
+
+        foreach (var limite in new[] { 1, 2, 3, 500 })
+        {
+            Assert.Equal(["f-7", "f-5", "f-2", "f-3", "f-4", "f-6", "f-1", "f-8"], await TodasAsPaginasAsync(ambiente, "/api/v1/fluxos?ordem=proximaColeta", limite));
+        }
+
+        Assert.Equal(["f-7", "f-2", "f-4", "f-6", "f-1", "f-8"], await TodasAsPaginasAsync(ambiente, "/api/v1/fluxos?ordem=proximaColeta&estado=ativo", 2));
+        Assert.Equal(["f-7", "f-3", "f-4", "f-8"], await TodasAsPaginasAsync(ambiente, $"/api/v1/fluxos?ordem=proximaColeta&transmissora={AmbienteDaApi.BancoLento}&consentId=c-2&resourceId=conta-1", 1));
+        Assert.Equal(["f-1", "f-2", "f-3", "f-4", "f-5", "f-6", "f-7", "f-8"], await TodasAsPaginasAsync(ambiente, "/api/v1/fluxos", 3));
+    }
+
+    [Fact]
+    public async Task Ordem_desconhecida_e_cursor_de_outra_ordem_sao_recusados()
+    {
+        await using var ambiente = new AmbienteDaApi(containers);
+        await ambiente.FluxoAsync("f-a", AmbienteDaApi.BancoEstavel, "c-1", "ativo");
+        await ambiente.FluxoAsync("f-b", AmbienteDaApi.BancoEstavel, "c-1", "ativo");
+
+        var desconhecida = await ambiente.GetAsync("/api/v1/fluxos?ordem=fluxoId");
+        var porId = (await ambiente.GetAsync("/api/v1/fluxos?limite=1")).Corpo!["proximoCursor"]!.GetValue<string>();
+        var pelaAgenda = (await ambiente.GetAsync("/api/v1/fluxos?ordem=proximaColeta&limite=1")).Corpo!["proximoCursor"]!.GetValue<string>();
+
+        Assert.Equal(422, desconhecida.Status);
+        Assert.Equal("application/problem+json", desconhecida.Resposta.Content.Headers.ContentType?.MediaType);
+        Assert.Contains(desconhecida.Corpo!["errors"]!.AsArray(), e => e!["campo"]!.GetValue<string>() == "ordem");
+        Assert.Equal(422, (await ambiente.GetAsync("/api/v1/fluxos?ordem=proximaColeta&limite=1&cursor=" + porId)).Status);
+        Assert.Equal(422, (await ambiente.GetAsync("/api/v1/fluxos?limite=1&cursor=" + pelaAgenda)).Status);
+        Assert.Equal(422, (await ambiente.GetAsync("/api/v1/fluxos?ordem=proximaColeta&estado=ativo&limite=1&cursor=" + pelaAgenda)).Status);
+        Assert.Equal(200, (await ambiente.GetAsync("/api/v1/fluxos?ordem=proximaColeta&limite=1&cursor=" + pelaAgenda)).Status);
+    }
+
+    private static List<string> Ids((int Status, JsonNode? Corpo, HttpResponseMessage Resposta) pagina)
+    {
+        Assert.Equal(200, pagina.Status);
+        return [.. pagina.Corpo!["itens"]!.AsArray().Select(i => i!["fluxoId"]!.GetValue<string>())];
+    }
+
+    /// <summary>Lê página a página pelo cursor; cada página vem cheia ou é a última.</summary>
+    private static async Task<List<string>> TodasAsPaginasAsync(AmbienteDaApi ambiente, string rota, int limite)
+    {
+        var vistos = new List<string>();
+        var separador = rota.Contains('?', StringComparison.Ordinal) ? "&" : "?";
+        string? cursor = null;
+        do
+        {
+            var pagina = await ambiente.GetAsync($"{rota}{separador}limite={limite}" + (cursor is null ? string.Empty : "&cursor=" + cursor));
+            var ids = Ids(pagina);
+            cursor = pagina.Corpo!["proximoCursor"]?.GetValue<string>();
+            Assert.True(cursor is null || ids.Count == limite);
+            vistos.AddRange(ids);
+        }
+        while (cursor is not null);
+
+        return vistos;
+    }
+
+    [Fact]
     public async Task O_resumo_soma_por_transmissora_e_familia_numa_instancia_so_de_operacao()
     {
         await using var ambiente = new AmbienteDaApi(containers);
@@ -719,6 +850,39 @@ public sealed class SaudeDaApiTests(ContainersFixture containers)
         Assert.Equal(painel.Motivo, saude.Corpo!["motivo"]!.GetValue<string>());
         Assert.Equal(OpenFinance.Coletor.Dominio.Saude.Cores.Texto(painel.Semaforo), saude.Corpo!["semaforo"]!.GetValue<string>());
         Assert.NotNull(saude.Corpo!["instancias"]!["ativas"]);
+    }
+
+    [Fact]
+    public async Task A_saude_traz_a_ultima_releitura_da_lista_e_a_ultima_que_deu_certo()
+    {
+        await using var ambiente = new AmbienteDaApi(containers);
+        var ct = TestContext.Current.CancellationToken;
+        var registro = ambiente.Servicos.GetRequiredService<IRegistroDeConferencias>();
+
+        var antes = await ambiente.GetAsync("/api/v1/saude");
+        Assert.Null(antes.Corpo!["releitura"]!["ultima"]);
+        Assert.Null(antes.Corpo!["releitura"]!["ultimaComSucessoEm"]);
+
+        var mudancas = new DecisaoDaConferencia(TipoDeConferencia.Mudancas, "agenda", new DateTimeOffset(2026, 11, 30, 21, 0, 0, TimeSpan.Zero));
+        var ok = new DateTimeOffset(2026, 11, 30, 21, 26, 0, TimeSpan.Zero);
+        var certa = await registro.IniciarAsync(mudancas, "i-1", ok, ct);
+        await registro.ConcluirAsync(certa, true, new ContagemDaConferencia(1, 12, 10, 2, 0), null, ok.AddSeconds(1), ct);
+        var falhou = ok.AddMinutes(3);
+        var errada = await registro.IniciarAsync(mudancas, "i-1", falhou, ct);
+        await registro.ConcluirAsync(errada, false, new ContagemDaConferencia(0, 0, 0, 0, 0), "a página 1 da lista não respondeu (NameResolutionError).", falhou.AddSeconds(9), ct);
+        await registro.IniciarAsync(mudancas, "i-1", falhou.AddMinutes(1), ct);
+
+        var depois = await ambiente.GetAsync("/api/v1/saude");
+
+        var releitura = depois.Corpo!["releitura"]!;
+        Assert.Equal("2026-11-30T21:26:00.000Z", releitura["ultimaComSucessoEm"]!.GetValue<string>());
+        var ultima = releitura["ultima"]!;
+        Assert.Equal("mudancas", ultima["tipo"]!.GetValue<string>());
+        Assert.Equal("falha", ultima["resultado"]!.GetValue<string>());
+        Assert.Equal("2026-11-30T21:29:00.000Z", ultima["inicio"]!.GetValue<string>());
+        Assert.Equal("2026-11-30T21:29:09.000Z", ultima["fim"]!.GetValue<string>());
+        Assert.Equal("a página 1 da lista não respondeu (NameResolutionError).", ultima["falha"]!.GetValue<string>());
+        Assert.Equal(0, ultima["lidos"]!.GetValue<int>());
     }
 
     [Fact]

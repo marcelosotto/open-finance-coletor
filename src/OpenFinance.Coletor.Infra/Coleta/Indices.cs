@@ -42,6 +42,7 @@ public static class Indices
                 Indice("{ consentId: 1 }", "consentimento"),
                 Indice("{ familia: 1, fluxo: 1, estado: 1 }", "configuracao"),
                 Indice("{ estado: 1, _id: 1 }", "lista"),
+                Indice("{ estado: 1, proximoVencimento: 1, _id: 1 }", "agenda"),
                 new CreateIndexModel<BsonDocument>(
                     BsonDocument.Parse("{ estado: 1, transmissora: 1 }"),
                     new CreateIndexOptions<BsonDocument> { Name = "fora_de_acao", PartialFilterExpression = foraDeAcao }),

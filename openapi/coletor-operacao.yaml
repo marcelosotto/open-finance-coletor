@@ -1,11 +1,12 @@
 openapi: 3.1.0
 info:
   title: API de operação do Coletor
-  version: 0.3.0
+  version: 0.4.0
   summary: Consulta e configuração do Coletor, chamada pelo BFF do back-office e pelas ferramentas do próprio Coletor. Roda no papel operacao.
   description: |
     Specs 008 e 009. A 0.3.0 (spec 009) lista os fluxos em qualquer estado, traz o motivo de
-    cada fluxo e acrescenta o resumo dos fluxos por transmissora. As regras comuns, as decisões sobre cada pedido do back-office e os
+    cada fluxo e acrescenta o resumo dos fluxos por transmissora. A 0.4.0 (agenda da coleta) traz a periodicidade de
+    cada fluxo, os filtros atrasados, consentId e resourceId e a ordem pela próxima coleta. As regras comuns, as decisões sobre cada pedido do back-office e os
     perfis estão em docs/01-requisitos/api-de-operacao.md.
 
     - Autenticação de serviço: mTLS interno ou token de serviço. No ambiente local, um token de teste fixo. Sem token, 401 (NaoAutenticado).
@@ -121,12 +122,25 @@ paths:
       tags: [Fluxos]
       operationId: listarFluxos
       summary: Fluxos em qualquer estado ou num estado só (C-06, RN94)
-      description: Sem estado, vêm os fluxos em todos os estados. O cursor vale só para o mesmo estado.
+      description: |
+        Sem estado, vêm os fluxos em todos os estados. Os filtros somam. Sem ordem, por fluxoId; com
+        ordem=proximaColeta, por proximoVencimento crescente (o fluxo sem vencimento antes) e fluxoId no desempate.
+        O cursor vale só para o mesmo estado e a mesma ordem.
       parameters:
         - $ref: '#/components/parameters/CorrelationId'
         - { name: estado, in: query, schema: { $ref: '#/components/schemas/EstadoDoFluxo' } }
         - { name: transmissora, in: query, schema: { type: string, format: uuid } }
         - { name: familia, in: query, schema: { type: string } }
+        - name: atrasados
+          in: query
+          description: true traz só os fluxos ativos com proximoVencimento antes de agora. false ou ausente, sem filtro.
+          schema: { type: boolean }
+        - { name: consentId, in: query, description: Igualdade exata., schema: { type: string } }
+        - { name: resourceId, in: query, description: Igualdade exata., schema: { type: string } }
+        - name: ordem
+          in: query
+          description: Sem ordem, por fluxoId. Outro valor responde 422 com o campo ordem.
+          schema: { type: string, enum: [proximaColeta] }
         - $ref: '#/components/parameters/Limite'
         - $ref: '#/components/parameters/Cursor'
       responses:
@@ -501,6 +515,7 @@ components:
         fluxo: { type: string }
         estado: { $ref: '#/components/schemas/EstadoDoFluxo' }
         motivo: { type: [string, 'null'], description: 'O motivo gravado com o estado, como consentimento_revogado ou fluxo_desligado' }
+        periodicidade: { type: [string, 'null'], description: 'A periodicidade gravada no fluxo, em ISO 8601, como P1D, P6D, P7D ou P1M' }
         dataCoberta: { type: [string, 'null'], format: date }
         ultimaColetaEm: { type: [string, 'null'], format: date-time }
         ultimoDesfecho: { type: [string, 'null'] }
@@ -687,6 +702,28 @@ components:
           properties:
             ativas: { type: integer }
             paradas: { type: integer }
+        releitura:
+          type: [object, 'null']
+          description: >-
+            A releitura da lista de consentimentos (RN81a). Nula onde a conferência não roda.
+          properties:
+            ultima:
+              type: [object, 'null']
+              description: A última rodada que terminou, com sucesso ou não. Nula se nenhuma terminou ainda.
+              properties:
+                tipo: { type: string, enum: [mudancas, inteira] }
+                inicio: { type: string, format: date-time }
+                fim: { type: [string, 'null'], format: date-time }
+                resultado: { type: string, enum: [ok, falha] }
+                lidos: { type: integer }
+                gravados: { type: integer }
+                falha:
+                  type: [string, 'null']
+                  description: O motivo curto da falha, sem dado de cliente. Nulo quando deu certo.
+            ultimaComSucessoEm:
+              type: [string, 'null']
+              format: date-time
+              description: O início da última rodada que deu certo.
     Cor:
       type: string
       enum: [verde, amarelo, vermelho]

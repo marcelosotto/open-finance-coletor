@@ -70,7 +70,7 @@ public sealed class ConsentimentosPassos(ContextoDaColeta contexto)
         var registro = contexto.Ambiente.Registro;
         var inicio = DiaDoCenario.AddHours(hora).AddMinutes(minuto);
         var id = await registro.IniciarAsync(new DecisaoDaConferencia(TipoDeConferencia.Inteira, AgendaDaConferencia.MotivoDiaria, null), "outra", inicio, CancellationToken.None);
-        await registro.ConcluirAsync(id, true, new(1, 1, 1, 0, 0), inicio.AddMinutes(1), CancellationToken.None);
+        await registro.ConcluirAsync(id, true, new(1, 1, 1, 0, 0), null, inicio.AddMinutes(1), CancellationToken.None);
     }
 
     [Given("que só o consentimento de João mudou depois disso")]

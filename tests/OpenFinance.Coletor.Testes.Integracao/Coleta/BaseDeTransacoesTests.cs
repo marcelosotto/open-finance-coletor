@@ -73,6 +73,29 @@ public sealed class BaseDeTransacoesTests(ClickHouseFixture clickhouse) : IClass
     }
 
     [Fact]
+    public async Task Paginas_ao_mesmo_tempo_viram_um_lote_e_nao_um_part_por_pagina()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var banco = $"t{Guid.NewGuid():N}";
+        var (baseDeTransacoes, _, medidas, metricas, cliente) = Criar(banco);
+        using (medidas)
+        using (metricas)
+        using (cliente)
+        {
+            await baseDeTransacoes.CriarAsync(ct);
+            await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => baseDeTransacoes.GravarAsync(Pagina(DateTimeOffset.UtcNow), ct)));
+
+            // Com a espera do lote, as linhas já estão lá quando a gravação volta.
+            Assert.Equal("40", (await ConsultarAsync($"SELECT count() FROM {banco}.transacoes")).Trim());
+
+            // Os parts de nível 0 são os que os INSERTs criaram, antes de qualquer fusão. Sem o lote, seriam 20.
+            var parts = int.Parse((await ConsultarAsync($"SELECT count() FROM system.parts WHERE database = '{banco}' AND table = 'transacoes' AND level = 0")).Trim(), System.Globalization.CultureInfo.InvariantCulture);
+            Assert.True(parts <= 5, $"{parts} parts para 20 páginas");
+            Assert.Equal(20, medidas.Soma("coletor.coleta.base_de_transacoes", ("resultado", "gravada")));
+        }
+    }
+
+    [Fact]
     public async Task A_particao_vencida_sai_pela_retencao()
     {
         var ct = TestContext.Current.CancellationToken;

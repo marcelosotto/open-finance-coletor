@@ -122,14 +122,18 @@ public sealed class ConferenciaTests(ContainersFixture containers) : IAsyncLifet
         _lista.FalharNaPagina = 2;
         _ambiente.Relogio.Advance(TimeSpan.FromHours(1));
         var falhou = await RodarAsync();
-        Assert.Equal("falha", (await UltimaRodadaAsync())["resultado"].AsString);
+        var rodadaQueFalhou = await UltimaRodadaAsync();
+        Assert.Equal("falha", rodadaQueFalhou["resultado"].AsString);
+        Assert.Contains("página 2", rodadaQueFalhou["falha"].AsString, StringComparison.Ordinal);
 
         _ambiente.Relogio.Advance(TimeSpan.FromMinutes(1));
         var seguinte = await RodarAsync();
 
         Assert.Equal(falhou!.AtualizadoDesde, seguinte!.AtualizadoDesde);
         Assert.Equal(inicio.AddMinutes(-10), seguinte.AtualizadoDesde);
-        Assert.Equal("ok", (await UltimaRodadaAsync())["resultado"].AsString);
+        var rodadaCerta = await UltimaRodadaAsync();
+        Assert.Equal("ok", rodadaCerta["resultado"].AsString);
+        Assert.True(rodadaCerta["falha"].IsBsonNull);
         Assert.Contains(_logs.Linhas, l => l.Contains("Conferencia.Falhou", StringComparison.Ordinal));
     }
 

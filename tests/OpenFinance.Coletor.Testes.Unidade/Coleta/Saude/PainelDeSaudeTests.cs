@@ -309,7 +309,12 @@ public class FotoDoMinutoTests
         await AvancarAte(relogio, () => _fontes.Fotos.Count == 1);
         await foto.StopAsync(CancellationToken.None);
 
-        Assert.Equal(Minuto.AddMinutes(1), _fontes.Fotos[0].Em);
+        // O minuto que falhou (9h00) fica sem foto, e a foto gravada é de um minuto que já terminou. Com a máquina ocupada,
+        // o serviço pode ler a hora depois de o relógio falso andar mais um minuto, por isso o teste não fixa qual.
+        var em = _fontes.Fotos[0].Em;
+        Assert.True(em >= Minuto.AddMinutes(1), $"foto de {em:HH:mm}");
+        Assert.True(em.AddMinutes(1) <= relogio.GetUtcNow(), $"foto de {em:HH:mm} antes de o minuto terminar");
+        Assert.Equal(0, em.Second);
     }
 
     /// <summary>Avança o relógio falso aos poucos até a condição valer, dando tempo ao serviço de reagendar.</summary>

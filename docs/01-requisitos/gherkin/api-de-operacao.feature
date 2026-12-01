@@ -107,6 +107,24 @@ Funcionalidade: Atender o BFF do back-office pela API de operação
     Quando o BFF lista "GET /api/v1/fluxos" com "estado" "parado"
     Então a resposta deve ser 422 com o campo "estado" em "errors"
 
+  # RN94, agenda da coleta
+  Cenário: A agenda traz os atrasados pela próxima coleta, com a periodicidade
+    Dado fluxos ativos do Banco Lento vencidos há 90 e há 10 minutos e um do Banco Estável que vence daqui a 1 hora
+    Quando o BFF lista "GET /api/v1/fluxos" só com os atrasados e "ordem" "proximaColeta"
+    Então a resposta deve trazer os dois fluxos do Banco Lento, o mais atrasado primeiro
+    E cada fluxo deve vir com a "periodicidade" "P1D"
+
+  # RN94, agenda da coleta
+  Cenário: A lista filtra pelo consentimento e pelo recurso
+    Dado fluxos "ativo", "desligado", "em_quarentena" e "bloqueado" do Banco Estável e do Banco Lento
+    Quando o BFF lista "GET /api/v1/fluxos" com "consentId" "c-2" e "resourceId" "conta-mariana"
+    Então a resposta deve trazer só os fluxos do consentimento "c-2"
+
+  # Agenda da coleta
+  Cenário: Ordem desconhecida na lista é recusada
+    Quando o BFF lista "GET /api/v1/fluxos" com "ordem" "fluxoId"
+    Então a resposta deve ser 422 com o campo "ordem" em "errors"
+
   # RN81, RN94, spec 009
   Cenário: O resumo por transmissora
     Dado que o Banco Estável está cadastrado e tem 3 fluxos ativos e 1 em quarentena

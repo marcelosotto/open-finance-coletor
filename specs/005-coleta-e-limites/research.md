@@ -98,7 +98,7 @@ Cada decisão traz o motivo e as alternativas. Nenhum ponto ficou como "NEEDS CL
 ## R10. Base de transações
 
 - **Decisão:**
-  - **Gravação:** pela interface HTTP do ClickHouse (`INSERT ... FORMAT JSONEachRow`), com o `HttpClient`.
+  - **Gravação:** pela interface HTTP do ClickHouse (`INSERT ... FORMAT JSONEachRow`), com o `HttpClient`. Desde 01/12/2026, o INSERT vai como insert assíncrono (`async_insert=1&wait_for_async_insert=1`): o ClickHouse junta as páginas num lote e grava um part só ([ADR-004](../../docs/05-adr/ADR-004-base-de-transacoes-para-engenharia.md#revisão-de-01122026-gravação-em-lote)).
   - **Tabela:** `transacoes`, com `MergeTree`, `PARTITION BY toYYYYMM(coletadoEm)`, `TTL coletadoEm + INTERVAL {dias} DAY` e as colunas `transmissora`, `familia`, `fluxo`, `resourceId`, `documentHash`, `versaoDaChave`, `correlationId`, `pagina`, `coletadoEm` e `registro` (o item de `data[]` em JSON).
   - **Criação:** a tabela é criada na subida, quando a base está ligada.
   - **Falha:** uma falha é contada e logada, e a coleta segue.

@@ -22,8 +22,50 @@ public sealed class AgendadorTests : IDisposable
 
     public void Dispose() => _metricas.Dispose();
 
-    private LacoDaTransmissora Laco(IExecucaoDeFluxo execucao) =>
-        new("banco-estavel", _repositorio, execucao, _regras, new IdentidadeDaInstancia("a"), _metricas, _relogio, NullLogger.Instance);
+    private LacoDaTransmissora Laco(IExecucaoDeFluxo execucao, RegrasDoAgendamento? regras = null) =>
+        new("banco-estavel", _repositorio, execucao, regras ?? _regras, new IdentidadeDaInstancia("a"), _metricas, _relogio, NullLogger.Instance);
+
+    [Fact]
+    public async Task Um_fluxo_longo_nao_segura_os_outros_e_o_claim_pede_so_as_vagas_livres()
+    {
+        // Teto de 2 e 2 vagas: com o claim por lote, o fluxo longo seguraria o seguinte até terminar.
+        _repositorio.Vencidos("banco-estavel", 6);
+        using var soltar = new CancellationTokenSource();
+        var execucao = new ExecucaoContada { Segurar = id => id.EndsWith(":0", StringComparison.Ordinal), Soltar = soltar.Token };
+        using var parar = new CancellationTokenSource();
+        var laco = Laco(execucao, new RegrasDoAgendamento { Teto = 2, Concorrencia = 2 }).RodarAsync(parar.Token);
+
+        await Esperar(() => _repositorio.Gravados.Count == 5);
+        Assert.DoesNotContain("banco-estavel:contas:r:0", _repositorio.Gravados.Keys);
+        Assert.True(_repositorio.MaiorTetoPedido <= 2, $"o claim pediu {_repositorio.MaiorTetoPedido}");
+        Assert.True(execucao.MaximoAoMesmoTempo <= 2);
+
+        await soltar.CancelAsync();
+        await Esperar(() => _repositorio.Gravados.Count == 6);
+        await parar.CancelAsync();
+        await laco.WaitAsync(Prazo, TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task Com_as_vagas_cheias_o_laco_nao_pede_claim_ate_uma_abrir()
+    {
+        _repositorio.Vencidos("banco-estavel", 4);
+        using var soltar = new CancellationTokenSource();
+        var execucao = new ExecucaoContada { Segurar = _ => true, Soltar = soltar.Token };
+        using var parar = new CancellationTokenSource();
+        var laco = Laco(execucao).RodarAsync(parar.Token);
+
+        await Esperar(() => execucao.Chamadas == 2);
+        var claims = _repositorio.Claims;
+        _relogio.Advance(TimeSpan.FromMinutes(1));
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+        Assert.Equal(claims, _repositorio.Claims);
+
+        await soltar.CancelAsync();
+        await Esperar(() => _repositorio.Gravados.Count == 4);
+        await parar.CancelAsync();
+        await laco.WaitAsync(Prazo, TestContext.Current.CancellationToken);
+    }
 
     [Fact]
     public async Task Sem_fluxo_vencido_espera_o_intervalo_curto_sem_chamar_nada()
@@ -156,6 +198,11 @@ public sealed class AgendadorTests : IDisposable
 
         public bool EsperarCancelamento { get; init; }
 
+        /// <summary>Os fluxos que só terminam quando <see cref="Soltar"/> for cancelado.</summary>
+        public Func<string, bool> Segurar { get; init; } = _ => false;
+
+        public CancellationToken Soltar { get; init; }
+
         public int Chamadas => Volatile.Read(ref _chamadas);
 
         public int Canceladas => Volatile.Read(ref _canceladas);
@@ -173,6 +220,18 @@ public sealed class AgendadorTests : IDisposable
                 if (Falhar(fluxo.Id))
                 {
                     throw new InvalidOperationException("falha provocada");
+                }
+
+                if (Segurar(fluxo.Id))
+                {
+                    try
+                    {
+                        await Task.Delay(Timeout.Infinite, Soltar);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        // Solto: termina com sucesso.
+                    }
                 }
 
                 if (EsperarCancelamento)
@@ -203,6 +262,8 @@ public sealed class AgendadorTests : IDisposable
         private readonly ConcurrentQueue<FluxoPego> _vencidos = new();
         private int _claims;
         private int _renovacoes;
+        private readonly Lock _trava = new();
+        private int _maiorTeto;
 
         public List<string> Transmissoras { get; } = [];
 
@@ -216,6 +277,8 @@ public sealed class AgendadorTests : IDisposable
 
         public int Renovacoes => Volatile.Read(ref _renovacoes);
 
+        public int MaiorTetoPedido => Volatile.Read(ref _maiorTeto);
+
         public void Vencidos(string transmissora, int quantidade)
         {
             for (var i = 0; i < quantidade; i++)
@@ -227,6 +290,11 @@ public sealed class AgendadorTests : IDisposable
         public Task<IReadOnlyList<FluxoPego>> PegarAsync(string transmissora, int teto, string dono, DateTimeOffset agora, DateTimeOffset ate, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref _claims);
+            lock (_trava)
+            {
+                _maiorTeto = Math.Max(_maiorTeto, teto);
+            }
+
             var pegos = new List<FluxoPego>();
             while (pegos.Count < teto && _vencidos.TryDequeue(out var fluxo))
             {
