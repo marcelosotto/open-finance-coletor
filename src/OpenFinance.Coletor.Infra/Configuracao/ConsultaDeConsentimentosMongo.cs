@@ -110,7 +110,8 @@ public sealed class ConsultaDeConsentimentosMongo(IMongoDatabase banco) : IConsu
             f.GetValue("falhasSeguidas", 0).ToInt32(),
             proximo,
             atraso,
-            JsonBson.Texto(f, "motivo"));
+            JsonBson.Texto(f, "motivo"),
+            JsonBson.Texto(f, "periodicidade"));
     }
 
     /// <summary>O mesmo mapeamento para a lista de fluxos.</summary>

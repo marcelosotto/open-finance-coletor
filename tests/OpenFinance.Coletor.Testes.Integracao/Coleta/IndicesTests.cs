@@ -19,7 +19,7 @@ public sealed class IndicesTests(ContainersFixture containers)
         await Indices.CriarAsync(ambiente.Banco, ct);
 
         Assert.Superset(
-            new HashSet<string> { "claim", "consentimento", "configuracao", "fora_de_acao", "vencimento_do_consentimento" },
+            new HashSet<string> { "claim", "consentimento", "configuracao", "lista", "agenda", "fora_de_acao", "vencimento_do_consentimento" },
             await NomesAsync(ambiente, ColecoesDaColeta.Fluxos, ct));
         Assert.Superset(
             new HashSet<string> { "pseudonimo", "contas", "ausentes" },

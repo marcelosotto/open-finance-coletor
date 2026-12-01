@@ -258,17 +258,41 @@ public static class RotasDaApi
 
     private sealed record PedidoDeReativacaoDaApi(IReadOnlyList<string> FluxoIds);
 
-    private static async Task<IResult> FluxosAsync(HttpContext contexto, IListaDeFluxos fluxos, TimeProvider relogio, string? estado, string? transmissora, string? familia, string? limite, string? cursor)
+    private static async Task<IResult> FluxosAsync(
+        HttpContext contexto,
+        IListaDeFluxos fluxos,
+        TimeProvider relogio,
+        string? estado,
+        string? transmissora,
+        string? familia,
+        string? atrasados,
+        string? consentId,
+        string? resourceId,
+        string? ordem,
+        string? limite,
+        string? cursor)
     {
         if (estado is not (null or EstadosDoFluxo.Ativo or EstadosDoFluxo.Desligado or EstadosDoFluxo.EmQuarentena or EstadosDoFluxo.Bloqueado))
         {
             throw new ValorInvalidoException([new ErroDeCampo("estado", "use ativo, desligado, em_quarentena ou bloqueado, ou nenhum para todos.")]);
         }
 
-        // O cursor vale só para o mesmo estado (research R6 da spec 009).
-        var rota = "fluxos:" + (estado ?? "*");
-        var pagina = await fluxos.ListarAsync(estado, transmissora, familia, Limite(limite), Cursor.Ler(rota, cursor), relogio.GetUtcNow(), contexto.RequestAborted).ConfigureAwait(false);
-        return Results.Ok(Lista(rota, pagina, Fluxo, f => f.FluxoId));
+        if (atrasados is not (null or "true" or "false"))
+        {
+            throw new ValorInvalidoException([new ErroDeCampo("atrasados", "use true ou false.")]);
+        }
+
+        if (ordem is not (null or OrdensDaLista.ProximaColeta))
+        {
+            throw new ValorInvalidoException([new ErroDeCampo("ordem", "use proximaColeta, ou nenhuma para a ordem por fluxoId.")]);
+        }
+
+        // O cursor vale só para o mesmo estado e a mesma ordem (research R6 da spec 009).
+        var pelaProximaColeta = ordem is not null;
+        var rota = "fluxos:" + (pelaProximaColeta ? OrdensDaLista.ProximaColeta + ":" : string.Empty) + (estado ?? "*");
+        var pedido = new PedidoDaListaDeFluxos(estado, transmissora, familia, atrasados is "true", consentId, resourceId, pelaProximaColeta);
+        var pagina = await fluxos.ListarAsync(pedido, Limite(limite), Cursor.Ler(rota, cursor), relogio.GetUtcNow(), contexto.RequestAborted).ConfigureAwait(false);
+        return Results.Ok(Lista(rota, pagina, Fluxo, f => pelaProximaColeta ? new PosicaoNaAgenda(f.ProximoVencimento, f.FluxoId).Chave() : f.FluxoId));
     }
 
     private static async Task<IResult> ResumoAsync(HttpContext contexto, IListaDeFluxos fluxos, TimeProvider relogio)
@@ -374,6 +398,7 @@ public static class RotasDaApi
         fluxo = f.Fluxo,
         estado = f.Estado,
         motivo = f.Motivo,
+        periodicidade = f.Periodicidade,
         dataCoberta = f.DataCoberta,
         ultimaColetaEm = Data(f.UltimaColetaEm),
         ultimoDesfecho = f.UltimoDesfecho,

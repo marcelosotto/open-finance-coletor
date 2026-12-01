@@ -8,43 +8,84 @@ using OpenFinance.Coletor.Infra.Saude;
 namespace OpenFinance.Coletor.Infra.Configuracao;
 
 /// <summary>
-/// A lista dos fluxos por <c>_id</c>, com o índice <c>lista</c> quando há estado, e o resumo por transmissora numa
-/// agregação só, com a mesma fila da saúde (RN94, research R3 a R5 da spec 009).
+/// A lista dos fluxos por <c>_id</c>, com o índice <c>lista</c> quando há estado, ou pela próxima coleta, com o índice
+/// <c>agenda</c>; e o resumo por transmissora numa agregação só, com a mesma fila da saúde (RN94, research R3 a R5 da
+/// spec 009).
 /// </summary>
 public sealed class ListaDeFluxosMongo(IMongoDatabase banco) : IListaDeFluxos
 {
+    private static readonly string[] TodosOsEstados =
+        [EstadosDoFluxo.Ativo, EstadosDoFluxo.Desligado, EstadosDoFluxo.EmQuarentena, EstadosDoFluxo.Bloqueado];
+
     private readonly IMongoDatabase _banco = banco ?? throw new ArgumentNullException(nameof(banco));
 
     private IMongoCollection<BsonDocument> Fluxos => _banco.GetCollection<BsonDocument>(ColecoesDaColeta.Fluxos);
 
-    public async Task<Pagina<FluxoConsultado>> ListarAsync(string? estado, string? transmissora, string? familia, int limite, string? depoisDe, DateTimeOffset agora, CancellationToken cancellationToken)
+    public async Task<Pagina<FluxoConsultado>> ListarAsync(PedidoDaListaDeFluxos pedido, int limite, string? depoisDe, DateTimeOffset agora, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(pedido);
         var f = Builders<BsonDocument>.Filter;
         var filtro = FilterDefinition<BsonDocument>.Empty;
-        if (estado is { Length: > 0 })
+        if (pedido.Estado is { Length: > 0 } estado)
         {
             filtro &= f.Eq("estado", estado);
         }
-
-        if (transmissora is { Length: > 0 })
+        else if (pedido.PelaProximaColeta)
         {
-            filtro &= f.Eq("transmissora", transmissora);
+            // Os quatro estados em $in deixam o índice agenda servir a ordem também sem estado (merge sort).
+            filtro &= f.In("estado", TodosOsEstados);
         }
 
-        if (familia is { Length: > 0 })
+        filtro &= Igual("transmissora", pedido.Transmissora) & Igual("familia", pedido.Familia)
+            & Igual("consentId", pedido.ConsentId) & Igual("resourceId", pedido.ResourceId);
+        if (pedido.Atrasados)
         {
-            filtro &= f.Eq("familia", familia);
+            filtro &= f.Eq("estado", EstadosDoFluxo.Ativo) & f.Lt("proximoVencimento", new BsonDateTime(agora.UtcDateTime));
         }
 
-        if (depoisDe is not null)
+        SortDefinition<BsonDocument> ordem;
+        if (pedido.PelaProximaColeta)
         {
-            filtro &= f.Gt("_id", depoisDe);
+            if (depoisDe is not null)
+            {
+                filtro &= DepoisDaPosicao(PosicaoNaAgenda.Ler(depoisDe));
+            }
+
+            ordem = Builders<BsonDocument>.Sort.Ascending("proximoVencimento").Ascending("_id");
+        }
+        else
+        {
+            if (depoisDe is not null)
+            {
+                filtro &= f.Gt("_id", depoisDe);
+            }
+
+            ordem = Builders<BsonDocument>.Sort.Ascending("_id");
         }
 
-        var documentos = await Fluxos.Find(filtro).Sort(Builders<BsonDocument>.Sort.Ascending("_id")).Limit(limite + 1)
+        var documentos = await Fluxos.Find(filtro).Sort(ordem).Limit(limite + 1)
             .ToListAsync(cancellationToken).ConfigureAwait(false);
         var itens = documentos.Take(limite).Select(d => ConsultaDeConsentimentosMongo.FluxoDe(d, agora)).ToList();
-        return new Pagina<FluxoConsultado>(itens, documentos.Count > limite ? itens[^1].FluxoId : null);
+        var proxima = documentos.Count <= limite
+            ? null
+            : pedido.PelaProximaColeta ? new PosicaoNaAgenda(itens[^1].ProximoVencimento, itens[^1].FluxoId).Chave() : itens[^1].FluxoId;
+        return new Pagina<FluxoConsultado>(itens, proxima);
+    }
+
+    private static FilterDefinition<BsonDocument> Igual(string campo, string? valor) =>
+        valor is { Length: > 0 } ? Builders<BsonDocument>.Filter.Eq(campo, valor) : FilterDefinition<BsonDocument>.Empty;
+
+    /// <summary>Os fluxos depois da posição, na ordem <c>proximoVencimento</c> e <c>_id</c>; o nulo vem antes das datas.</summary>
+    private static FilterDefinition<BsonDocument> DepoisDaPosicao(PosicaoNaAgenda posicao)
+    {
+        var f = Builders<BsonDocument>.Filter;
+        if (posicao.ProximoVencimento is { } vencimento)
+        {
+            var em = new BsonDateTime(vencimento.UtcDateTime);
+            return f.Gt("proximoVencimento", em) | (f.Eq("proximoVencimento", em) & f.Gt("_id", posicao.FluxoId));
+        }
+
+        return f.Type("proximoVencimento", BsonType.DateTime) | (f.Eq("proximoVencimento", BsonNull.Value) & f.Gt("_id", posicao.FluxoId));
     }
 
     public async Task<ResumoDosFluxos> ResumirAsync(DateTimeOffset agora, CancellationToken cancellationToken)

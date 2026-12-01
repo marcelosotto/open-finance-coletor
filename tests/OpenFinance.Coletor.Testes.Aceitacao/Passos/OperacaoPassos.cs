@@ -489,6 +489,43 @@ public sealed class OperacaoPassos : IAsyncDisposable
         Assert.Equal(["l-ativo"], _corpo!["itens"]!.AsArray().Select(Id));
     }
 
+    [Given(@"^fluxos ativos do Banco Lento vencidos há (\d+) e há (\d+) minutos e um do Banco Estável que vence daqui a 1 hora$")]
+    public async Task DadoFluxosAtrasados(int maisAntigo, int maisNovo)
+    {
+        await FluxoAsync("a-novo", BancoLento, "c-2", "ativo", DateTime.UtcNow.AddMinutes(-maisNovo));
+        await FluxoAsync("b-antigo", BancoLento, "c-2", "ativo", DateTime.UtcNow.AddMinutes(-maisAntigo));
+        await FluxoAsync("c-em-dia", BancoEstavel, "c-1", "ativo", DateTime.UtcNow.AddHours(1));
+    }
+
+    [When(@"^o BFF lista ""GET /api/v1/fluxos"" só com os atrasados e ""ordem"" ""(.+)""$")]
+    public Task QuandoListaAtrasados(string ordem) => EnviarAsync(HttpMethod.Get, $"/api/v1/fluxos?atrasados=true&ordem={ordem}", motivo: null);
+
+    [When(@"^o BFF lista ""GET /api/v1/fluxos"" com ""consentId"" ""(.+)"" e ""resourceId"" ""(.+)""$")]
+    public Task QuandoListaPorConsentimentoERecurso(string consentId, string resourceId) =>
+        EnviarAsync(HttpMethod.Get, $"/api/v1/fluxos?consentId={consentId}&resourceId={resourceId}", motivo: null);
+
+    [When(@"^o BFF lista ""GET /api/v1/fluxos"" com ""ordem"" ""(.+)""$")]
+    public Task QuandoListaNaOrdem(string ordem) => EnviarAsync(HttpMethod.Get, $"/api/v1/fluxos?ordem={ordem}", motivo: null);
+
+    [Then(@"^a resposta deve trazer os dois fluxos do Banco Lento, o mais atrasado primeiro$")]
+    public void EntaoAtrasadosEmOrdem()
+    {
+        Assert.Equal(200, Status);
+        Assert.Equal(["b-antigo", "a-novo"], _corpo!["itens"]!.AsArray().Select(Id));
+    }
+
+    [Then(@"^cada fluxo deve vir com a ""periodicidade"" ""(.+)""$")]
+    public void EntaoPeriodicidade(string periodicidade) =>
+        Assert.All(_corpo!["itens"]!.AsArray(), i => Assert.Equal(periodicidade, i!["periodicidade"]!.GetValue<string>()));
+
+    [Then(@"^a resposta deve trazer só os fluxos do consentimento ""(.+)""$")]
+    public void EntaoSoDoConsentimento(string consentId)
+    {
+        Assert.Equal(200, Status);
+        Assert.Equal(["l-ativo", "l-bloqueado", "l-quarentena"], _corpo!["itens"]!.AsArray().Select(Id));
+        Assert.All(_corpo!["itens"]!.AsArray(), i => Assert.Equal(consentId, i!["consentId"]!.GetValue<string>()));
+    }
+
     [Given(@"^que o Banco Estável está cadastrado e tem 3 fluxos ativos e 1 em quarentena$")]
     public async Task DadoEstavelComFluxos()
     {
