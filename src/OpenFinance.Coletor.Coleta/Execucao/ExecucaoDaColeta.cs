@@ -228,6 +228,11 @@ public sealed partial class ExecucaoDaColeta(
 
             switch (status)
             {
+                case >= 200 and < 300 when !LeituraDaPagina.TemDados(resposta.Corpo.Span):
+                    // Um 2XX sem data não é página: o 202 da API de Recursos diz que a lista ainda não está pronta, e
+                    // contar a página vazia como sucesso apagaria os recursos e não avançaria nada (RN46a).
+                    await DevolverAsync(coleta).ConfigureAwait(false);
+                    return (null, Falha(DesfechoDaColeta.FalhaTransitoria, relogio.GetUtcNow(), coleta.CorrelationId, status == 200 ? LeituraDaPagina.RespostaSemDados : status.Value.ToString(CultureInfo.InvariantCulture)));
                 case >= 200 and < 300:
                     return (new Pagina(resposta.Corpo, fapi), null);
                 case 401 when CodigosDeErro.TemEnvelopeDoOpenFinance(resposta.Corpo):

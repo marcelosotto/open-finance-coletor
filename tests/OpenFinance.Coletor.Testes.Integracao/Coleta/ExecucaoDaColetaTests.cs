@@ -152,6 +152,41 @@ public sealed class ExecucaoDaColetaTests(ContainersFixture containers) : IAsync
     }
 
     [Fact]
+    public async Task O_202_sem_corpo_da_api_de_recursos_e_falha_e_nao_apaga_os_recursos()
+    {
+        _ambiente.Banco.Recursos.Add(("ACCOUNT", "conta-mariana-1", "AVAILABLE"));
+        var recursos = _ambiente.Transacoes(familia: Familias.Recursos, fluxo: Familias.Recursos, resourceId: "urn:bancoestavel:MARIANA01");
+        Assert.Equal(DesfechoDaColeta.Sucesso, (await _ambiente.Execucao.ExecutarAsync(recursos, CancellationToken.None)).Desfecho);
+        _ambiente.Banco.Falhar(1, new FalhaProgramada(202, Corpo: string.Empty));
+
+        var resultado = await _ambiente.Execucao.ExecutarAsync(recursos, CancellationToken.None);
+
+        Assert.Equal(DesfechoDaColeta.FalhaTransitoria, resultado.Desfecho);
+        Assert.Equal("202", resultado.CodigoDeErro);
+        Assert.NotNull(resultado.ProximoVencimento);
+        var fluxo = await _ambiente.Coleta.FluxoAsync($"{_ambiente.Transmissora}:contas:conta-mariana-1:transacoes");
+        Assert.True(fluxo["recursoDisponivel"].AsBoolean);
+        Assert.Equal("ativo", fluxo["estado"].AsString);
+    }
+
+    [Theory]
+    [InlineData(200, "{\"links\":{\"self\":\"x\"},\"meta\":{}}", "resposta_sem_dados")]
+    [InlineData(200, "não é json", "resposta_sem_dados")]
+    [InlineData(204, "", "204")]
+    public async Task Um_2xx_sem_data_nao_avanca_a_data_coberta(int status, string corpo, string codigo)
+    {
+        _ambiente.Banco.Falhar(1, new FalhaProgramada(status, Corpo: corpo));
+
+        var resultado = await _ambiente.Execucao.ExecutarAsync(_ambiente.Transacoes(Hoje.AddDays(-1)), CancellationToken.None);
+
+        Assert.Equal(DesfechoDaColeta.FalhaTransitoria, resultado.Desfecho);
+        Assert.Equal(codigo, resultado.CodigoDeErro);
+        Assert.Null(resultado.DataCoberta);
+        Assert.Empty(_ambiente.Eventos<PaginacaoConcluida>());
+        Assert.Empty(_ambiente.BaseDeTransacoes.Paginas);
+    }
+
+    [Fact]
     public async Task O_fluxo_recursos_chama_a_api_de_recursos_e_aplica_o_resultado()
     {
         _ambiente.Banco.Recursos.Add(("ACCOUNT", "conta-mariana-1", "AVAILABLE"));
