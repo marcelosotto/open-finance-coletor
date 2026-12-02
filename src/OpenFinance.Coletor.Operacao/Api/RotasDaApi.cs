@@ -22,6 +22,8 @@ public static class RotasDaApi
     public const int LimitePadrao = 100;
     public const int LimiteMaximo = 500;
     public const int TetoDaReativacao = 500;
+    public const int LimitePadraoDosRegistros = 50;
+    public const int LimiteMaximoDosRegistros = 200;
 
     public static void MapearApi(this IEndpointRouteBuilder app)
     {
@@ -43,6 +45,7 @@ public static class RotasDaApi
         api.MapGet("/saude/series", SeriesAsync);
         api.MapGet("/fluxos", FluxosAsync);
         api.MapGet("/fluxos/resumo", ResumoAsync);
+        api.MapGet("/fluxos/registros", RegistrosAsync);
         api.MapPost("/fluxos/reativacoes", (Delegate)ReativarAsync);
         api.MapGet("/auditoria", AuditoriaAsync);
         api.MapGet("/configuracao/historico", HistoricoAsync);
@@ -359,6 +362,67 @@ public static class RotasDaApi
         return Results.Ok(new
         {
             resultados = ids.Select(id => new { fluxoId = id, resultado = porId.GetValueOrDefault(id) ?? ResultadosDaReativacao.NaoEncontrado }),
+        });
+    }
+
+    /// <summary>
+    /// O payload guardado da última coleta de um fluxo, lido da base de transações, para a busca do cliente no back-office
+    /// (RN47a). O fluxo vem do MongoDB pelo id, porque o resourceId pode ter dois-pontos. O pseudônimo não sai nem vai para log.
+    /// </summary>
+    private static async Task<IResult> RegistrosAsync(HttpContext contexto, IFluxosDaOperacao fluxos, ILeituraDaBaseDeTransacoes baseDeTransacoes, string? id, string? limite)
+    {
+        var erros = new List<ErroDeCampo>();
+        if (string.IsNullOrWhiteSpace(id))
+        {
+            erros.Add(new("id", "o id do fluxo é obrigatório."));
+        }
+
+        var quantos = LimitePadraoDosRegistros;
+        if (limite is not null && !(int.TryParse(limite, NumberStyles.None, CultureInfo.InvariantCulture, out quantos) && quantos is >= 1 and <= LimiteMaximoDosRegistros))
+        {
+            erros.Add(new("limite", $"o limite vai de 1 a {LimiteMaximoDosRegistros}."));
+        }
+
+        if (erros.Count > 0)
+        {
+            // O mesmo formato de erro por campo das outras rotas, com o 400 do contrato desta rota.
+            var invalido = new ValorInvalidoException(erros);
+            return Problemas.Criar(contexto, StatusCodes.Status400BadRequest, "Pedido inválido", invalido.Message, invalido.Erros);
+        }
+
+        var encontrados = await fluxos.ListarAsync(new FiltroDeFluxos(Ids: [id!]), 1, contexto.RequestAborted).ConfigureAwait(false);
+        var fluxo = encontrados.Count > 0 ? encontrados[0] : throw new NaoEncontradoException("o fluxo não existe.");
+        UltimaColetaGuardada ultima;
+        try
+        {
+            ultima = await baseDeTransacoes.UltimaColetaAsync(
+                new RecursoNaBase(fluxo.Transmissora, fluxo.Familia, fluxo.Fluxo, fluxo.ResourceId ?? string.Empty), quantos, contexto.RequestAborted).ConfigureAwait(false);
+        }
+        catch (HttpRequestException erro)
+        {
+            throw new IndisponivelException("a base de transações não respondeu.", erro);
+        }
+        catch (TaskCanceledException erro) when (!contexto.RequestAborted.IsCancellationRequested)
+        {
+            throw new IndisponivelException("a base de transações não respondeu.", erro);
+        }
+
+        if (ultima.Desligada)
+        {
+            throw new IndisponivelException("a base de transações está desligada neste ambiente");
+        }
+
+        return Results.Ok(new
+        {
+            fluxoId = fluxo.Id,
+            transmissora = fluxo.Transmissora,
+            familia = fluxo.Familia,
+            fluxo = fluxo.Fluxo,
+            resourceId = fluxo.ResourceId,
+            coletadoEm = Data(ultima.ColetadoEm),
+            correlationId = ultima.CorrelationId,
+            total = ultima.Total,
+            registros = ultima.Registros.Select(r => new { pagina = r.Pagina, registro = Json(r.RegistroJson) }),
         });
     }
 

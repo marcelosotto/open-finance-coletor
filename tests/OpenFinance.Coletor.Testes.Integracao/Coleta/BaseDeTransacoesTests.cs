@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using OpenFinance.Coletor.Coleta;
 using OpenFinance.Coletor.Coleta.Execucao;
+using OpenFinance.Coletor.Coleta.Operacao;
 using OpenFinance.Coletor.Infra.Coleta;
 using OpenFinance.Coletor.Testes.Compartilhado;
 using OpenFinance.Coletor.Testes.Compartilhado.Coleta;
@@ -140,6 +141,62 @@ public sealed class BaseDeTransacoesTests(ClickHouseFixture clickhouse) : IClass
 
         Assert.False(desligada.Ligada);
         Assert.Equal(string.Empty, BaseDeTransacoesClickHouse.Linhas(Pagina(DateTimeOffset.UtcNow) with { Corpo = Encoding.UTF8.GetBytes("""{"meta":{}}""") }));
+    }
+
+    [Fact]
+    public async Task A_leitura_traz_a_ultima_coleta_do_recurso_pela_pagina_e_ignora_a_mais_antiga()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var banco = $"t{Guid.NewGuid():N}";
+        var (baseDeTransacoes, _, medidas, metricas, cliente) = Criar(banco);
+        using (medidas)
+        using (metricas)
+        using (cliente)
+        {
+            await baseDeTransacoes.CriarAsync(ct);
+            var agora = new DateTimeOffset(2026, 12, 2, 14, 22, 47, 578, TimeSpan.Zero);
+            // O resourceId com dois-pontos, barra invertida e aspas chega igual pelos parâmetros da consulta.
+            const string recurso = "urn:hml:p-c0x0\\'x";
+            PaginaColetada Fatura(string correlationId, int pagina, DateTimeOffset em, string resourceId = recurso) =>
+                new("bbbbbbbb-2222-4222-8222-222222222222", "cartao", "faturas", resourceId, "hash-do-cliente", "local-1", correlationId, pagina, em,
+                    Encoding.UTF8.GetBytes($$"""{"data":[{"billId":"{{correlationId}}-{{pagina}}-a"},{"billId":"{{correlationId}}-{{pagina}}-b"}]}"""));
+
+            await baseDeTransacoes.GravarAsync(Fatura("corr-antiga", 1, agora.AddDays(-1)), ct);
+            await baseDeTransacoes.GravarAsync(Fatura("corr-nova", 2, agora), ct);
+            await baseDeTransacoes.GravarAsync(Fatura("corr-nova", 1, agora.AddSeconds(-3)), ct);
+            await baseDeTransacoes.GravarAsync(Fatura("corr-de-outro", 1, agora.AddHours(1), "outro-recurso"), ct);
+
+            var ultima = await baseDeTransacoes.UltimaColetaAsync(new RecursoNaBase("bbbbbbbb-2222-4222-8222-222222222222", "cartao", "faturas", recurso), 3, ct);
+            var todos = await baseDeTransacoes.UltimaColetaAsync(new RecursoNaBase("bbbbbbbb-2222-4222-8222-222222222222", "cartao", "faturas", recurso), 200, ct);
+
+            Assert.False(ultima.Desligada);
+            Assert.Equal("corr-nova", ultima.CorrelationId);
+            Assert.Equal(agora, ultima.ColetadoEm);
+            Assert.Equal(4, ultima.Total);
+            Assert.Equal([1, 1, 2], ultima.Registros.Select(r => r.Pagina));
+            Assert.Equal(4, todos.Registros.Count);
+            Assert.All(todos.Registros, r => Assert.Contains("corr-nova", r.RegistroJson, StringComparison.Ordinal));
+            Assert.Equal(["corr-nova-2-a", "corr-nova-2-b"], todos.Registros.Where(r => r.Pagina == 2).Select(r => System.Text.Json.Nodes.JsonNode.Parse(r.RegistroJson)!["billId"]!.GetValue<string>()).Order());
+        }
+    }
+
+    [Fact]
+    public async Task A_leitura_sem_registro_do_recurso_vem_vazia()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var banco = $"t{Guid.NewGuid():N}";
+        var (baseDeTransacoes, _, medidas, metricas, cliente) = Criar(banco);
+        using (medidas)
+        using (metricas)
+        using (cliente)
+        {
+            await baseDeTransacoes.CriarAsync(ct);
+            await baseDeTransacoes.GravarAsync(Pagina(DateTimeOffset.UtcNow), ct);
+
+            var ultima = await baseDeTransacoes.UltimaColetaAsync(new RecursoNaBase("bbbbbbbb-2222-4222-8222-222222222222", "contas", "transacoes", "conta-2"), 50, ct);
+
+            Assert.Same(UltimaColetaGuardada.SemRegistro, ultima);
+        }
     }
 
     private async Task<string> ConsultarAsync(string consulta)
