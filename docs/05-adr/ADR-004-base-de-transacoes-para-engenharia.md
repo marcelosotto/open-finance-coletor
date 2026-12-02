@@ -43,3 +43,17 @@ O usuário decidiu que existe uma base de transações. O time de engenharia de 
   - **Pelo Redpanda**, com o Kafka engine e uma view materializada: é durável e separa as pontas, mas traz tópico e infraestrutura novos para uma base que fica desligada em produção até o jurídico decidir ([Q12](../07-gerenciamento/perguntas.md#q12)). Vale rever se a base virar dado de produção.
   - **Tabela Buffer:** é a forma antiga de fazer o mesmo, e o ClickHouse recomenda o insert assíncrono no lugar dela.
 - **Consequência:** cada página espera até cerca de 200 ms pelo lote, o que é pouco perto da resposta da transmissora. Continua uma requisição HTTP por página.
+
+## Revisão de 02/12/2026: leitura do payload pelo back-office
+- **Contexto:** a base era só para a análise do time de engenharia, e nenhum outro módulo a lia. O dono do produto decidiu que a busca do cliente do back-office mostra o payload guardado, na ordem produto, recurso e payload, para o atendimento e a engenharia verem o que a transmissora devolveu sem abrir o ClickHouse.
+- **Decisão:** a API de operação ganha `GET /api/v1/fluxos/registros?id={fluxoId}&limite={n}` ([RN47a](../01-requisitos/regras-de-negocio.md#rn47a)).
+  - A rota acha o fluxo no MongoDB pelo `fluxoId`, porque o `resourceId` pode ter dois-pontos, e lê na base a **última coleta** do recurso: o `correlationId` com o maior `coletadoEm` para a transmissora, a família, o fluxo e o `resourceId`.
+  - A resposta traz os registros dessa coleta pela página, até o limite (padrão 50, até 200), o total deles, o `coletadoEm` e o `correlationId`. O registro sai como objeto JSON.
+  - A leitura vai pela mesma interface HTTP da gravação, com os valores como parâmetros de consulta do ClickHouse, nunca colados na SQL. O pseudônimo do cliente não é lido, não sai na resposta e não vai para log.
+  - Com a base desligada, a rota responde 503 ("a base de transações está desligada neste ambiente"). Fluxo inexistente responde 404. Uma falha do ClickHouse responde 503.
+  - A tabela continua criada pelo papel `coleta`. Uma instância só com o papel `operacao` lê a mesma tabela.
+- **Produção:** continua valendo a base **desligada por configuração** até o jurídico responder a [Q12](../07-gerenciamento/perguntas.md#q12). A Q12 passa a incluir esse acesso de leitura pelo back-office.
+- **Alternativas consideradas:**
+  - **O BFF lê o ClickHouse direto:** espalha a credencial e a forma da tabela para outro módulo, e a regra de "última coleta" ficaria fora do Coletor.
+  - **Guardar o último payload no documento do fluxo no MongoDB:** duplica o dado pessoal numa base sem TTL de retenção e cresce o documento que a agenda lê a cada coleta.
+- **Consequência:** a base deixa de ser lida só pela engenharia. O acesso de leitura entra na revisão do jurídico e na varredura de privacidade ([RNF08](../01-requisitos/requisitos.md#rnf08)).

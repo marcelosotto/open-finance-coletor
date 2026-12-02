@@ -1,13 +1,14 @@
 openapi: 3.1.0
 info:
   title: API de operação do Coletor
-  version: 0.5.0
+  version: 0.6.0
   summary: Consulta e configuração do Coletor, chamada pelo BFF do back-office e pelas ferramentas do próprio Coletor. Roda no papel operacao.
   description: |
     Specs 008 e 009. A 0.3.0 (spec 009) lista os fluxos em qualquer estado, traz o motivo de
     cada fluxo e acrescenta o resumo dos fluxos por transmissora. A 0.4.0 (agenda da coleta) traz a periodicidade de
     cada fluxo, os filtros atrasados, consentId e resourceId e a ordem pela próxima coleta. A 0.5.0 traz os fluxos de todas as
-    famílias que aparecem na API de Recursos (FamiliaDoFluxo e NomeDoFluxo). As regras comuns, as decisões sobre cada pedido do back-office e os
+    famílias que aparecem na API de Recursos (FamiliaDoFluxo e NomeDoFluxo). A 0.6.0 traz o payload guardado da última
+    coleta de um fluxo, lido da base de transações (GET /api/v1/fluxos/registros, RN47a). As regras comuns, as decisões sobre cada pedido do back-office e os
     perfis estão em docs/01-requisitos/api-de-operacao.md.
 
     - Autenticação de serviço: mTLS interno ou token de serviço. No ambiente local, um token de teste fixo. Sem token, 401 (NaoAutenticado).
@@ -169,6 +170,39 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ResumoDosFluxos' }
+        '503': { $ref: '#/components/responses/Problema' }
+  /api/v1/fluxos/registros:
+    get:
+      tags: [Fluxos]
+      operationId: lerRegistrosDoFluxo
+      summary: O payload guardado da última coleta de um fluxo (RN47a, ADR-004)
+      description: |
+        Lido da base de transações, para a busca do cliente no back-office (produto, recurso e payload). A última coleta
+        é o correlationId com o maior coletadoEm do fluxo (transmissora, família, fluxo e resourceId). Os registros dela
+        vêm pela página, até o limite; total conta todos os registros dela. Sem registro guardado, coletadoEm e
+        correlationId vêm null, total 0 e registros vazio. O pseudônimo do cliente nunca sai. Com a base desligada por
+        configuração (padrão em produção até a Q12), responde 503.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/Usuario'
+        - $ref: '#/components/parameters/Perfil'
+        - name: id
+          in: query
+          required: true
+          description: O fluxoId, como em fluxos[].fluxoId da consulta de consentimentos (transmissora:familia:resourceId:fluxo).
+          schema: { type: string }
+        - name: limite
+          in: query
+          description: Quantos registros da última coleta. Fora de 1 a 200, ou sem ser número, responde 400 com o campo limite.
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+      responses:
+        '200':
+          description: Registros da última coleta
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RegistrosDoFluxo' }
+        '400': { $ref: '#/components/responses/Problema' }
+        '404': { $ref: '#/components/responses/Problema' }
         '503': { $ref: '#/components/responses/Problema' }
   /api/v1/fluxos/reativacoes:
     post:
@@ -591,6 +625,26 @@ components:
         atualizadoEm: { type: string, format: date-time }
         totais: { $ref: '#/components/schemas/ContagemDeFluxos' }
         itens: { type: array, items: { $ref: '#/components/schemas/ResumoDaTransmissora' } }
+    RegistrosDoFluxo:
+      type: object
+      required: [fluxoId, transmissora, familia, fluxo, resourceId, coletadoEm, correlationId, total, registros]
+      properties:
+        fluxoId: { type: string }
+        transmissora: { type: string, format: uuid }
+        familia: { $ref: '#/components/schemas/FamiliaDoFluxo' }
+        fluxo: { $ref: '#/components/schemas/NomeDoFluxo' }
+        resourceId: { type: [string, 'null'] }
+        coletadoEm: { type: [string, 'null'], format: date-time, description: 'O coletadoEm da última coleta; null sem registro.' }
+        correlationId: { type: [string, 'null'], description: 'O correlationId da última coleta; null sem registro.' }
+        total: { type: integer, description: 'Todos os registros da última coleta, mesmo os que passam do limite.' }
+        registros:
+          type: array
+          items:
+            type: object
+            required: [pagina, registro]
+            properties:
+              pagina: { type: integer, minimum: 1 }
+              registro: { type: object, description: 'O item de data[] como veio da transmissora.' }
     RegistroDeAuditoria:
       type: object
       properties:

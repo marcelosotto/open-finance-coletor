@@ -1,6 +1,6 @@
 # API de operação
 
-> **Versão 0.5.0, de todas as famílias da coleta** (a 0.4.0 trouxe a agenda da coleta, a 0.3.0 veio da spec 009, e a 0.2.0, da spec 008). É a API de consulta e configuração do Coletor. O contrato está em [OpenAPI 3.1](../../openapi/coletor-operacao.yaml), com Swagger UI em `/swagger`.
+> **Versão 0.6.0, com o payload da última coleta** (a 0.5.0 trouxe todas as famílias da coleta, a 0.4.0 trouxe a agenda da coleta, a 0.3.0 veio da spec 009, e a 0.2.0, da spec 008). É a API de consulta e configuração do Coletor. O contrato está em [OpenAPI 3.1](../../openapi/coletor-operacao.yaml), com Swagger UI em `/swagger`.
 
 Relacionados: [regras de negócio](regras-de-negocio.md#api-de-operação) · [contrato de envio](contrato-de-envio.md) · [modelo de dados](../04-dados/modelo-de-dados.md) · [operação](../08-operacao/README.md) · [ADR-009](../05-adr/ADR-009-componente-de-pseudonimo.md)
 
@@ -39,6 +39,7 @@ Prefixo `/api/v1`. "Perfil" é o perfil que o BFF usa para chamar a rota; o Cole
 | `GET /saude/series?transmissora=&de=&ate=` | Fotos por minuto para os gráficos de 24 h ([RN83](regras-de-negocio.md#rn83)). Janela de até 24 h por pedido | configuracao, engenharia | C-05 |
 | `GET /fluxos?estado=&transmissora=&familia=&atrasados=&consentId=&resourceId=&ordem=&cursor=` | Fluxos em qualquer estado, ou só os de um estado: `ativo`, `desligado`, `em_quarentena` ou `bloqueado`. Com `ordem=proximaColeta`, pela próxima coleta ([RN94](regras-de-negocio.md#rn94)) | engenharia | C-06 |
 | `GET /fluxos/resumo` | Os números dos fluxos por transmissora e por família, com os totais ([RN94](regras-de-negocio.md#rn94)) | configuracao, engenharia | C-05, C-06 |
+| `GET /fluxos/registros?id=&limite=` | O payload guardado da última coleta de um fluxo, lido da base de transações, para a busca do cliente ([RN47a](regras-de-negocio.md#rn47a)) | atendimento, engenharia | Dono do produto |
 | `POST /fluxos/reativacoes` | Reativa até 500 fluxos por `fluxoId`, com `motivo`. Resposta por fluxo, com a reativação do [UC08](casos-de-uso/README.md#uc08) ([RN55](regras-de-negocio.md#rn55)) | engenharia | C-06 |
 | `GET /auditoria?fluxoId=&cursor=` | Auditoria de um fluxo ([RN84](regras-de-negocio.md#rn84)) | engenharia | C-06 |
 | `GET /configuracao/{secao}` e `PUT /configuracao/{secao}` | Seções `fluxos`, `cota`, `filtro-mqd`, `semaforo`, `coleta` e `destinos-de-alerta` | configuracao, engenharia | C-07, C-09 |
@@ -119,6 +120,12 @@ Sem `ordem`, a lista continua por `fluxoId`. Com `ordem=proximaColeta`, ela vem 
 - `familias[]`, com os mesmos números por família.
 
 "Vencido" é o mesmo da saúde: fluxo ativo, consentimento e recurso valendo e vencimento passado ([RN81](regras-de-negocio.md#rn81), [RN94](regras-de-negocio.md#rn94)). O resumo é lido na hora, só do MongoDB, e responde também numa instância só com o papel `operacao`. Ele não traz as respostas 429, 423 e 529 nem a taxa de erro, que ficam na saúde.
+
+**Registros da última coleta (0.6.0).** `GET /fluxos/registros?id={fluxoId}&limite={n}` responde `{ fluxoId, transmissora, familia, fluxo, resourceId, coletadoEm, correlationId, total, registros[] }`, com cada item em `{ pagina, registro }` e o `registro` como objeto JSON ([RN47a](regras-de-negocio.md#rn47a)):
+- `id` é obrigatório: o `fluxoId` de `fluxos[]` da consulta de consentimentos. O Coletor acha o fluxo pelo id, sem quebrar o texto, porque o `resourceId` pode ter dois-pontos;
+- a última coleta é o `correlationId` com o maior `coletadoEm` do recurso. Os registros dela vêm pela página, até `limite` (padrão 50, de 1 a 200), e `total` conta todos. Sem registro, `coletadoEm` e `correlationId` vêm `null`, `total` 0 e `registros` vazio;
+- `id` ausente ou `limite` fora da faixa respondem **400**, com `errors[]` por campo como no 422 das outras rotas. Fluxo inexistente responde 404. Base desligada por configuração, o padrão em produção até a [Q12](../07-gerenciamento/perguntas.md#q12), ou ClickHouse fora do ar respondem 503;
+- o pseudônimo do cliente nunca sai na resposta nem vai para log.
 
 A reativação responde por fluxo:
 

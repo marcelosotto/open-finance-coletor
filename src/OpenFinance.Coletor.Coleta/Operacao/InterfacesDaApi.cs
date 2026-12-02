@@ -190,3 +190,30 @@ public interface IClassificadorDeFalhas
 {
     bool BancoIndisponivel(Exception erro);
 }
+
+/// <summary>O recurso de um fluxo na base de transações: a chave dos registros guardados de uma coleta.</summary>
+public sealed record RecursoNaBase(string Transmissora, string Familia, string Fluxo, string ResourceId);
+
+/// <summary>Um registro guardado, como veio no item de <c>data[]</c>, com a página de onde saiu.</summary>
+public sealed record RegistroGuardado(int Pagina, string RegistroJson);
+
+/// <summary>
+/// A última coleta de um recurso guardada na base de transações: o <c>correlationId</c> e a data dela, o total de
+/// registros e os primeiros pela página. Sem registro, tudo nulo e zero; com a base desligada, <see cref="Desligada"/>.
+/// </summary>
+public sealed record UltimaColetaGuardada(bool Desligada, string? CorrelationId, DateTimeOffset? ColetadoEm, long Total, IReadOnlyList<RegistroGuardado> Registros)
+{
+    public static UltimaColetaGuardada SemRegistro { get; } = new(false, null, null, 0, []);
+
+    public static UltimaColetaGuardada BaseDesligada { get; } = new(true, null, null, 0, []);
+}
+
+/// <summary>
+/// A leitura da base de transações para o back-office: o payload da última coleta de um recurso (RN47a, ADR-004). Nunca
+/// devolve o pseudônimo do cliente.
+/// </summary>
+public interface ILeituraDaBaseDeTransacoes
+{
+    /// <summary>A coleta com o maior <c>coletadoEm</c> do recurso; os registros dela pela página, até <paramref name="limite"/>.</summary>
+    Task<UltimaColetaGuardada> UltimaColetaAsync(RecursoNaBase recurso, int limite, CancellationToken cancellationToken);
+}

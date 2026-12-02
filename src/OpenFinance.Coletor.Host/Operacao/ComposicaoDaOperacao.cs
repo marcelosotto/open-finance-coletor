@@ -11,6 +11,7 @@ using OpenFinance.Coletor.Coleta.Operacao;
 using OpenFinance.Coletor.Coleta.Saude;
 using OpenFinance.Coletor.Dominio.Configuracao;
 using OpenFinance.Coletor.Host.Coleta;
+using OpenFinance.Coletor.Infra.Coleta;
 using OpenFinance.Coletor.Infra.Configuracao;
 using OpenFinance.Coletor.Infra.Fluxos;
 using OpenFinance.Coletor.Operacao.Api;
@@ -81,6 +82,7 @@ internal static class ComposicaoDaOperacao
         servicos.TryAddSingleton<IAuditoria>(sp => new AuditoriaMongo(sp.GetRequiredService<IMongoDatabase>()));
         servicos.TryAddSingleton<IConfiguracaoDeFluxosAtual>(_ => new ConfiguracaoDeFluxosFixa(fluxos.Configuracao()));
         servicos.TryAddSingleton<IReativacaoDeFluxos, ReativacaoDeFluxos>();
+        AdicionarLeituraDaBaseDeTransacoes(builder);
         servicos.TryAddSingleton<IServicoDeSecoes>(sp => new ServicoDeSecoes(
             sp.GetRequiredService<IRepositorioDeSecoes>(),
             sp.GetRequiredService<IRepositorioDaConfiguracao>(),
@@ -89,6 +91,29 @@ internal static class ComposicaoDaOperacao
             sp.GetRequiredService<ValoresIniciais>(),
             [.. operacao.CanaisDeAlerta],
             sp.GetRequiredService<TimeProvider>()));
+    }
+
+    /// <summary>
+    /// A leitura da base de transações para o back-office (RN47a). Desligada por configuração, como em produção até a
+    /// Q12, a rota responde 503. Ligada, lê pelo mesmo cliente HTTP da gravação; a tabela é criada pelo papel coleta.
+    /// </summary>
+    private static void AdicionarLeituraDaBaseDeTransacoes(WebApplicationBuilder builder)
+    {
+        var servicos = builder.Services;
+        var opcoes = builder.Configuration.GetSection(OpcoesDaBaseDeTransacoes.Secao).Get<OpcoesDaBaseDeTransacoes>() ?? new OpcoesDaBaseDeTransacoes();
+        servicos.TryAddSingleton(opcoes);
+        if (!opcoes.Ligada)
+        {
+            servicos.TryAddSingleton<ILeituraDaBaseDeTransacoes, BaseDeTransacoesDesligada>();
+            return;
+        }
+
+        if (!servicos.Any(s => s.ServiceType == typeof(BaseDeTransacoesClickHouse)))
+        {
+            servicos.AddHttpClient<BaseDeTransacoesClickHouse>();
+        }
+
+        servicos.TryAddSingleton<ILeituraDaBaseDeTransacoes>(sp => sp.GetRequiredService<BaseDeTransacoesClickHouse>());
     }
 
     /// <summary>A portaria, o contrato, a Swagger UI e as rotas, no papel <c>operacao</c>.</summary>

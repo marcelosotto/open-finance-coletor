@@ -339,7 +339,8 @@ public sealed class RepositorioDeFluxosMongo(IMongoDatabase banco) : IRepositori
             Texto(d, "motivo"),
             d.GetValue("falhasSeguidas", 0).ToInt32(),
             Texto(d, "ultimoCodigoDeErro"),
-            Texto(d, "ultimoDesfecho")));
+            Texto(d, "ultimoDesfecho"),
+            Texto(d, "resourceId")));
     }
 
     public async Task<bool> ReativarAsync(string id, string estadoEsperado, string estadoNovo, DateTimeOffset agora, CancellationToken cancellationToken)

@@ -42,7 +42,8 @@ public sealed record FluxoDaOperacao(
     string? Motivo,
     int FalhasSeguidas,
     string? UltimoCodigoDeErro,
-    string? UltimoDesfecho);
+    string? UltimoDesfecho,
+    string? ResourceId = null);
 
 /// <summary>Os fluxos para a operação: listar e reativar com gravação condicional ao estado (FR-011, FR-015).</summary>
 public interface IFluxosDaOperacao
