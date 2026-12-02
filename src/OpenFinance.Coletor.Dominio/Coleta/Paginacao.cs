@@ -29,6 +29,35 @@ public sealed record ResumoDaPagina(int Registros, IReadOnlyList<string> Identif
 /// <summary>Lê uma página da resposta oficial (RN46): <c>data</c>, <c>meta.totalRecords</c>, <c>meta.totalPages</c> e <c>links.next</c>.</summary>
 public static class LeituraDaPagina
 {
+    /// <summary>O código de erro de uma resposta 2XX sem <c>data</c>.</summary>
+    public const string RespostaSemDados = "resposta_sem_dados";
+
+    /// <summary>
+    /// Se a resposta 2XX serve como página: um JSON com <c>data</c> lista ou objeto, como no 200 de todos os contratos
+    /// de dados. O 202 sem corpo da API de Recursos ("Requisição foi recebida") e um corpo fora do formato não servem
+    /// (RN46a).
+    /// </summary>
+    public static bool TemDados(ReadOnlySpan<byte> corpo)
+    {
+        if (corpo.IsEmpty)
+        {
+            return false;
+        }
+
+        try
+        {
+            var leitor = new Utf8JsonReader(corpo);
+            using var documento = JsonDocument.ParseValue(ref leitor);
+            return documento.RootElement.ValueKind == JsonValueKind.Object
+                && documento.RootElement.TryGetProperty("data", out var dados)
+                && dados.ValueKind is JsonValueKind.Array or JsonValueKind.Object;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
     public static ResumoDaPagina Ler(JsonElement raiz, string campoDoId)
     {
         var identificadores = new List<string>();

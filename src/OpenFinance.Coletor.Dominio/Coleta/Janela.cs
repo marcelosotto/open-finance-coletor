@@ -32,8 +32,24 @@ public static class RotasDaColeta
         ["cartao:transacoes"] = new("credit-cards-accounts", "/accounts/{creditCardAccountId}/transactions", "creditCardAccountId", "/accounts/{creditCardAccountId}/transactions-current", "fromTransactionDate", "toTransactionDate", true, "transactionId"),
         ["cartao:faturas"] = new("credit-cards-accounts", "/accounts/{creditCardAccountId}/bills", "creditCardAccountId", null, "fromDueDate", "toDueDate", true, "billId"),
         ["emprestimo:pagamentos"] = new("loans", "/contracts/{contractId}/payments", "contractId", null, null, null, false, "paymentId"),
+        ["financiamento:pagamentos"] = new("financings", "/contracts/{contractId}/payments", "contractId", null, null, null, false, "paymentId"),
+        ["adiantamento_a_depositantes:pagamentos"] = new("unarranged-accounts-overdraft", "/contracts/{contractId}/payments", "contractId", null, null, null, false, "paymentId"),
+        ["direitos_creditorios:pagamentos"] = new("invoice-financings", "/contracts/{contractId}/payments", "contractId", null, null, null, false, "paymentId"),
+        ["cambio:eventos"] = new("exchanges", "/operations/{operationId}/events", "operationId", null, null, null, true, "eventSequenceNumber"),
+        ["renda_fixa_bancaria:transacoes"] = Investimento("bank-fixed-incomes", "fromTransactionDate", "toTransactionDate"),
+        ["renda_fixa_credito:transacoes"] = Investimento("credit-fixed-incomes", "fromTransactionDate", "toTransactionDate"),
+        ["renda_variavel:transacoes"] = Investimento("variable-incomes", "fromTransactionDate", "toTransactionDate"),
+        ["tesouro_direto:transacoes"] = Investimento("treasure-titles", "fromTransactionDate", "toTransactionDate"),
+        ["fundos:transacoes"] = Investimento("funds", "fromTransactionConversionDate", "toTransactionConversionDate"),
         ["recursos:recursos"] = new("resources", "/resources", null, null, null, null, true, "resourceId"),
     };
+
+    /// <summary>
+    /// As transações de um investimento: <c>/transactions</c> e <c>/transactions-current</c> (D-6), com o par de datas
+    /// do contrato da família e a paginação oficial.
+    /// </summary>
+    private static RotaDoFluxo Investimento(string api, string filtroDe, string filtroAte) =>
+        new(api, "/investments/{investmentId}/transactions", "investmentId", "/investments/{investmentId}/transactions-current", filtroDe, filtroAte, true, "transactionId");
 
     /// <summary>A rota da família e do fluxo, ou nula para um fluxo fora da tabela.</summary>
     public static RotaDoFluxo? Para(string familia, string fluxo) => Rotas.GetValueOrDefault($"{familia}:{fluxo}");

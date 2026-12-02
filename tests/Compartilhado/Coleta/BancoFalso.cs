@@ -19,7 +19,7 @@ internal sealed record RequisicaoRecebida(string ConsentId, string Caminho, stri
 
 /// <summary>
 /// O proxy do fornecedor e os bancos, em memória, no formato do proxy do Simulator (research R13):
-/// <c>/proxy/{consentId}/open-banking/...</c>. Responde transações, faturas, pagamentos e recursos com paginação; o
+/// <c>/proxy/{consentId}/open-banking/...</c>. Responde transações, faturas, pagamentos, eventos de câmbio e recursos com paginação; o
 /// <c>links.next</c> aponta para o endereço do banco (<c>/banco-estavel/open-banking/...</c>), como no Simulator.
 /// Falhas programadas por página simulam 429, 423, 529, 5xx, 401, 422 de chave e timeout.
 /// </summary>
@@ -133,7 +133,9 @@ internal sealed class BancoFalso : IAsyncDisposable
         var tamanho = Math.Min(MaximoPorPagina, int.TryParse(consulta["page-size"], CultureInfo.InvariantCulture, out var t) ? t : 25);
         var recursos = rota.EndsWith("/resources", StringComparison.Ordinal);
         var total = recursos ? Recursos.Count : Registros;
-        var campo = rota.EndsWith("/bills", StringComparison.Ordinal) ? "billId" : recursos ? "resourceId" : "transactionId";
+        var campo = rota.EndsWith("/bills", StringComparison.Ordinal) ? "billId"
+            : rota.EndsWith("/events", StringComparison.Ordinal) ? "eventSequenceNumber"
+            : recursos ? "resourceId" : "transactionId";
         var dados = new JsonArray();
         for (var i = (pagina - 1) * tamanho; i < Math.Min(total, pagina * tamanho); i++)
         {

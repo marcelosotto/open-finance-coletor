@@ -46,6 +46,20 @@ public class ColetaTests
         Assert.Throws<ArgumentNullException>(() => CalculoDaJanela.Calcular(null!, null, Hoje));
     }
 
+    [Theory]
+    [InlineData("{\"data\":[],\"links\":{},\"meta\":{}}", true)]
+    [InlineData("{\"data\":{\"paidInstalments\":3}}", true)]
+    [InlineData("", false)]
+    [InlineData("não é json", false)]
+    [InlineData("[]", false)]
+    [InlineData("{\"links\":{}}", false)]
+    [InlineData("{\"data\":null}", false)]
+    [InlineData("{\"data\":\"x\"}", false)]
+    public void So_um_json_com_data_serve_como_pagina(string corpo, bool serve)
+    {
+        Assert.Equal(serve, LeituraDaPagina.TemDados(System.Text.Encoding.UTF8.GetBytes(corpo)));
+    }
+
     [Fact]
     public void O_dia_de_hoje_e_o_de_brasilia()
     {

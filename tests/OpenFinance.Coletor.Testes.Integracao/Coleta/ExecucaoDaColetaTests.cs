@@ -89,6 +89,103 @@ public sealed class ExecucaoDaColetaTests(ContainersFixture containers) : IAsync
         Assert.Empty(_ambiente.Eventos<PaginacaoConcluida>());
     }
 
+    [Theory]
+    [InlineData("financiamento", "pagamentos", "/open-banking/financings/v2/contracts/contrato-1/payments")]
+    [InlineData("adiantamento_a_depositantes", "pagamentos", "/open-banking/unarranged-accounts-overdraft/v2/contracts/contrato-1/payments")]
+    [InlineData("direitos_creditorios", "pagamentos", "/open-banking/invoice-financings/v2/contracts/contrato-1/payments")]
+    public async Task Os_pagamentos_dos_contratos_de_credito_sao_uma_foto_sem_data_coberta(string familia, string fluxo, string caminho)
+    {
+        var resultado = await _ambiente.Execucao.ExecutarAsync(_ambiente.Transacoes(familia: familia, fluxo: fluxo, resourceId: "contrato-1"), CancellationToken.None);
+
+        Assert.Equal(DesfechoDaColeta.Sucesso, resultado.Desfecho);
+        Assert.Null(resultado.DataCoberta);
+        var unica = Assert.Single(_ambiente.Banco.Recebidas);
+        Assert.Equal(caminho, unica.Caminho);
+        Assert.Equal(string.Empty, unica.Consulta);
+        Assert.Empty(_ambiente.Eventos<PaginacaoConcluida>());
+        Assert.All(_ambiente.BaseDeTransacoes.Paginas, p => Assert.Equal(familia, p.Familia));
+    }
+
+    [Fact]
+    public async Task Os_eventos_de_cambio_paginam_sem_filtro_de_data_e_sem_data_coberta()
+    {
+        _ambiente.Banco.Registros = 30;
+
+        var resultado = await _ambiente.Execucao.ExecutarAsync(
+            _ambiente.Transacoes(familia: Familias.Cambio, fluxo: "eventos", resourceId: "operacao-1"), CancellationToken.None);
+
+        Assert.Equal(DesfechoDaColeta.Sucesso, resultado.Desfecho);
+        Assert.Null(resultado.DataCoberta);
+        var primeira = _ambiente.Banco.Recebidas[0];
+        Assert.Equal("/open-banking/exchanges/v1/operations/operacao-1/events", primeira.Caminho);
+        Assert.Equal("?page-size=1000", primeira.Consulta);
+        var resumo = Assert.Single(_ambiente.Eventos<PaginacaoConcluida>());
+        Assert.Equal("/open-banking/exchanges/v1/operations/{operationId}/events", resumo.Endpoint);
+        Assert.Equal(30, resumo.Pages.Sum(p => p.Records));
+        Assert.Contains("eventSequenceNumber-0", resumo.Pages[0].RecordIds);
+    }
+
+    [Theory]
+    [InlineData("renda_fixa_bancaria", "bank-fixed-incomes", "fromTransactionDate", "toTransactionDate")]
+    [InlineData("renda_fixa_credito", "credit-fixed-incomes", "fromTransactionDate", "toTransactionDate")]
+    [InlineData("renda_variavel", "variable-incomes", "fromTransactionDate", "toTransactionDate")]
+    [InlineData("tesouro_direto", "treasure-titles", "fromTransactionDate", "toTransactionDate")]
+    [InlineData("fundos", "funds", "fromTransactionConversionDate", "toTransactionConversionDate")]
+    public async Task As_transacoes_de_investimento_andam_pela_data_coberta(string familia, string api, string de, string ate)
+    {
+        var inicial = await _ambiente.Execucao.ExecutarAsync(
+            _ambiente.Transacoes(familia: familia, resourceId: "investimento-1"), CancellationToken.None);
+        var primeira = _ambiente.Banco.Recebidas[0];
+        _ambiente.Banco.Limpar();
+        var rotina = await _ambiente.Execucao.ExecutarAsync(
+            _ambiente.Transacoes(Hoje.AddDays(-2), familia, resourceId: "investimento-1"), CancellationToken.None);
+
+        Assert.Equal(DesfechoDaColeta.Sucesso, inicial.Desfecho);
+        Assert.Equal(Hoje, inicial.DataCoberta);
+        Assert.Equal($"/open-banking/{api}/v1/investments/investimento-1/transactions", primeira.Caminho);
+        Assert.Contains($"{de}={Hoje.AddMonths(-12):yyyy-MM-dd}&{ate}={Hoje:yyyy-MM-dd}&page-size=1000", primeira.Consulta, StringComparison.Ordinal);
+        Assert.Equal(DesfechoDaColeta.Sucesso, rotina.Desfecho);
+        Assert.Equal(Hoje, rotina.DataCoberta);
+        Assert.Equal($"/open-banking/{api}/v1/investments/investimento-1/transactions-current", _ambiente.Banco.Recebidas[0].Caminho);
+        Assert.Contains($"{de}={Hoje.AddDays(-2):yyyy-MM-dd}", _ambiente.Banco.Recebidas[0].Consulta, StringComparison.Ordinal);
+        Assert.Contains(_ambiente.Eventos<PaginacaoConcluida>(), r => r.Endpoint == $"/open-banking/{api}/v1/investments/{{investmentId}}/transactions-current");
+    }
+
+    [Fact]
+    public async Task O_202_sem_corpo_da_api_de_recursos_e_falha_e_nao_apaga_os_recursos()
+    {
+        _ambiente.Banco.Recursos.Add(("ACCOUNT", "conta-mariana-1", "AVAILABLE"));
+        var recursos = _ambiente.Transacoes(familia: Familias.Recursos, fluxo: Familias.Recursos, resourceId: "urn:bancoestavel:MARIANA01");
+        Assert.Equal(DesfechoDaColeta.Sucesso, (await _ambiente.Execucao.ExecutarAsync(recursos, CancellationToken.None)).Desfecho);
+        _ambiente.Banco.Falhar(1, new FalhaProgramada(202, Corpo: string.Empty));
+
+        var resultado = await _ambiente.Execucao.ExecutarAsync(recursos, CancellationToken.None);
+
+        Assert.Equal(DesfechoDaColeta.FalhaTransitoria, resultado.Desfecho);
+        Assert.Equal("202", resultado.CodigoDeErro);
+        Assert.NotNull(resultado.ProximoVencimento);
+        var fluxo = await _ambiente.Coleta.FluxoAsync($"{_ambiente.Transmissora}:contas:conta-mariana-1:transacoes");
+        Assert.True(fluxo["recursoDisponivel"].AsBoolean);
+        Assert.Equal("ativo", fluxo["estado"].AsString);
+    }
+
+    [Theory]
+    [InlineData(200, "{\"links\":{\"self\":\"x\"},\"meta\":{}}", "resposta_sem_dados")]
+    [InlineData(200, "não é json", "resposta_sem_dados")]
+    [InlineData(204, "", "204")]
+    public async Task Um_2xx_sem_data_nao_avanca_a_data_coberta(int status, string corpo, string codigo)
+    {
+        _ambiente.Banco.Falhar(1, new FalhaProgramada(status, Corpo: corpo));
+
+        var resultado = await _ambiente.Execucao.ExecutarAsync(_ambiente.Transacoes(Hoje.AddDays(-1)), CancellationToken.None);
+
+        Assert.Equal(DesfechoDaColeta.FalhaTransitoria, resultado.Desfecho);
+        Assert.Equal(codigo, resultado.CodigoDeErro);
+        Assert.Null(resultado.DataCoberta);
+        Assert.Empty(_ambiente.Eventos<PaginacaoConcluida>());
+        Assert.Empty(_ambiente.BaseDeTransacoes.Paginas);
+    }
+
     [Fact]
     public async Task O_fluxo_recursos_chama_a_api_de_recursos_e_aplica_o_resultado()
     {

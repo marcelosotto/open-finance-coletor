@@ -40,7 +40,7 @@ A severidade vira um dos três níveis da plataforma ([RN89](../01-requisitos/re
 | Teto da coleta na cota | 20% da cota mensal | [RN34](../01-requisitos/regras-de-negocio.md#rn34) |
 | Parada pelo total | 70% da cota mensal, somando a coleta e os produtos | [RN34](../01-requisitos/regras-de-negocio.md#rn34), [RN35](../01-requisitos/regras-de-negocio.md#rn35) |
 | Filtro do MQD | `GET`, 2XX, corpo não vazio, endpoint conhecido | [RN74](../01-requisitos/regras-de-negocio.md#rn74) |
-| Famílias da coleta | Transações, faturas e pagamentos | [RN12](../01-requisitos/regras-de-negocio.md#rn12) |
+| Famílias da coleta | Todas as da API de Recursos: transações (Contas, Cartão e investimentos), faturas, pagamentos dos contratos de crédito e eventos de câmbio | [RN12](../01-requisitos/regras-de-negocio.md#rn12) |
 | Timeout | 15 s, registrado como 408 | [RN39](../01-requisitos/regras-de-negocio.md#rn39) |
 | Teto de paginação | 50 min | [RN42](../01-requisitos/regras-de-negocio.md#rn42) |
 | Repetições por página | 3 | [RN44](../01-requisitos/regras-de-negocio.md#rn44) |

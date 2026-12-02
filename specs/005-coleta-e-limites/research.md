@@ -76,7 +76,7 @@ Cada decisão traz o motivo e as alternativas. Nenhum ponto ficou como "NEEDS CL
   - **Repetição:** 5xx, timeout ou erro de rede repetem a mesma URL até 3 vezes, com espera de 1, 2 e 4 s (configurável). Um 429 espera o `Retry-After` e repete sem contar como repetição. Um 422 com código de chave termina com `paginacao_recusada`.
   - **Teto:** a paginação passa de 50 minutos → encerra.
   - **Leitura:** cada página é lida inteira, com teto de 16 MB. Com o tamanho oficial de 1000 registros, isso dá poucos MB, e a memória não cresce com o número de páginas ([RNF07](../../docs/01-requisitos/requisitos.md#rnf07)).
-  - **Resumo:** o `paginacao.concluida` leva as páginas, os registros e os identificadores. O identificador de cada família é `transactionId`, `billId` ou `paymentId`, conforme o contrato.
+  - **Resumo:** o `paginacao.concluida` leva as páginas, os registros e os identificadores. O identificador de cada família é `transactionId`, `billId`, `paymentId` ou `eventSequenceNumber` (Câmbio), conforme o contrato.
 - **Motivo:** [RN40](../../docs/01-requisitos/regras-de-negocio.md#rn40) a [RN46](../../docs/01-requisitos/regras-de-negocio.md#rn46).
 
 ## R9. Janela e rotas
@@ -89,10 +89,17 @@ Cada decisão traz o motivo e as alternativas. Nenhum ponto ficou como "NEEDS CL
   | `cartao:transacoes` | `/open-banking/credit-cards-accounts/{v}/accounts/{creditCardAccountId}/transactions` | `fromTransactionDate` / `toTransactionDate` | `/transactions-current` |
   | `cartao:faturas` | `.../accounts/{creditCardAccountId}/bills` | `fromDueDate` / `toDueDate` | — |
   | `emprestimo:pagamentos` | `/open-banking/loans/{v}/contracts/{contractId}/payments` | — (foto) | — |
+  | `financiamento:pagamentos` | `/open-banking/financings/{v}/contracts/{contractId}/payments` | — (foto) | — |
+  | `adiantamento_a_depositantes:pagamentos` | `/open-banking/unarranged-accounts-overdraft/{v}/contracts/{contractId}/payments` | — (foto) | — |
+  | `direitos_creditorios:pagamentos` | `/open-banking/invoice-financings/{v}/contracts/{contractId}/payments` | — (foto) | — |
+  | `cambio:eventos` | `/open-banking/exchanges/{v}/operations/{operationId}/events` | — (foto paginada) | — |
+  | `renda_fixa_bancaria:transacoes`, `renda_fixa_credito:transacoes`, `renda_variavel:transacoes`, `tesouro_direto:transacoes` | `/open-banking/{api}/{v}/investments/{investmentId}/transactions` | `fromTransactionDate` / `toTransactionDate` | `/transactions-current` |
+  | `fundos:transacoes` | `/open-banking/funds/{v}/investments/{investmentId}/transactions` | `fromTransactionConversionDate` / `toTransactionConversionDate` | `/transactions-current` |
   | `recursos:recursos` | `/open-banking/resources/{v}/resources` | — | — |
 
   - **Versão:** é a maior do catálogo para a API, tirando as desligadas em `Coletor:Coleta:VersoesDesligadas` ([RN92](../../docs/01-requisitos/regras-de-negocio.md#rn92)).
   - **Datas:** são do dia, no fuso de Brasília.
+  - **Famílias de 01/12/2026:** Financiamento, Adiantamento a Depositantes, Direitos Creditórios Descontados, Câmbio e os cinco investimentos entraram pelos contratos fixados no `specs.lock.json` (financings 2.4.0, unarranged-accounts-overdraft 2.5.0, invoice-financings 2.4.0, exchanges 1.1.0, bank-fixed-incomes 1.1.0, credit-fixed-incomes 1.1.0, variable-incomes 1.3.0, treasure-titles 1.1.0 e funds 1.1.0). Os pagamentos só têm o `contractId`, sem datas nem paginação; os eventos de câmbio têm `page`, `page-size` e `pagination-key`, sem datas; as transações de investimento têm o par de datas e a variante `/transactions-current` de D-6, como Contas.
 - **Motivo:** [RN13](../../docs/01-requisitos/regras-de-negocio.md#rn13) a [RN15](../../docs/01-requisitos/regras-de-negocio.md#rn15) e a tabela de fluxos.
 
 ## R10. Base de transações

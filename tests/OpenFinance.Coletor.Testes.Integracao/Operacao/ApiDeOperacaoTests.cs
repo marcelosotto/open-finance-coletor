@@ -10,6 +10,8 @@ using OpenFinance.Coletor.Coleta.Configuracao;
 using OpenFinance.Coletor.Coleta.Consentimentos;
 using OpenFinance.Coletor.Coleta.Saude;
 using OpenFinance.Coletor.Dominio.Consentimentos;
+using OpenFinance.Coletor.Dominio.Fluxos;
+using OpenFinance.Coletor.Infra.Fluxos;
 using OpenFinance.Coletor.Infra.Saude;
 using OpenFinance.Coletor.Operacao.Api;
 using OpenFinance.Coletor.Testes.Integracao.Infraestrutura;
@@ -152,6 +154,71 @@ public sealed class ConsultaDeConsentimentosTests(ContainersFixture containers)
         Assert.Null(fluxo["motivo"]);
         Assert.Null(resposta.Corpo!["proximoCursor"]);
         Assert.DoesNotContain(ambiente.Logs.Registros, r => r.Mensagem.Contains(AmbienteDaApi.Hash('a'), StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task O_consentimento_com_todas_as_familias_traz_um_fluxo_de_cada_familia()
+    {
+        await using var ambiente = new AmbienteDaApi(containers);
+        (string Tipo, string Id)[] recursos =
+        [
+            ("ACCOUNT", "conta-1"), ("CREDIT_CARD_ACCOUNT", "cartao-1"), ("LOAN", "emprestimo-1"), ("FINANCING", "financiamento-1"),
+            ("UNARRANGED_ACCOUNT_OVERDRAFT", "adiantamento-1"), ("INVOICE_FINANCING", "direitos-1"), ("EXCHANGE", "cambio-1"),
+            ("BANK_FIXED_INCOME", "rfb-1"), ("CREDIT_FIXED_INCOME", "rfc-1"), ("VARIABLE_INCOME", "rv-1"), ("TREASURE_TITLE", "td-1"), ("FUND", "fundo-1"),
+        ];
+        string[] permissoes =
+        [
+            "RESOURCES_READ", "ACCOUNTS_READ", "ACCOUNTS_TRANSACTIONS_READ", "CREDIT_CARDS_ACCOUNTS_READ", "CREDIT_CARDS_ACCOUNTS_TRANSACTIONS_READ",
+            "CREDIT_CARDS_ACCOUNTS_BILLS_READ", "LOANS_READ", "LOANS_PAYMENTS_READ", "FINANCINGS_READ", "FINANCINGS_PAYMENTS_READ",
+            "UNARRANGED_ACCOUNTS_OVERDRAFT_READ", "UNARRANGED_ACCOUNTS_OVERDRAFT_PAYMENTS_READ", "INVOICE_FINANCINGS_READ",
+            "INVOICE_FINANCINGS_PAYMENTS_READ", "EXCHANGES_READ", "BANK_FIXED_INCOMES_READ", "CREDIT_FIXED_INCOMES_READ",
+            "VARIABLE_INCOMES_READ", "TREASURE_TITLES_READ", "FUNDS_READ",
+        ];
+        await ambiente.Banco.GetCollection<BsonDocument>("consentimentos").InsertOneAsync(
+            new BsonDocument
+            {
+                ["_id"] = "c-completo",
+                ["serverOrgId"] = AmbienteDaApi.BancoEstavel,
+                ["endpointUriPrefix"] = "http://banco.local",
+                ["estado"] = "AUTHORISED",
+                ["permissoes"] = new BsonArray(permissoes),
+                ["atualizadoEm"] = new BsonDateTime(DateTime.UtcNow),
+                ["rejection"] = BsonNull.Value,
+                ["documentHash"] = AmbienteDaApi.Hash('9'),
+                ["versaoDaChave"] = "1",
+                ["contas"] = new BsonArray(),
+                ["recursos"] = new BsonArray(recursos.Select(r => new BsonDocument { ["tipo"] = r.Tipo, ["resourceId"] = r.Id, ["status"] = "AVAILABLE" })),
+            },
+            cancellationToken: TestContext.Current.CancellationToken);
+        var consentimento = new Consentimento
+        {
+            ConsentId = "c-completo",
+            ServerOrgId = Guid.Parse(AmbienteDaApi.BancoEstavel),
+            EndpointUriPrefix = "http://banco.local",
+            Estado = EstadosDoConsentimento.Autorizado,
+            Permissoes = permissoes,
+            AtualizadoEm = DateTimeOffset.UtcNow,
+            DocumentHash = AmbienteDaApi.Hash('9'),
+            VersaoDaChave = "1",
+        };
+        var plano = PlanoDeFluxos.Calcular(consentimento, [.. recursos.Select(r => new RecursoDaApi(r.Tipo, r.Id, RecursoDaApi.Disponivel))], ConfiguracaoDeFluxos.Padrao());
+        await new RepositorioDeFluxosMongo(ambiente.Banco).GarantirAsync(plano, DateTimeOffset.UtcNow, TestContext.Current.CancellationToken);
+
+        var resposta = await ambiente.EnviarAsync(AmbienteDaApi.Pedido(HttpMethod.Post, "/api/v1/consentimentos/consultas", """{"consentId":"c-completo"}""", motivo: null));
+
+        Assert.Equal(200, resposta.Status);
+        var item = Assert.Single(resposta.Corpo!["itens"]!.AsArray())!;
+        Assert.Equal(12, item["recursos"]!.AsArray().Count);
+        var fluxos = item["fluxos"]!.AsArray()
+            .Where(f => f!["familia"]!.GetValue<string>() != Familias.Recursos)
+            .Select(f => $"{f!["familia"]!.GetValue<string>()}:{f["fluxo"]!.GetValue<string>()}")
+            .Order(StringComparer.Ordinal);
+        Assert.Equal(Familias.Tabela.Select(t => t.Chave).Order(StringComparer.Ordinal), fluxos);
+        Assert.All(item["fluxos"]!.AsArray(), f => Assert.Equal("ativo", f!["estado"]!.GetValue<string>()));
+        var cambio = item["fluxos"]!.AsArray().Single(f => f!["familia"]!.GetValue<string>() == Familias.Cambio)!;
+        Assert.Equal("eventos", cambio["fluxo"]!.GetValue<string>());
+        Assert.Equal("P7D", cambio["periodicidade"]!.GetValue<string>());
+        Assert.Null(cambio["dataCoberta"]);
     }
 
     [Fact]
