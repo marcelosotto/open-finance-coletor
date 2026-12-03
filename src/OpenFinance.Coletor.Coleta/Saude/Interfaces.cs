@@ -22,22 +22,6 @@ public interface IContagensDaSaude
     Task<ContagensSomadas> SomarAsync(DateTimeOffset de, DateTimeOffset ate, CancellationToken cancellationToken);
 }
 
-/// <summary>As contagens de um minuto ou de uma hora, pelo início.</summary>
-public sealed record ContagemDoPeriodo(DateTimeOffset Inicio, ContagensSomadas Contagens);
-
-/// <summary>
-/// As contagens dos desfechos para o zoom dos erros (RN95): minuto a minuto nas últimas 2 h e hora a hora nas últimas
-/// 49 h. Só a chave <see cref="ChavesDaSaude.Desfechos"/> vai para as horas.
-/// </summary>
-public interface IContagensDosErros
-{
-    /// <summary>Os minutos de <paramref name="de"/> (incluído) a <paramref name="ate"/> (excluído), do mais velho para o mais novo.</summary>
-    Task<IReadOnlyList<ContagemDoPeriodo>> PorMinutoAsync(DateTimeOffset de, DateTimeOffset ate, CancellationToken cancellationToken);
-
-    /// <summary>As horas de <paramref name="de"/> (incluída) a <paramref name="ate"/> (excluída), da mais velha para a mais nova.</summary>
-    Task<IReadOnlyList<ContagemDoPeriodo>> PorHoraAsync(DateTimeOffset de, DateTimeOffset ate, CancellationToken cancellationToken);
-}
-
 /// <summary>Os fluxos de uma transmissora para a saúde: vencidos na fila, o mais antigo, quarentena, bloqueados e o total.</summary>
 public sealed record FluxosDaTransmissora(string OrganisationId, long Vencidos, DateTimeOffset? MaisAntigoEm, long EmQuarentena, long Bloqueados, long Total);
 

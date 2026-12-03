@@ -72,7 +72,8 @@ internal static class ComposicaoDaOperacao
         servicos.TryAddSingleton<IConfiguracaoDosFluxos, ConfiguracaoDosFluxos>();
         servicos.TryAddSingleton<IConsultaDeConsentimentos>(sp => new ConsultaDeConsentimentosMongo(sp.GetRequiredService<IMongoDatabase>()));
         servicos.TryAddSingleton<IListaDeFluxos>(sp => new ListaDeFluxosMongo(sp.GetRequiredService<IMongoDatabase>()));
-        servicos.TryAddSingleton<ILeituraDaUltimaFalha>(sp => new ListaDeFluxosMongo(sp.GetRequiredService<IMongoDatabase>()));
+        servicos.TryAddSingleton<ILeituraDoFluxo>(sp => new ListaDeFluxosMongo(sp.GetRequiredService<IMongoDatabase>()));
+        servicos.TryAddSingleton<IFluxosComFalha>(sp => new ListaDeFluxosMongo(sp.GetRequiredService<IMongoDatabase>()));
         servicos.TryAddSingleton<IAlertasPaginados>(sp => new AlertasPaginadosMongo(sp.GetRequiredService<IMongoDatabase>()));
         servicos.TryAddSingleton<ILeituraDaAuditoria>(sp => new AuditoriaMongo(sp.GetRequiredService<IMongoDatabase>()));
         servicos.TryAddSingleton<IClassificadorDeFalhas, ClassificadorDeFalhasMongo>();
@@ -103,9 +104,12 @@ internal static class ComposicaoDaOperacao
         var servicos = builder.Services;
         var opcoes = builder.Configuration.GetSection(OpcoesDaBaseDeTransacoes.Secao).Get<OpcoesDaBaseDeTransacoes>() ?? new OpcoesDaBaseDeTransacoes();
         servicos.TryAddSingleton(opcoes);
+        // O zoom dos erros lê a tabela de execuções da mesma base, com a mesma chave (ADR-012).
+        servicos.TryAddSingleton<PainelDeErros>();
         if (!opcoes.Ligada)
         {
             servicos.TryAddSingleton<ILeituraDaBaseDeTransacoes, BaseDeTransacoesDesligada>();
+            servicos.TryAddSingleton<ILeituraDasExecucoes, BaseDeTransacoesDesligada>();
             return;
         }
 
@@ -115,6 +119,7 @@ internal static class ComposicaoDaOperacao
         }
 
         servicos.TryAddSingleton<ILeituraDaBaseDeTransacoes>(sp => sp.GetRequiredService<BaseDeTransacoesClickHouse>());
+        servicos.TryAddSingleton<ILeituraDasExecucoes>(sp => sp.GetRequiredService<BaseDeTransacoesClickHouse>());
     }
 
     /// <summary>A portaria, o contrato, a Swagger UI e as rotas, no papel <c>operacao</c>.</summary>

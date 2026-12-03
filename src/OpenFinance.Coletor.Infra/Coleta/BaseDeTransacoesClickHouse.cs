@@ -7,6 +7,8 @@ using Microsoft.Extensions.Logging;
 using OpenFinance.Coletor.Coleta;
 using OpenFinance.Coletor.Coleta.Execucao;
 using OpenFinance.Coletor.Coleta.Operacao;
+using OpenFinance.Coletor.Coleta.Saude;
+using OpenFinance.Coletor.Dominio.Coleta;
 
 namespace OpenFinance.Coletor.Infra.Coleta;
 
@@ -28,6 +30,9 @@ public sealed class OpcoesDaBaseDeTransacoes
 
     public int RetencaoEmDias { get; set; } = 90;
 
+    /// <summary>A retenção da tabela de execuções do zoom dos erros (ADR-012).</summary>
+    public int RetencaoDasExecucoesEmDias { get; set; } = 30;
+
     public override string ToString() => $"OpcoesDaBaseDeTransacoes {{ Ligada = {Ligada}, Url = {Url}, Banco = {Banco} }}";
 }
 
@@ -39,9 +44,12 @@ public sealed class OpcoesDaBaseDeTransacoes
 /// última coleta de um recurso, com os valores como parâmetros de consulta do ClickHouse e nunca na SQL (RN47a).
 /// </summary>
 public sealed partial class BaseDeTransacoesClickHouse(
-    HttpClient cliente, OpcoesDaBaseDeTransacoes opcoes, MetricasDaColeta metricas, ILogger<BaseDeTransacoesClickHouse> log) : IBaseDeTransacoes, ILeituraDaBaseDeTransacoes
+    HttpClient cliente, OpcoesDaBaseDeTransacoes opcoes, MetricasDaColeta metricas, ILogger<BaseDeTransacoesClickHouse> log) : IBaseDeTransacoes, ILeituraDaBaseDeTransacoes, ILeituraDasExecucoes
 {
     public const string Tabela = "transacoes";
+
+    /// <summary>A tabela irmã: uma linha por coleta terminada, com a chamada que falhou (ADR-012).</summary>
+    public const string TabelaDeExecucoes = "execucoes";
 
     /// <summary>
     /// O insert assíncrono, esperando o lote ser gravado: a resposta só volta depois da gravação, e uma falha do lote
@@ -77,6 +85,232 @@ public sealed partial class BaseDeTransacoesClickHouse(
             """),
             null,
             cancellationToken).ConfigureAwait(false);
+        await ExecutarAsync(
+            string.Create(CultureInfo.InvariantCulture, $"""
+            CREATE TABLE IF NOT EXISTS {opcoes.Banco}.{TabelaDeExecucoes}
+            (
+                em DateTime64(3, 'UTC'),
+                transmissora LowCardinality(String),
+                familia LowCardinality(String),
+                fluxo LowCardinality(String),
+                endpoint LowCardinality(String),
+                desfecho LowCardinality(String),
+                codigo LowCardinality(String),
+                contaFalha UInt8,
+                fluxoId String,
+                consentId String,
+                resourceId String,
+                correlationId String,
+                temChamada UInt8,
+                metodo LowCardinality(String),
+                url String,
+                status Nullable(UInt16),
+                timeout UInt8,
+                fapiInteractionId String,
+                fapiRecebido String,
+                repeticoes UInt8,
+                inicioEm DateTime64(3, 'UTC'),
+                duracaoMs Nullable(UInt32),
+                errosOficiais Array(String),
+                corpo String,
+                corpoTruncado UInt8,
+                motivoSemCorpo LowCardinality(String),
+                INDEX porFluxo fluxoId TYPE bloom_filter GRANULARITY 4
+            )
+            ENGINE = MergeTree
+            PARTITION BY toYYYYMMDD(em)
+            ORDER BY (transmissora, familia, fluxo, em)
+            TTL toDateTime(em) + INTERVAL {opcoes.RetencaoDasExecucoesEmDias} DAY
+            """),
+            null,
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Uma linha por coleta terminada, em insert assíncrono como as páginas. Uma falha é contada e não segura a coleta.</summary>
+    public async Task GravarExecucaoAsync(ExecucaoRegistrada execucao, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(execucao);
+        try
+        {
+            await ExecutarAsync($"INSERT INTO {opcoes.Banco}.{TabelaDeExecucoes} FORMAT JSONEachRow", LinhaDaExecucao(execucao), cancellationToken, InsertAssincrono).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+#pragma warning disable CA1031 // A tabela de execuções não segura a coleta, como a base de transações (RN47): conta e loga.
+        catch (Exception erro)
+#pragma warning restore CA1031
+        {
+            metricas.PaginaNaBase("execucao_falha");
+            ExecucaoFalhou(log, execucao.FluxoId, erro.GetType().Name);
+        }
+    }
+
+    internal static string LinhaDaExecucao(ExecucaoRegistrada e)
+    {
+        static string Data(DateTimeOffset em) => em.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture);
+        var c = e.Chamada;
+        return JsonSerializer.Serialize(new Dictionary<string, object?>
+        {
+            ["em"] = Data(e.Em),
+            ["transmissora"] = e.Transmissora,
+            ["familia"] = e.Familia,
+            ["fluxo"] = e.Fluxo,
+            ["endpoint"] = e.Endpoint ?? string.Empty,
+            ["desfecho"] = e.Desfecho,
+            ["codigo"] = e.Codigo ?? string.Empty,
+            ["contaFalha"] = e.ContaFalha ? 1 : 0,
+            ["fluxoId"] = e.FluxoId,
+            ["consentId"] = e.ConsentId,
+            ["resourceId"] = e.ResourceId,
+            ["correlationId"] = e.CorrelationId ?? string.Empty,
+            ["temChamada"] = c is null ? 0 : 1,
+            ["metodo"] = c?.Metodo ?? string.Empty,
+            ["url"] = c?.Url ?? string.Empty,
+            ["status"] = c?.Status,
+            ["timeout"] = c?.Timeout == true ? 1 : 0,
+            ["fapiInteractionId"] = c?.FapiInteractionId ?? string.Empty,
+            ["fapiRecebido"] = c?.FapiRecebido ?? string.Empty,
+            ["repeticoes"] = c?.Repeticoes ?? 0,
+            ["inicioEm"] = Data(c?.InicioEm ?? e.Em),
+            ["duracaoMs"] = c?.DuracaoMs,
+            ["errosOficiais"] = c?.ErrosOficiais ?? [],
+            ["corpo"] = c?.Corpo ?? string.Empty,
+            ["corpoTruncado"] = c?.CorpoTruncado == true ? 1 : 0,
+            ["motivoSemCorpo"] = c?.MotivoSemCorpo ?? string.Empty,
+        }) + "\n";
+    }
+
+    private static Dictionary<string, string> Janela(DateTimeOffset de, DateTimeOffset ate) => new(StringComparer.Ordinal)
+    {
+        ["de"] = de.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture),
+        ["ate"] = ate.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture),
+    };
+
+    private const string NaJanela = "em >= fromUnixTimestamp64Milli({de:Int64}) AND em < fromUnixTimestamp64Milli({ate:Int64})";
+
+    private static string? Nulo(string texto) => texto.Length == 0 ? null : texto;
+
+    private static DateTimeOffset? Instante(long ms) => ms <= 0 ? null : DateTimeOffset.FromUnixTimeMilliseconds(ms);
+
+    public async Task<IReadOnlyList<GrupoDeExecucoes>> AgruparAsync(string? transmissora, DateTimeOffset de, DateTimeOffset ate, CancellationToken cancellationToken)
+    {
+        var parametros = Janela(de, ate);
+        var filtro = NaJanela;
+        if (transmissora is { Length: > 0 })
+        {
+            parametros["transmissora"] = transmissora;
+            filtro += " AND transmissora = {transmissora:String}";
+        }
+
+        var linhas = await ConsultarAsync(
+            $"SELECT transmissora, familia, fluxo, endpoint, desfecho, codigo, count() AS n, toUnixTimestamp64Milli(max(em)) AS ultima FROM {opcoes.Banco}.{TabelaDeExecucoes} "
+            + $"WHERE {filtro} GROUP BY transmissora, familia, fluxo, endpoint, desfecho, codigo FORMAT JSONEachRow",
+            parametros,
+            cancellationToken).ConfigureAwait(false);
+        return linhas.ConvertAll(l => new GrupoDeExecucoes(
+            new ChaveDoDesfecho(
+                l["transmissora"]!.GetValue<string>(),
+                l["familia"]!.GetValue<string>(),
+                l["fluxo"]!.GetValue<string>(),
+                Nulo(l["endpoint"]!.GetValue<string>()),
+                l["desfecho"]!.GetValue<string>(),
+                Nulo(l["codigo"]!.GetValue<string>())),
+            l["n"]!.GetValue<long>(),
+            DateTimeOffset.FromUnixTimeMilliseconds(l["ultima"]!.GetValue<long>())));
+    }
+
+    public async Task<SerieDosErros> SerieAsync(FiltroDosErros filtro, DateTimeOffset de, DateTimeOffset ate, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(filtro);
+        var parametros = Janela(de, ate);
+        var onde = new StringBuilder(NaJanela);
+        void Igual(string campo, string? valor)
+        {
+            if (valor is { Length: > 0 })
+            {
+                parametros[campo] = valor;
+                onde.Append(CultureInfo.InvariantCulture, $" AND {campo} = {{{campo}:String}}");
+            }
+        }
+
+        Igual("transmissora", filtro.Transmissora);
+        Igual("familia", filtro.Familia);
+        Igual("fluxo", filtro.Fluxo);
+        Igual("endpoint", filtro.Endpoint);
+        var erro = new StringBuilder("desfecho != 'sucesso'");
+        if (filtro.Desfecho is { Length: > 0 })
+        {
+            parametros["desfecho"] = filtro.Desfecho;
+            erro.Append(" AND desfecho = {desfecho:String}");
+        }
+
+        if (filtro.Codigo is { Length: > 0 })
+        {
+            parametros["codigo"] = filtro.Codigo;
+            erro.Append(" AND codigo = {codigo:String}");
+        }
+
+        var linhas = await ConsultarAsync(
+            $"SELECT toUnixTimestamp(toStartOfHour(em)) * 1000 AS hora, count() AS coletas, countIf(contaFalha = 1) AS comFalha, countIf({erro}) AS ocorrencias, "
+            + $"toUnixTimestamp64Milli(maxIf(em, {erro})) AS ultima FROM {opcoes.Banco}.{TabelaDeExecucoes} WHERE {onde} GROUP BY hora ORDER BY hora FORMAT JSONEachRow",
+            parametros,
+            cancellationToken).ConfigureAwait(false);
+        var horas = linhas.ConvertAll(l => new HoraDosErros(
+            DateTimeOffset.FromUnixTimeMilliseconds(l["hora"]!.GetValue<long>()),
+            l["coletas"]!.GetValue<long>(),
+            l["comFalha"]!.GetValue<long>(),
+            l["ocorrencias"]!.GetValue<long>()));
+        var ultima = linhas.Where(l => l["ocorrencias"]!.GetValue<long>() > 0).Select(l => l["ultima"]!.GetValue<long>()).DefaultIfEmpty(0).Max();
+        return new SerieDosErros(horas, Instante(ultima));
+    }
+
+    public async Task<UltimaFalha?> UltimaFalhaAsync(ChaveDoFluxo fluxo, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(fluxo);
+        var parametros = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["fluxoId"] = fluxo.FluxoId,
+            ["transmissora"] = fluxo.Transmissora,
+            ["familia"] = fluxo.Familia,
+            ["fluxo"] = fluxo.Fluxo,
+        };
+        var linhas = await ConsultarAsync(
+            "SELECT toUnixTimestamp64Milli(em) AS em, desfecho, codigo, temChamada, metodo, url, endpoint, status, timeout, fapiInteractionId, fapiRecebido, correlationId, "
+            + "repeticoes, toUnixTimestamp64Milli(inicioEm) AS inicio, duracaoMs, errosOficiais, corpo, corpoTruncado, motivoSemCorpo "
+            + $"FROM {opcoes.Banco}.{TabelaDeExecucoes} WHERE transmissora = {{transmissora:String}} AND familia = {{familia:String}} AND fluxo = {{fluxo:String}} "
+            + "AND fluxoId = {fluxoId:String} AND desfecho != 'sucesso' ORDER BY em DESC LIMIT 1 FORMAT JSONEachRow",
+            parametros,
+            cancellationToken).ConfigureAwait(false);
+        if (linhas.Count == 0)
+        {
+            return null;
+        }
+
+        var l = linhas[0];
+        ChamadaQueFalhou? chamada = null;
+        if (l["temChamada"]!.GetValue<int>() == 1)
+        {
+            chamada = new ChamadaQueFalhou(
+                l["metodo"]!.GetValue<string>(),
+                l["url"]!.GetValue<string>(),
+                Nulo(l["endpoint"]!.GetValue<string>()),
+                l["status"]?.GetValue<int>(),
+                l["timeout"]!.GetValue<int>() == 1,
+                l["fapiInteractionId"]!.GetValue<string>(),
+                Nulo(l["fapiRecebido"]!.GetValue<string>()),
+                l["correlationId"]!.GetValue<string>(),
+                l["repeticoes"]!.GetValue<int>(),
+                DateTimeOffset.FromUnixTimeMilliseconds(l["inicio"]!.GetValue<long>()),
+                l["duracaoMs"]?.GetValue<long>(),
+                l["errosOficiais"]!.AsArray().Select(x => x!.GetValue<string>()).ToList(),
+                Nulo(l["corpo"]!.GetValue<string>()),
+                l["corpoTruncado"]!.GetValue<int>() == 1,
+                Nulo(l["motivoSemCorpo"]!.GetValue<string>()));
+        }
+
+        return new UltimaFalha(DateTimeOffset.FromUnixTimeMilliseconds(l["em"]!.GetValue<long>()), l["desfecho"]!.GetValue<string>(), Nulo(l["codigo"]!.GetValue<string>()), chamada);
     }
 
     public async Task GravarAsync(PaginaColetada pagina, CancellationToken cancellationToken)
@@ -218,16 +452,29 @@ public sealed partial class BaseDeTransacoesClickHouse(
         return await resposta.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    [LoggerMessage(EventId = 5011, EventName = "Coleta.ExecucaoNaBaseFalhou", Level = LogLevel.Error, Message = "A gravação da execução do fluxo {Fluxo} na base de transações falhou ({Tipo}); a coleta segue")]
+    private static partial void ExecucaoFalhou(ILogger logger, string fluxo, string tipo);
+
     [LoggerMessage(EventId = 5010, EventName = "Coleta.BaseDeTransacoesFalhou", Level = LogLevel.Error, Message = "A gravação da página {Pagina} da paginação {CorrelationId} na base de transações falhou ({Tipo}); a coleta segue")]
     private static partial void GravacaoFalhou(ILogger logger, string correlationId, int pagina, string tipo);
 }
 
 /// <summary>A base de transações desligada: não grava nada e responde que está desligada na leitura (RN47, RN47a, Q12).</summary>
-public sealed class BaseDeTransacoesDesligada : IBaseDeTransacoes, ILeituraDaBaseDeTransacoes
+public sealed class BaseDeTransacoesDesligada : IBaseDeTransacoes, ILeituraDaBaseDeTransacoes, ILeituraDasExecucoes
 {
     public bool Ligada => false;
 
     public Task GravarAsync(PaginaColetada pagina, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task GravarExecucaoAsync(ExecucaoRegistrada execucao, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task<IReadOnlyList<GrupoDeExecucoes>> AgruparAsync(string? transmissora, DateTimeOffset de, DateTimeOffset ate, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<GrupoDeExecucoes>>([]);
+
+    public Task<SerieDosErros> SerieAsync(FiltroDosErros filtro, DateTimeOffset de, DateTimeOffset ate, CancellationToken cancellationToken) =>
+        Task.FromResult(new SerieDosErros([], null));
+
+    public Task<UltimaFalha?> UltimaFalhaAsync(ChaveDoFluxo fluxo, CancellationToken cancellationToken) => Task.FromResult<UltimaFalha?>(null);
 
     public Task<UltimaColetaGuardada> UltimaColetaAsync(RecursoNaBase recurso, int limite, CancellationToken cancellationToken) =>
         Task.FromResult(UltimaColetaGuardada.BaseDesligada);

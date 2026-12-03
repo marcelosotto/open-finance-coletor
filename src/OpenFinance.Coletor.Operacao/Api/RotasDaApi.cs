@@ -492,8 +492,31 @@ public static class RotasDaApi
 
     // ---------- Zoom dos erros (RN95, RN96)
 
-    private static PainelDeErros PainelDeErros(HttpContext contexto) =>
-        contexto.RequestServices.GetService<PainelDeErros>() ?? throw new IndisponivelException("o zoom dos erros roda nas instâncias com o papel coleta ou operacao.");
+    private const string BaseDesligada = "a base de transações está desligada neste ambiente";
+
+    /// <summary>O painel, só com a base de transações ligada: a tabela de execuções segue a mesma configuração (ADR-012).</summary>
+    private static PainelDeErros PainelDeErros(HttpContext contexto)
+    {
+        var painel = contexto.RequestServices.GetService<PainelDeErros>() ?? throw new IndisponivelException("o zoom dos erros roda nas instâncias com o papel operacao.");
+        return painel.Ligada ? painel : throw new IndisponivelException(BaseDesligada);
+    }
+
+    /// <summary>Uma leitura do ClickHouse que não respondeu vira 503, como nos registros do fluxo.</summary>
+    private static async Task<T> DaBaseAsync<T>(HttpContext contexto, Func<Task<T>> leitura)
+    {
+        try
+        {
+            return await leitura().ConfigureAwait(false);
+        }
+        catch (HttpRequestException erro)
+        {
+            throw new IndisponivelException("a base de transações não respondeu.", erro);
+        }
+        catch (TaskCanceledException erro) when (!contexto.RequestAborted.IsCancellationRequested)
+        {
+            throw new IndisponivelException("a base de transações não respondeu.", erro);
+        }
+    }
 
     private static int Horas(string? horas, int padrao)
     {
@@ -512,8 +535,9 @@ public static class RotasDaApi
 
     private static async Task<IResult> ErrosAsync(HttpContext contexto, string? transmissora, string? horas)
     {
+        var janela = Horas(horas, 1);
         var painel = PainelDeErros(contexto);
-        var resumo = await painel.ResumirAsync(transmissora, Horas(horas, 1), contexto.RequestAborted).ConfigureAwait(false);
+        var resumo = await DaBaseAsync(contexto, () => painel.ResumirAsync(transmissora, janela, contexto.RequestAborted)).ConfigureAwait(false);
         return Results.Ok(new
         {
             atualizadoEm = Data(resumo.AtualizadoEm),
@@ -551,8 +575,9 @@ public static class RotasDaApi
     private static async Task<IResult> EvolucaoDosErrosAsync(
         HttpContext contexto, string? transmissora, string? familia, string? fluxo, string? endpoint, string? desfecho, string? codigo, string? horas)
     {
+        var janela = Horas(horas, 24);
         var painel = PainelDeErros(contexto);
-        var evolucao = await painel.EvolucaoAsync(new FiltroDosErros(transmissora, familia, fluxo, endpoint, desfecho, codigo), Horas(horas, 24), contexto.RequestAborted).ConfigureAwait(false);
+        var evolucao = await DaBaseAsync(contexto, () => painel.EvolucaoAsync(new FiltroDosErros(transmissora, familia, fluxo, endpoint, desfecho, codigo), janela, contexto.RequestAborted)).ConfigureAwait(false);
         return Results.Ok(new
         {
             de = Data(evolucao.De),
@@ -566,8 +591,11 @@ public static class RotasDaApi
         });
     }
 
-    /// <summary>A última falha guardada no fluxo, com a chamada que falhou (RN96). O fluxo vem pelo id, como nos registros.</summary>
-    private static async Task<IResult> UltimaFalhaAsync(HttpContext contexto, ILeituraDaUltimaFalha leitura, TimeProvider relogio, string? id)
+    /// <summary>
+    /// A última falha do fluxo, com a chamada que falhou (RN96): o estado do fluxo vem do MongoDB pelo id, e a falha, da
+    /// tabela de execuções da base de transações (ADR-012). Com a base desligada, 503.
+    /// </summary>
+    private static async Task<IResult> UltimaFalhaAsync(HttpContext contexto, ILeituraDoFluxo leitura, TimeProvider relogio, string? id)
     {
         if (string.IsNullOrWhiteSpace(id))
         {
@@ -575,10 +603,10 @@ public static class RotasDaApi
             return Problemas.Criar(contexto, StatusCodes.Status400BadRequest, "Pedido inválido", invalido.Message, invalido.Erros);
         }
 
-        var lido = await leitura.ObterAsync(id, relogio.GetUtcNow(), contexto.RequestAborted).ConfigureAwait(false)
+        var f = await leitura.ObterAsync(id, relogio.GetUtcNow(), contexto.RequestAborted).ConfigureAwait(false)
             ?? throw new NaoEncontradoException("o fluxo não existe.");
-        var f = lido.Fluxo;
-        var falha = lido.UltimaFalha;
+        var execucoes = contexto.RequestServices.GetService<ILeituraDasExecucoes>() is { Ligada: true } ligada ? ligada : throw new IndisponivelException(BaseDesligada);
+        var falha = await DaBaseAsync(contexto, () => execucoes.UltimaFalhaAsync(new ChaveDoFluxo(f.FluxoId, f.Transmissora, f.Familia, f.Fluxo), contexto.RequestAborted)).ConfigureAwait(false);
         var explicacao = falha is null ? null : OpenFinance.Coletor.Dominio.Coleta.ExplicacaoDoErro.Para(falha.Desfecho, falha.Codigo);
         return Results.Ok(new
         {

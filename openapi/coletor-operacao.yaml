@@ -218,12 +218,14 @@ paths:
     get:
       tags: [Fluxos, Erros]
       operationId: lerUltimaFalhaDoFluxo
-      summary: A última falha guardada no fluxo, com a chamada que falhou (RN96)
+      summary: A última falha do fluxo, com a chamada que falhou (RN96, ADR-012)
       description: |
-        A última coleta sem sucesso do fluxo, sobrescrita a cada falha. A chamada traz a URL como foi ao proxy, o status
-        ou o timeout, os identificadores e os errors[].code. O corpo só é guardado quando é o envelope de erro oficial
-        (errors[]), até 4 KB; sem ele, motivoSemCorpo diz por quê. Sem chamada (sem cota, consentimento inativo), chamada
-        vem null. Fluxo que nunca falhou, ou que falhou antes da 0.7.0, vem com ultimaFalha null.
+        O estado do fluxo vem do MongoDB; a última falha é a coleta sem sucesso mais recente dele na tabela de execuções
+        da base de transações (ClickHouse). A chamada traz a URL como foi ao proxy, o status ou o timeout, os
+        identificadores e os errors[].code. O corpo só é guardado quando é o envelope de erro oficial (errors[]), até
+        4 KB; sem ele, motivoSemCorpo diz por quê. Sem chamada (sem cota, consentimento inativo), chamada vem null. Fluxo
+        sem falha na retenção da tabela vem com ultimaFalha null. Com a base de transações desligada (o padrão em produção
+        até a Q12), responde 503.
       parameters:
         - $ref: '#/components/parameters/CorrelationId'
         - name: id
@@ -239,16 +241,18 @@ paths:
               schema: { $ref: '#/components/schemas/UltimaFalhaDoFluxo' }
         '400': { $ref: '#/components/responses/Problema' }
         '404': { $ref: '#/components/responses/Problema' }
+        '503': { $ref: '#/components/responses/Problema' }
   /api/v1/erros:
     get:
       tags: [Erros]
       operationId: resumirErros
       summary: As coletas sem sucesso por transmissora, endpoint, desfecho e código, em ordem de impacto (RN95)
       description: |
-        Conta as coletas terminadas na janela. Com horas=1, os mesmos 60 minutos da saúde (os 59 cheios e o corrente); com mais, as horas
-        cheias e a hora corrente. comFalha conta os desfechos que contam falha (o "com erro" da saúde); semSucesso conta todos
+        Conta as coletas terminadas na janela, lidas da tabela de execuções da base de transações (ClickHouse, ADR-012).
+        Com horas=1, os últimos 60 minutos, como a saúde; com mais, as horas cheias e a hora corrente. comFalha conta os desfechos que contam falha (o "com erro" da saúde); semSucesso conta todos
         os desfechos diferentes de sucesso. Os itens vêm por ocorrencias decrescente. fluxosAfetados é lido na hora: os
-        fluxos que estão agora com o mesmo ultimoDesfecho e ultimoCodigoDeErro na transmissora, família e fluxo.
+        fluxos que estão agora com o mesmo ultimoDesfecho e ultimoCodigoDeErro na transmissora, família e fluxo (MongoDB).
+        ultimaEm é a última ocorrência na janela. Com a base de transações desligada (o padrão em produção até a Q12), 503.
       parameters:
         - $ref: '#/components/parameters/CorrelationId'
         - { name: transmissora, in: query, schema: { type: string, format: uuid } }
@@ -270,7 +274,8 @@ paths:
         Uma linha por hora, da mais velha para a mais nova; a última é a hora corrente. coletas e comFalha usam os filtros
         de transmissora, família, fluxo e endpoint; ocorrencias usa também desfecho e código. inicioDoProblema é a primeira
         hora da sequência de horas seguidas com ocorrência que termina na hora mais recente com ocorrência; se ela começa
-        na primeira hora da janela, comecouAntesDaJanela vem true. As contagens por hora ficam 49 h no Redis.
+        na primeira hora da janela, comecouAntesDaJanela vem true. Lida da tabela de execuções; com a base de transações
+        desligada, 503.
       parameters:
         - $ref: '#/components/parameters/CorrelationId'
         - { name: transmissora, in: query, schema: { type: string, format: uuid } }

@@ -3,7 +3,7 @@ using OpenFinance.Coletor.Coleta.Saude;
 
 namespace OpenFinance.Coletor.Testes.Unidade.Coleta.Saude;
 
-/// <summary>O zoom dos erros: as chaves dos desfechos, o resumo em ordem de impacto e a evolução por hora (RN95).</summary>
+/// <summary>O zoom dos erros: o resumo em ordem de impacto e a evolução por hora, a partir da tabela de execuções (RN95, ADR-012).</summary>
 public class PainelDeErrosTests
 {
     private const string Delta = "dddddddd-0000-4000-8000-000000000000";
@@ -12,38 +12,24 @@ public class PainelDeErrosTests
     private const string Recursos = "/open-banking/resources/v3/resources";
     private static readonly DateTimeOffset Agora = new(2026, 12, 3, 22, 7, 30, TimeSpan.Zero);
 
-    private static string Chave(string transmissora, string familia, string fluxo, string endpoint, string desfecho, string? codigo) =>
-        ChavesDaSaude.DaColeta(transmissora, desfecho, familia, fluxo, endpoint, codigo).Last();
-
-    private static ContagemDoPeriodo Periodo(DateTimeOffset inicio, params (string Chave, long Valor)[] valores) =>
-        new(inicio, new ContagensSomadas(valores.ToDictionary(v => v.Chave, v => v.Valor)));
+    private static GrupoDeExecucoes Grupo(string transmissora, string familia, string fluxo, string? endpoint, string desfecho, string? codigo, long quantidade, DateTimeOffset? ultima = null) =>
+        new(new ChaveDoDesfecho(transmissora, familia, fluxo, endpoint, desfecho, codigo), quantidade, ultima ?? Agora.AddMinutes(-30));
 
     [Fact]
-    public void A_coleta_gera_a_chave_dos_desfechos_com_traco_no_que_falta()
+    public void O_resumo_ordena_pelo_impacto_e_conta_como_a_saude()
     {
-        var chaves = ChavesDaSaude.DaColeta(Delta, "falha_transitoria", "contas", "transacoes", Transacoes, "500").ToList();
-
-        Assert.Equal(["coletas|" + Delta, "falhas|" + Delta, $"desfechos|{Delta}|contas|transacoes|{Transacoes}|falha_transitoria|500"], chaves);
-        Assert.EndsWith("|sucesso|-", Chave(Delta, "contas", "transacoes", Transacoes, "sucesso", null), StringComparison.Ordinal);
-        Assert.Equal(2, ChavesDaSaude.DaColeta(Delta, "falha_transitoria").Count());
-    }
-
-    [Fact]
-    public void O_resumo_ordena_pelo_impacto_e_soma_como_a_saude()
-    {
-        var periodo = Periodo(
-            Agora.AddMinutes(-30),
-            (Chave(Delta, "contas", "transacoes", Transacoes, "sucesso", null), 60),
-            (Chave(Delta, "contas", "transacoes", Transacoes, "falha_transitoria", "500"), 140),
-            (Chave(Delta, "recursos", "recursos", Recursos, "em_preparacao", "202"), 30),
-            (Chave(Gama, "contas", "transacoes", Transacoes, "falha_transitoria", "500"), 120),
-            (Chave(Gama, "contas", "transacoes", Transacoes, "sem_cota", "sem_cota"), 2),
-            ("coletas|" + Delta, 999));
-        var minutos = new[] { Periodo(Agora.AddMinutes(-3), (Chave(Delta, "contas", "transacoes", Transacoes, "falha_transitoria", "500"), 4)) };
+        var grupos = new[]
+        {
+            Grupo(Delta, "contas", "transacoes", Transacoes, "sucesso", null, 60),
+            Grupo(Delta, "contas", "transacoes", Transacoes, "falha_transitoria", "500", 140, Agora.AddMinutes(-3)),
+            Grupo(Delta, "recursos", "recursos", Recursos, "em_preparacao", "202", 30),
+            Grupo(Gama, "contas", "transacoes", Transacoes, "falha_transitoria", "500", 120),
+            Grupo(Gama, "contas", "transacoes", Transacoes, "sem_cota", "sem_cota", 2),
+        };
         var afetados = new[] { new FluxosComFalha(Delta, "contas", "transacoes", "falha_transitoria", "500", 150) };
         var nomes = new Dictionary<string, string> { [Delta] = "Banco Delta" };
 
-        var resumo = PainelDeErros.Montar(Agora, Agora.AddHours(-1), Agora, 1, [periodo], minutos, afetados, nomes, null);
+        var resumo = PainelDeErros.Montar(Agora, Agora.AddHours(-1), Agora, 1, grupos, afetados, nomes);
 
         Assert.Equal(352, resumo.Totais.Coletas);
         Assert.Equal(260, resumo.Totais.ComFalha);
@@ -62,50 +48,46 @@ public class PainelDeErrosTests
         Assert.Equal("RN50", primeiro.Explicacao.Regra);
         Assert.Equal(Gama, resumo.Itens[1].Nome);
         Assert.False(resumo.Itens[1].AindaAcontecendo);
+        Assert.Equal(0, resumo.Itens[1].FluxosAfetados);
         Assert.False(resumo.Itens[2].ContaFalha);
         Assert.Equal("RN46b", resumo.Itens[2].Explicacao.Regra);
     }
 
     [Fact]
-    public void O_resumo_filtra_pela_transmissora()
+    public void Sem_coleta_os_totais_e_a_taxa_sao_zero()
     {
-        var periodo = Periodo(
-            Agora,
-            (Chave(Delta, "contas", "transacoes", Transacoes, "falha_transitoria", "500"), 140),
-            (Chave(Gama, "contas", "transacoes", Transacoes, "falha_transitoria", "500"), 120));
+        var resumo = PainelDeErros.Montar(Agora, Agora.AddHours(-1), Agora, 1, [], [], new Dictionary<string, string>());
 
-        var resumo = PainelDeErros.Montar(Agora, Agora.AddHours(-1), Agora, 1, [periodo], [], [], new Dictionary<string, string>(), Gama);
-
-        var item = Assert.Single(resumo.Itens);
-        Assert.Equal(Gama, item.Chave.Transmissora);
-        Assert.Equal(120, resumo.Totais.Coletas);
+        Assert.Empty(resumo.Itens);
+        Assert.Equal(0, resumo.Totais.TaxaDeErro);
     }
 
     [Fact]
-    public void A_evolucao_marca_o_comeco_do_problema_e_se_ainda_acontece()
+    public void A_janela_de_uma_hora_e_a_da_saude_e_a_maior_comeca_na_hora_cheia()
+    {
+        Assert.Equal((Agora.AddHours(-1), Agora), PainelDeErros.Janela(Agora, 1));
+        Assert.Equal((new DateTimeOffset(2026, 12, 3, 20, 0, 0, TimeSpan.Zero), Agora), PainelDeErros.Janela(Agora, 3));
+    }
+
+    [Fact]
+    public void A_evolucao_completa_as_horas_e_marca_o_comeco_do_problema()
     {
         var de = PainelDeErros.Hora(Agora).AddHours(-5);
-        string Erro() => Chave(Delta, "contas", "transacoes", Transacoes, "falha_transitoria", "500");
-        string Ok() => Chave(Delta, "contas", "transacoes", Transacoes, "sucesso", null);
-        string Outro() => Chave(Delta, "contas", "transacoes", Transacoes, "timeout", "timeout");
-        var horas = new[]
-        {
-            Periodo(de, (Ok(), 100), (Erro(), 3)),
-            Periodo(de.AddHours(1), (Ok(), 100)),
-            Periodo(de.AddHours(2), (Ok(), 100), (Outro(), 5)),
-            Periodo(de.AddHours(3), (Ok(), 40), (Erro(), 60)),
-            Periodo(de.AddHours(4), (Ok(), 30), (Erro(), 70)),
-            Periodo(de.AddHours(5), (Ok(), 5), (Erro(), 20)),
-        };
-        var minutos = new[] { Periodo(Agora.AddMinutes(-1), (Erro(), 2)) };
-        var filtro = new FiltroDosErros(Delta, "contas", "transacoes", Transacoes, "falha_transitoria", "500");
+        var serie = new SerieDosErros(
+            [
+                new HoraDosErros(de, 103, 3, 3),
+                new HoraDosErros(de.AddHours(2), 105, 5, 0),
+                new HoraDosErros(de.AddHours(3), 100, 60, 60),
+                new HoraDosErros(de.AddHours(4), 100, 70, 70),
+                new HoraDosErros(de.AddHours(5), 25, 20, 20),
+            ],
+            Agora.AddMinutes(-1));
 
-        var evolucao = PainelDeErros.MontarEvolucao(Agora, de, 6, horas, minutos, filtro);
+        var evolucao = PainelDeErros.MontarEvolucao(Agora, de, 6, serie);
 
         Assert.Equal(6, evolucao.Itens.Count);
         Assert.Equal([3L, 0, 0, 60, 70, 20], evolucao.Itens.Select(h => h.Ocorrencias));
-        Assert.Equal([103L, 100, 105, 100, 100, 25], evolucao.Itens.Select(h => h.Coletas));
-        Assert.Equal(5, evolucao.Itens[2].ComFalha);
+        Assert.Equal([103L, 0, 105, 100, 100, 25], evolucao.Itens.Select(h => h.Coletas));
         Assert.Equal(de.AddHours(3), evolucao.InicioDoProblema);
         Assert.False(evolucao.ComecouAntesDaJanela);
         Assert.Equal(Agora.AddMinutes(-1), evolucao.UltimaEm);
@@ -116,24 +98,22 @@ public class PainelDeErrosTests
     public void A_evolucao_que_comeca_na_primeira_hora_diz_que_comecou_antes()
     {
         var de = PainelDeErros.Hora(Agora).AddHours(-1);
-        var erro = Chave(Delta, "contas", "transacoes", Transacoes, "falha_transitoria", "500");
 
-        var evolucao = PainelDeErros.MontarEvolucao(Agora, de, 2, [Periodo(de, (erro, 1)), Periodo(de.AddHours(1), (erro, 1))], [], new FiltroDosErros(Codigo: "500"));
+        var evolucao = PainelDeErros.MontarEvolucao(Agora, de, 2, new SerieDosErros([new HoraDosErros(de, 1, 1, 1), new HoraDosErros(de.AddHours(1), 1, 1, 1)], Agora.AddMinutes(-40)));
 
         Assert.Equal(de, evolucao.InicioDoProblema);
         Assert.True(evolucao.ComecouAntesDaJanela);
-        Assert.Null(evolucao.UltimaEm);
         Assert.False(evolucao.AindaAcontecendo);
     }
 
     [Fact]
     public void Sem_ocorrencia_nao_ha_comeco()
     {
-        var de = PainelDeErros.Hora(Agora);
-
-        var evolucao = PainelDeErros.MontarEvolucao(Agora, de, 1, [], [], new FiltroDosErros());
+        var evolucao = PainelDeErros.MontarEvolucao(Agora, PainelDeErros.Hora(Agora), 1, new SerieDosErros([], null));
 
         Assert.Null(evolucao.InicioDoProblema);
+        Assert.Null(evolucao.UltimaEm);
+        Assert.False(evolucao.AindaAcontecendo);
         Assert.Equal(0, evolucao.Itens.Single().Coletas);
     }
 

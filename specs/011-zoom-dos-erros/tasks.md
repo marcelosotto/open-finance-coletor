@@ -12,11 +12,11 @@
 - [X] T005 Cenários do zoom e da última falha em docs/01-requisitos/gherkin/api-de-operacao.feature; do 202 e da última falha em docs/01-requisitos/gherkin/falhas-e-quarentena.feature
 - [X] T006 Passos em tests/OpenFinance.Coletor.Testes.Aceitacao/Passos/OperacaoPassos.cs e FalhasPassos.cs
 - [X] T007 Unidade: tests/OpenFinance.Coletor.Testes.Unidade/Dominio/Coleta/ZoomDosErrosTests.cs e Coleta/Saude/PainelDeErrosTests.cs
-- [X] T008 Integração: 202 no prazo, 500 com o envelope e as repetições, corpo de dados não guardado, sucesso sem falha em tests/OpenFinance.Coletor.Testes.Integracao/Coleta/ExecucaoDaColetaTests.cs; o hash da hora em Saude/ContagensNoRedisTests.cs
+- [X] T008 Integração: 202 no prazo, 500 com o envelope e as repetições, corpo de dados não guardado, sucesso sem falha em tests/OpenFinance.Coletor.Testes.Integracao/Coleta/ExecucaoDaColetaTests.cs; a tabela de execuções no ClickHouse em Coleta/ExecucoesNaBaseTests.cs
 
 ## Phase 3: Código
 - [X] T009 `em_preparacao` e `PreparacaoDosRecursos` no domínio; o 202 no prazo na execução
-- [X] T010 Última chamada, endpoint e última falha no resultado; gravação em `ultimaFalha` e `ultimaFalhaEm`
-- [X] T011 Etiquetas `fluxo`, `endpoint` e `codigo` na métrica; chave `desfechos|...`; hash da hora no Redis
+- [X] T010 Última chamada, endpoint e última falha no resultado; `ultimaFalhaEm` no fluxo
+- [X] T011 Tabela `execucoes` na base de transações (ADR-012), com a gravação por coleta e as leituras do zoom; nada de volume no MongoDB nem no Redis
 - [X] T012 `PainelDeErros`, `IFluxosComFalha`, `ILeituraDaUltimaFalha` e as três rotas
 - [X] T013 Portões verdes (`bash tools/cobertura-no-docker.sh`)

@@ -132,12 +132,12 @@ Sem `ordem`, a lista continua por `fluxoId`. Com `ordem=proximaColeta`, ela vem 
 
 ### <a id="zoom-dos-erros"></a>Zoom dos erros (0.7.0, C-12)
 O pedido veio da tela de saúde do back-office: o cartão "Coletas na última hora" dizia quantas coletas tinham falhado, mas não onde nem por quê, e a agenda parecia normal porque os fluxos com 500 seguem reagendados pelo backoff. O analista desce do total até a chamada ([RN95](regras-de-negocio.md#rn95), [RN96](regras-de-negocio.md#rn96)):
-- `GET /erros` responde `{ atualizadoEm, de, ate, horas, totais { coletas, comFalha, semSucesso, taxaDeErro }, itens[] }`. Com `horas=1` (o padrão), a janela é a mesma da saúde, e `comFalha` bate com o "com erro" dela. Cada item traz `transmissora`, `nome`, `familia`, `fluxo`, `endpoint`, `desfecho`, `codigo`, `contaFalha`, `ocorrencias`, `coletasDoEndpoint`, `fluxosAfetados`, `ultimaEm`, `aindaAcontecendo`, `explicacao` e `regra`;
+- `GET /erros` responde `{ atualizadoEm, de, ate, horas, totais { coletas, comFalha, semSucesso, taxaDeErro }, itens[] }`. Com `horas=1` (o padrão), a janela é a última hora, como a da saúde, e `comFalha` conta como o "com erro" dela. Cada item traz `transmissora`, `nome`, `familia`, `fluxo`, `endpoint`, `desfecho`, `codigo`, `contaFalha`, `ocorrencias`, `coletasDoEndpoint`, `fluxosAfetados`, `ultimaEm`, `aindaAcontecendo`, `explicacao` e `regra`;
 - `GET /erros/evolucao` responde uma linha por hora (`hora`, `coletas`, `comFalha`, `ocorrencias`), da mais velha para a hora corrente, com `inicioDoProblema`, `comecouAntesDaJanela`, `ultimaEm` e `aindaAcontecendo`. O padrão é 24 horas, até 48;
 - a lista de fluxos aceita `fluxo`, `desfecho` e `codigo` (igualdade), `comFalha=true` e `ordem=ultimaFalha` (a falha mais nova primeiro, o fluxo sem falha guardada no fim), e cada fluxo traz `ultimoCorrelationId`, `ultimaFalhaEm` e `faltamParaQuarentena`;
 - `GET /fluxos/falha?id={fluxoId}` responde o fluxo (`estado`, `falhasSeguidas`, `faltamParaQuarentena`, `proximoVencimento`) e a `ultimaFalha`, com a `explicacao`, a `regra` e a `chamada`. Sem `id`, 400; fluxo inexistente, 404.
 
-`horas` fora de 1 a 48 responde 422. As duas leituras dos erros respondem 503 numa instância sem o papel `coleta` nem `operacao`.
+Os erros, a evolução e a chamada vêm da tabela de execuções da base de transações, no ClickHouse; o MongoDB dá só o estado dos fluxos ([ADR-012](../05-adr/ADR-012-execucoes-da-coleta-no-clickhouse.md)). `horas` fora de 1 a 48 responde 422. Com a base de transações desligada por configuração, o padrão em produção até a [Q12](../07-gerenciamento/perguntas.md#q12), as três leituras respondem 503 ("a base de transações está desligada neste ambiente"); com o ClickHouse fora do ar, também 503.
 
 A reativação responde por fluxo:
 

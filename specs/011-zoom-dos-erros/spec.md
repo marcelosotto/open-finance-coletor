@@ -20,9 +20,10 @@
 ### Session 2026-12-03
 
 - Q: O 202 da API de Recursos está certo como falha transitória? → A: não. A orientação oficial (F07) diz que o 202 com o corpo vazio é o estado de preparação da lista, permitido por até 5 minutos depois da criação do consentimento, e que a receptora repete com espera crescente; o erro vem depois, como 504. O Coletor contava o 202 como falha (RN46a), e isso inflava a taxa de erro: no ambiente local, 415 fluxos de recursos com 202 em seis bancos davam ao Banco Delta 51% de erro. A correção é o desfecho `em_preparacao` (RN46b). Fora do prazo, o 202 é desvio da transmissora e continua contando falha. O Simulador está certo: responde 202 durante a preparação e 504 depois (RN103 dele).
-- Q: O que guardar da chamada que falhou? → A: decisão do usuário: a última falha no documento do fluxo, com a URL, o status, os identificadores, os `errors[].code` e o corpo só quando é o envelope de erro oficial, até 4 KB (RN96). A falha seguinte sobrescreve. Não há histórico de chamadas: com a regra `accounts-500` ligada, seriam milhares por hora.
-- Q: De onde vêm as contagens por código e por hora? → A: das contagens por minuto da saúde (Redis), com uma chave nova por transmissora, família, fluxo, endpoint, desfecho e código. Só essa chave vai também para um hash por hora, com 49 h de expiração, para a evolução de até 48 h. Não há coleção nova no MongoDB.
-- Q: A janela de 1 hora é a da saúde? → A: sim: os 59 minutos cheios e o corrente, para o total "com falha" bater com o "com erro" do cartão.
+- Q: O que guardar da chamada que falhou? → A: decisão do usuário: a URL, o status, os identificadores, os `errors[].code` e o corpo só quando é o envelope de erro oficial, até 4 KB (RN96).
+- Q: Onde guardar? → A: decisão do usuário: o que é volume vai para o ClickHouse, e o MongoDB fica só com o estado transacional. Isso vale também para a série por código e por hora. A primeira versão desta spec guardava a chamada no documento do fluxo e as contagens em hashes do Redis; as duas saíram. Fica uma tabela irmã da base de transações, `execucoes`, uma linha por coleta, com a chamada nas sem sucesso, TTL de 30 dias e a mesma chave de ligar e desligar da base ([ADR-012](../../docs/05-adr/ADR-012-execucoes-da-coleta-no-clickhouse.md)). O fluxo guarda só `ultimaFalhaEm`. A captura que vai aos Validadores foi conferida: o `chamada.capturada` leva o status, mas nunca o corpo nem a consulta, e o corpo do erro não vai a nenhum Validador.
+- Q: E onde a base está desligada? → A: as rotas do zoom e da última falha respondem 503, e a tela diz que o dado não está disponível neste ambiente, como a leitura dos registros (RN47a).
+- Q: A janela de 1 hora é a da saúde? → A: sim: os últimos 60 minutos. O "com erro" da saúde vem das contagens por minuto do Redis, e o zoom, da tabela de execuções; os dois contam as mesmas coletas.
 - Q: Quem é "afetado"? → A: os fluxos que estão agora com aquele último desfecho e código, lidos na hora do MongoDB. As ocorrências contam coletas; os afetados contam fluxos.
 
 ## User Scenarios & Testing *(mandatory)*
@@ -79,8 +80,9 @@ Como engenharia, quero ver a URL, o status, o corpo do erro e o `correlationId` 
 ### Edge Cases
 
 - **Coleta sem chamada** (sem cota, consentimento inativo, rota desconhecida): a última falha é guardada com `chamada` nula.
-- **Fluxo que falhou antes da 0.7.0:** `ultimaFalha` nula; o resto do fluxo vem igual.
-- **Instância nova, sem histórico por hora:** a evolução vem com zeros nas horas sem contagem.
+- **Fluxo sem falha na tabela** (falhou antes da 0.7.0 ou fora da retenção): `ultimaFalha` nula; o resto do fluxo vem igual.
+- **Base de transações desligada** (produção até a Q12): 503 nas três leituras do zoom.
+- **Instância nova, sem histórico:** a evolução vem com zeros nas horas sem coleta.
 - **Endpoint que muda dentro do mesmo fluxo** (`transactions` e `transactions-current`): são linhas separadas no resumo, porque o template é outro.
 - **Corpo do erro acima de 4 KB:** cortado num limite de caractere, com `corpoTruncado` verdadeiro.
 
@@ -88,21 +90,22 @@ Como engenharia, quero ver a URL, o status, o corpo do erro e o `correlationId` 
 
 ### Functional Requirements
 
-- **FR-001**: Cada coleta terminada DEVE contar, por minuto, a transmissora, a família, o fluxo, o endpoint, o desfecho e o código, inclusive o sucesso. Essa contagem DEVE ir também para um total por hora, guardado por 49 h.
+- **FR-001**: Cada coleta terminada DEVE virar uma linha na tabela de execuções da base de transações, com a transmissora, a família, o fluxo, o endpoint, o desfecho e o código, inclusive o sucesso, só com a base ligada (ADR-012).
 - **FR-002**: `GET /api/v1/erros` DEVE responder os desfechos sem sucesso da janela (1 a 48 horas, padrão 1) em ordem de ocorrências, com os totais da janela, e filtrar pela transmissora.
 - **FR-003**: Com 1 hora, a janela DEVE ser a mesma da saúde, e `comFalha` DEVE seguir a mesma regra do "com erro".
 - **FR-004**: Cada item DEVE trazer uma frase com o motivo e a reação do Coletor e a regra que a decide.
 - **FR-005**: `GET /api/v1/erros/evolucao` DEVE responder uma linha por hora (1 a 48, padrão 24), com o começo do problema, se ele começou antes da janela, a última ocorrência e se ainda acontece.
 - **FR-006**: A lista de fluxos DEVE aceitar `fluxo`, `desfecho`, `codigo` e `comFalha`, e cada fluxo DEVE trazer `ultimoCorrelationId`, `ultimaFalhaEm` e `faltamParaQuarentena`.
-- **FR-007**: Cada coleta sem sucesso DEVE gravar a última falha no fluxo, com a chamada que a encerrou, e o corpo só quando for o envelope de erro oficial, até 4 KB (RN96).
-- **FR-008**: `GET /api/v1/fluxos/falha` DEVE responder a última falha de um fluxo pelo id.
+- **FR-007**: Cada coleta sem sucesso DEVE gravar, na linha da tabela de execuções, a chamada que a encerrou, e o corpo só quando for o envelope de erro oficial, até 4 KB (RN96). O fluxo, no MongoDB, DEVE guardar só a hora da última falha.
+- **FR-008**: `GET /api/v1/fluxos/falha` DEVE responder a última falha de um fluxo pelo id, da tabela de execuções.
+- **FR-011**: Com a base de transações desligada, as três leituras do zoom DEVEM responder 503.
 - **FR-009**: O 202 da API de Recursos dentro de 5 minutos da criação do fluxo DEVE terminar como `em_preparacao`, sem contar falha, com nova tentativa entre 30 s e 2 min (RN46b).
 - **FR-010**: O contrato DEVE subir para 0.7.0 (MINOR, só acréscimos).
 
 ### Key Entities
 
-- **Contagem de desfechos**: as coletas de um minuto ou de uma hora por transmissora, família, fluxo, endpoint, desfecho e código.
-- **Última falha**: a hora, o desfecho, o código e a chamada da última coleta sem sucesso de um fluxo.
+- **Execução**: uma coleta terminada na tabela de execuções do ClickHouse, com a chamada nas sem sucesso.
+- **Última falha**: a execução sem sucesso mais recente de um fluxo.
 - **Chamada que falhou**: a URL, o status, os identificadores, as repetições, os códigos oficiais e o envelope de erro.
 
 ## Success Criteria *(mandatory)*

@@ -191,6 +191,7 @@ O cliente entra na chave só como pseudônimo. Redis perdido zera os contadores:
 | Tabela | Conteúdo | Observações |
 |---|---|---|
 | `transacoes` | Um registro por item de `data[]` das páginas da coleta ativa ([RN47](../01-requisitos/regras-de-negocio.md#rn47)) | `MergeTree` particionada por mês, ordenada por `transmissora`, `familia`, `resourceId`, `recordId`. TTL igual à retenção, pendente do jurídico ([Q09](../07-gerenciamento/perguntas.md#q09)). Roda no ClickHouse BYOC; o acesso de operação do fornecedor também depende do jurídico ([Q12](../07-gerenciamento/perguntas.md#q12)). Acesso só do time de engenharia de Open Finance. A deduplicação fica na leitura ([RN15](../01-requisitos/regras-de-negocio.md#rn15)) |
+| `execucoes` | Uma linha por coleta terminada, com a chamada que falhou e o envelope de erro oficial até 4 KB nas coletas sem sucesso ([RN95](../01-requisitos/regras-de-negocio.md#rn95), [RN96](../01-requisitos/regras-de-negocio.md#rn96), [ADR-012](../05-adr/ADR-012-execucoes-da-coleta-no-clickhouse.md)) | `MergeTree` particionada por dia, ordenada por `transmissora`, `familia`, `fluxo`, `em`, com bloom filter no `fluxoId`. TTL de 30 dias, configurável. Mesma chave de ligar e desligar da `transacoes` e o mesmo acesso restrito |
 
 ## O que não é gravado
 - **Documento do cliente em claro:** vira pseudônimo na biblioteca e é descartado ([RN71](../01-requisitos/regras-de-negocio.md#rn71)).

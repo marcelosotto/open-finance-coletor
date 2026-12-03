@@ -18,34 +18,6 @@ public sealed class ContagensNoRedisTests(ContainersFixture containers) : IAsync
     public async ValueTask DisposeAsync() => await _redis.DisposeAsync();
 
     [Fact]
-    public async Task Os_desfechos_vao_tambem_para_a_hora_e_as_outras_chaves_nao()
-    {
-        var contagens = new ContagensRedis(_redis);
-        const string desfecho = "desfechos|delta|contas|transacoes|/x|falha_transitoria|500";
-
-        await contagens.GravarAsync(new Dictionary<ChaveDoMinuto, long>
-        {
-            [new ChaveDoMinuto(_minuto, desfecho)] = 4,
-            [new ChaveDoMinuto(_minuto.AddMinutes(5), desfecho)] = 6,
-            [new ChaveDoMinuto(_minuto.AddHours(1), desfecho)] = 1,
-            [new ChaveDoMinuto(_minuto, "coletas|delta")] = 10,
-        });
-
-        var horas = await contagens.PorHoraAsync(_minuto.AddMinutes(30), _minuto.AddHours(2), CancellationToken.None);
-        var minutos = await contagens.PorMinutoAsync(_minuto, _minuto.AddMinutes(6), CancellationToken.None);
-
-        Assert.Equal([_minuto, _minuto.AddHours(1)], horas.Select(h => h.Inicio));
-        Assert.Equal(10, horas[0].Contagens.Valor(desfecho));
-        Assert.Equal(0, horas[0].Contagens.Valor("coletas|delta"));
-        Assert.Equal(1, horas[1].Contagens.Valor(desfecho));
-        Assert.Equal(6, minutos.Count);
-        Assert.Equal(4, minutos[0].Contagens.Valor(desfecho));
-        Assert.Equal(6, minutos[5].Contagens.Valor(desfecho));
-        var ttl = await _redis.GetDatabase().KeyTimeToLiveAsync(ContagensRedis.ChaveDaHora(_minuto));
-        Assert.InRange(ttl!.Value, TimeSpan.FromHours(48), TimeSpan.FromHours(49));
-    }
-
-    [Fact]
     public async Task Grava_por_minuto_com_expiracao_e_soma_o_intervalo()
     {
         var contagens = new ContagensRedis(_redis);

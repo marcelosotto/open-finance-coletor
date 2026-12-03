@@ -275,9 +275,8 @@ public sealed class RepositorioDeFluxosMongo(IMongoDatabase banco) : IRepositori
 
         if (resultado.Falha is { } falha)
         {
-            // A última falha, sobrescrita a cada coleta sem sucesso (RN96).
+            // Só a hora da última falha, que é estado do fluxo; a chamada vai à tabela de execuções (RN96, ADR-012).
             mudancas["ultimaFalhaEm"] = new BsonDateTime(falha.Em.UtcDateTime);
-            mudancas["ultimaFalha"] = new BsonDocument("$literal", DocumentoDaFalha.Para(falha));
         }
 
         var pipeline = new EmptyPipelineDefinition<BsonDocument>().AppendStage<BsonDocument, BsonDocument, BsonDocument>(new BsonDocument("$set", mudancas));

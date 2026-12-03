@@ -76,6 +76,25 @@ public sealed record PaginaColetada(
     DateTimeOffset ColetadoEm,
     ReadOnlyMemory<byte> Corpo);
 
+/// <summary>
+/// Uma coleta terminada, para a tabela de execuções da base de transações (RN95, RN96, ADR-012): o fluxo, o endpoint,
+/// o desfecho e o código; na coleta sem sucesso, a chamada que a encerrou, quando houve uma.
+/// </summary>
+public sealed record ExecucaoRegistrada(
+    DateTimeOffset Em,
+    string FluxoId,
+    string Transmissora,
+    string Familia,
+    string Fluxo,
+    string? Endpoint,
+    string ConsentId,
+    string ResourceId,
+    string Desfecho,
+    string? Codigo,
+    bool ContaFalha,
+    string? CorrelationId,
+    OpenFinance.Coletor.Dominio.Coleta.ChamadaQueFalhou? Chamada);
+
 /// <summary>A base de transações, ligada por configuração (RN47).</summary>
 public interface IBaseDeTransacoes
 {
@@ -83,6 +102,9 @@ public interface IBaseDeTransacoes
 
     /// <summary>Grava os itens de <c>data[]</c> da página. Uma falha é contada e não lança.</summary>
     Task GravarAsync(PaginaColetada pagina, CancellationToken cancellationToken);
+
+    /// <summary>Grava uma linha na tabela de execuções (ADR-012). Uma falha é contada e não lança.</summary>
+    Task GravarExecucaoAsync(ExecucaoRegistrada execucao, CancellationToken cancellationToken);
 }
 
 /// <summary>A quantidade de consentimentos ativos da instituição com uma transmissora (RN31).</summary>

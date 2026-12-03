@@ -164,19 +164,27 @@ public sealed class FalhasPassos(ContextoDaColetaAtiva contexto)
         Assert.Equal(_gravadoEm.AddMinutes(minutos).UtcDateTime, vencimento, TimeSpan.FromSeconds(1));
     }
 
-    [Then("o fluxo deve guardar a última falha com o status 500, a URL e o correlationId da coleta")]
-    public async Task UltimaFalhaGuardada()
+    [Then("a execução deve ir à base de transações com o status 500, a URL e o correlationId da coleta")]
+    public async Task ExecucaoNaBase()
     {
-        var fluxo = await FluxoAsync();
-        var falha = DocumentoDaFalha.De(fluxo)!;
-        Assert.Equal(DesfechoDaColeta.FalhaTransitoria, falha.Desfecho);
-        Assert.Equal("500", falha.Codigo);
-        var chamada = falha.Chamada!;
+        var ambiente = await contexto.AmbienteAsync();
+        var execucao = ambiente.BaseDeTransacoes.Execucoes.Last();
+        Assert.Equal(DesfechoDaColeta.FalhaTransitoria, execucao.Desfecho);
+        Assert.Equal("500", execucao.Codigo);
+        Assert.True(execucao.ContaFalha);
+        Assert.Equal(_ids[0], execucao.FluxoId);
+        var chamada = execucao.Chamada!;
         Assert.Equal(500, chamada.Status);
         Assert.Contains("/accounts/v2/accounts/conta-mariana-1/transactions", chamada.Url, StringComparison.Ordinal);
         Assert.Equal(contexto.Resultados[^1].CorrelationId, chamada.CorrelationId);
-        Assert.Equal(fluxo["ultimoCorrelationId"].AsString, chamada.CorrelationId);
+    }
+
+    [Then("o fluxo deve guardar só a hora da última falha")]
+    public async Task SoAHoraNoFluxo()
+    {
+        var fluxo = await FluxoAsync();
         Assert.True(fluxo["ultimaFalhaEm"].IsValidDateTime);
+        Assert.False(fluxo.Contains("ultimaFalha"));
     }
 
     // RN46b

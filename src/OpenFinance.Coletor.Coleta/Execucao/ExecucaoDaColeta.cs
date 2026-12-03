@@ -59,16 +59,34 @@ public sealed partial class ExecucaoDaColeta(
         var rastro = new RastroDaColeta();
         var resultado = await ColetarAsync(fluxo, rastro, cancellationToken).ConfigureAwait(false);
         resultado = resultado with { Endpoint = rastro.Endpoint };
-        if (resultado.Desfecho != DesfechoDaColeta.Sucesso)
+        var sucesso = resultado.Desfecho == DesfechoDaColeta.Sucesso;
+        if (!sucesso)
         {
-            // A última falha fica no fluxo, com a chamada que a encerrou, quando houve (RN96).
+            // A falha leva a chamada que a encerrou, quando houve: ela vai à tabela de execuções, e o fluxo guarda só a
+            // hora (RN96, ADR-012).
             resultado = resultado with
             {
                 Falha = new UltimaFalha(relogio.GetUtcNow(), resultado.Desfecho, resultado.CodigoDeErro, rastro.Coleta?.UltimaChamada?.Montar(rastro.Coleta)),
             };
         }
 
-        metricas.Coleta(resultado.Desfecho, fluxo.Familia, fluxo.Transmissora, fluxo.Fluxo, rastro.Endpoint, resultado.Desfecho == DesfechoDaColeta.Sucesso ? null : resultado.CodigoDeErro);
+        await baseDeTransacoes.GravarExecucaoAsync(
+            new ExecucaoRegistrada(
+                relogio.GetUtcNow(),
+                fluxo.Id,
+                fluxo.Transmissora,
+                fluxo.Familia,
+                fluxo.Fluxo,
+                rastro.Endpoint,
+                fluxo.ConsentId,
+                fluxo.ResourceId,
+                resultado.Desfecho,
+                sucesso ? null : resultado.CodigoDeErro,
+                PoliticaDeDesfecho.ContaFalha(resultado.Desfecho),
+                resultado.CorrelationId,
+                resultado.Falha?.Chamada),
+            cancellationToken).ConfigureAwait(false);
+        metricas.Coleta(resultado.Desfecho, fluxo.Familia, fluxo.Transmissora);
         if (resultado.Desfecho != DesfechoDaColeta.Sucesso)
         {
             ColetaSemSucesso(log, fluxo.Id, resultado.Desfecho);

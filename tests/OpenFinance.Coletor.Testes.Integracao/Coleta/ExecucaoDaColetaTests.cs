@@ -210,6 +210,11 @@ public sealed class ExecucaoDaColetaTests(ContainersFixture containers) : IAsync
         Assert.Equal(_ambiente.Opcoes.Paginacao.Repeticoes, chamada.Repeticoes);
         Assert.Equal(["INTERNAL_ERROR"], chamada.ErrosOficiais);
         Assert.Equal(envelope, chamada.Corpo);
+        var execucao = Assert.Single(_ambiente.BaseDeTransacoes.Execucoes);
+        Assert.Equal("500", execucao.Codigo);
+        Assert.True(execucao.ContaFalha);
+        Assert.Equal(resultado.Endpoint, execucao.Endpoint);
+        Assert.Same(chamada, execucao.Chamada);
     }
 
     [Fact]
@@ -235,6 +240,11 @@ public sealed class ExecucaoDaColetaTests(ContainersFixture containers) : IAsync
         Assert.Equal(DesfechoDaColeta.Sucesso, resultado.Desfecho);
         Assert.Null(resultado.Falha);
         Assert.Equal("/open-banking/accounts/v2/accounts/{accountId}/transactions", resultado.Endpoint);
+        var execucao = Assert.Single(_ambiente.BaseDeTransacoes.Execucoes);
+        Assert.Equal("sucesso", execucao.Desfecho);
+        Assert.Null(execucao.Codigo);
+        Assert.Null(execucao.Chamada);
+        Assert.False(execucao.ContaFalha);
     }
 
     [Theory]

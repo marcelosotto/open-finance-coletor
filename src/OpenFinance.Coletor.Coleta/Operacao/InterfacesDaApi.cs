@@ -182,14 +182,11 @@ public sealed record PedidoDaListaDeFluxos(
     bool ComFalha = false,
     bool PelaUltimaFalha = false);
 
-/// <summary>Um fluxo e a última falha guardada nele (RN96).</summary>
-public sealed record FluxoComUltimaFalha(FluxoConsultado Fluxo, OpenFinance.Coletor.Dominio.Coleta.UltimaFalha? UltimaFalha);
-
-/// <summary>A leitura da última falha de um fluxo pelo id (RN96).</summary>
-public interface ILeituraDaUltimaFalha
+/// <summary>Um fluxo pelo id, para a última falha (RN96): o estado vem do MongoDB, a chamada da tabela de execuções.</summary>
+public interface ILeituraDoFluxo
 {
     /// <summary>Nulo se o fluxo não existe.</summary>
-    Task<FluxoComUltimaFalha?> ObterAsync(string fluxoId, DateTimeOffset agora, CancellationToken cancellationToken);
+    Task<FluxoConsultado?> ObterAsync(string fluxoId, DateTimeOffset agora, CancellationToken cancellationToken);
 }
 
 /// <summary>Os fluxos para a API: a lista paginada em qualquer estado e o resumo por transmissora (UC17, C-06, RN94).</summary>

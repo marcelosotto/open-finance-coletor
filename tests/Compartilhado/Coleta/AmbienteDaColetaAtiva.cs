@@ -94,9 +94,17 @@ internal sealed class BaseDeTransacoesEmMemoria : IBaseDeTransacoes
 
     public ConcurrentQueue<PaginaColetada> Paginas { get; } = new();
 
+    public ConcurrentQueue<ExecucaoRegistrada> Execucoes { get; } = new();
+
     public Task GravarAsync(PaginaColetada pagina, CancellationToken cancellationToken)
     {
         Paginas.Enqueue(pagina);
+        return Task.CompletedTask;
+    }
+
+    public Task GravarExecucaoAsync(ExecucaoRegistrada execucao, CancellationToken cancellationToken)
+    {
+        Execucoes.Enqueue(execucao);
         return Task.CompletedTask;
     }
 }

@@ -49,7 +49,6 @@ internal static class ComposicaoDaSaude
         servicos.AddSingleton(sp => new OuvinteDasMetricas(sp.GetRequiredService<TimeProvider>()));
         servicos.AddSingleton(sp => new ContagensRedis(sp.GetRequiredService<IConnectionMultiplexer>()));
         servicos.AddSingleton<IContagensDaSaude>(sp => sp.GetRequiredService<ContagensRedis>());
-        servicos.AddSingleton<IContagensDosErros>(sp => sp.GetRequiredService<ContagensRedis>());
         servicos.AddSingleton<IInstancias, InstanciasMongo>();
         servicos.AddHostedService(sp => new DespejoDasContagens(
             sp.GetRequiredService<OuvinteDasMetricas>(),
@@ -77,9 +76,6 @@ internal static class ComposicaoDaSaude
             servicos.TryAddSingleton<IFotosDeSaude, FotosMongo>();
             servicos.TryAddSingleton<IAlertas, AlertasMongo>();
             servicos.TryAddSingleton<PainelDeSaude>();
-            // O zoom dos erros (RN95): as contagens dos desfechos e os fluxos pelo último desfecho.
-            servicos.TryAddSingleton<IFluxosComFalha>(sp => new OpenFinance.Coletor.Infra.Configuracao.ListaDeFluxosMongo(sp.GetRequiredService<IMongoDatabase>()));
-            servicos.TryAddSingleton<PainelDeErros>();
             // Só lê as rodadas da conferência para a linha da releitura (RN81a), onde quer que ela rode.
             servicos.TryAddSingleton<IRegistroDeConferencias, RegistroDeConferenciasMongo>();
         }

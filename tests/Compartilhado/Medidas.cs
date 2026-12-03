@@ -49,6 +49,17 @@ internal sealed class Medidas : IDisposable
         }
     }
 
+    /// <summary>O total das medidas de um instrumento com as etiquetas dadas.</summary>
+    public double Total(string nome, params (string Chave, string Valor)[] filtros)
+    {
+        lock (_medidas)
+        {
+            return _medidas
+                .Where(m => m.Nome == nome && filtros.All(f => m.Tags.Any(t => t.Key == f.Chave && Equals(t.Value?.ToString(), f.Valor))))
+                .Sum(m => m.Valor);
+        }
+    }
+
     public IReadOnlyList<double> Valores(string nome)
     {
         lock (_medidas)

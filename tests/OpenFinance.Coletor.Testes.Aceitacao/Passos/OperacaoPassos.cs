@@ -81,6 +81,14 @@ public sealed class OperacaoPassos : IAsyncDisposable
                 web.UseSetting("Coletor:Operacao:Token", Token);
                 web.UseSetting("Coletor:Operacao:CanaisDeAlerta:0", "plataforma-de-alertas:plantao");
                 web.UseSetting("Coletor:Operacao:Releitura", "00:00:00.200");
+                if (_clickhouse is not null)
+                {
+                    web.UseSetting("Coletor:BaseDeTransacoes:Ligada", "true");
+                    web.UseSetting("Coletor:BaseDeTransacoes:Url", _clickhouse.ToString());
+                    web.UseSetting("Coletor:BaseDeTransacoes:Usuario", "coletor");
+                    web.UseSetting("Coletor:BaseDeTransacoes:Senha", "coletor-local");
+                    web.UseSetting("Coletor:BaseDeTransacoes:Banco", _bancoNoClickHouse);
+                }
                 web.ConfigureLogging(l => l.AddProvider(_logs).SetMinimumLevel(LogLevel.Trace));
             });
             _cliente = _fabrica.CreateClient();
@@ -656,22 +664,64 @@ public sealed class OperacaoPassos : IAsyncDisposable
     private const string Transacoes = "/open-banking/accounts/v2/accounts/{accountId}/transactions";
     private readonly string _bancoDelta = Guid.NewGuid().ToString("D");
 
-    private static string ChaveDoDesfecho(string org, string familia, string fluxo, string endpoint, string desfecho, string? codigo) =>
-        ChavesDaSaude.DaColeta(org, desfecho, familia, fluxo, endpoint, codigo).Last();
+    private readonly string _bancoNoClickHouse = $"t{Guid.NewGuid():N}";
+    private Uri? _clickhouse;
+
+    /// <summary>
+    /// Liga a base de transações num ClickHouse do Testcontainers, com um banco só do cenário, e cria as tabelas. Tem de
+    /// vir antes de o Host subir (ADR-012).
+    /// </summary>
+    private async Task ComClickHouseAsync()
+    {
+        if (_clickhouse is not null)
+        {
+            return;
+        }
+
+        if (_fabrica is not null)
+        {
+            throw new InvalidOperationException("o ClickHouse precisa ser ligado antes de o Host subir.");
+        }
+
+        _clickhouse = await ConteineresDaColeta.ClickHouseAsync();
+        using var cliente = new HttpClient();
+        using var metricas = new MetricasDaColeta();
+        await new BaseDeTransacoesClickHouse(cliente, OpcoesDoClickHouse(), metricas, NullLogger<BaseDeTransacoesClickHouse>.Instance).CriarAsync(CancellationToken.None);
+    }
+
+    private OpcoesDaBaseDeTransacoes OpcoesDoClickHouse() =>
+        new() { Ligada = true, Url = _clickhouse, Usuario = "coletor", Senha = "coletor-local", Banco = _bancoNoClickHouse };
+
+    /// <summary>As execuções num INSERT só, no formato que a coleta grava.</summary>
+    private async Task InserirExecucoesAsync(IEnumerable<ExecucaoRegistrada> execucoes)
+    {
+        using var cliente = new HttpClient();
+        var corpo = string.Concat(execucoes.Select(BaseDeTransacoesClickHouse.LinhaDaExecucao));
+        using var pedido = new HttpRequestMessage(HttpMethod.Post, new Uri(_clickhouse!, "?query=" + Uri.EscapeDataString($"INSERT INTO {_bancoNoClickHouse}.{BaseDeTransacoesClickHouse.TabelaDeExecucoes} FORMAT JSONEachRow")))
+        {
+            Content = new StringContent(corpo, Encoding.UTF8),
+        };
+        pedido.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes("coletor:coletor-local")));
+        using var resposta = await cliente.SendAsync(pedido);
+        resposta.EnsureSuccessStatusCode();
+    }
+
+    private static IEnumerable<ExecucaoRegistrada> Execucoes(int quantas, string org, string familia, string fluxo, string endpoint, string desfecho, string? codigo, DateTimeOffset em) =>
+        Enumerable.Range(0, quantas).Select(i => new ExecucaoRegistrada(
+            em.AddMilliseconds(-i), $"{org}:{familia}:r-{i}:{fluxo}", org, familia, fluxo, endpoint, "c-d", $"r-{i}", desfecho, codigo, PoliticaDeDesfecho.ContaFalha(desfecho), $"corr-{i}", null));
 
     [Given(@"^que na última hora o Banco Delta teve (\d+) coletas com 500 e (\d+) com sucesso nas transações da conta, e (\d+) com 202 em preparação nos recursos$")]
-    public async Task DadoErrosNaUltimaHora(long com500, long sucesso, long preparacao)
+    public async Task DadoErrosNaUltimaHora(int com500, int sucesso, int preparacao)
     {
+        await ComClickHouseAsync();
         await AmbienteAsync();
         await CadastrarAsync(_bancoDelta, "Banco Delta");
-        var agora = DateTimeOffset.UtcNow;
-        var minuto = new DateTimeOffset(agora.UtcTicks - (agora.UtcTicks % TimeSpan.TicksPerMinute), TimeSpan.Zero);
-        await _fabrica!.Services.GetRequiredService<ContagensRedis>().GravarAsync(new Dictionary<ChaveDoMinuto, long>
-        {
-            [new(minuto, ChaveDoDesfecho(_bancoDelta, "contas", "transacoes", Transacoes, "falha_transitoria", "500"))] = com500,
-            [new(minuto, ChaveDoDesfecho(_bancoDelta, "contas", "transacoes", Transacoes, "sucesso", null))] = sucesso,
-            [new(minuto, ChaveDoDesfecho(_bancoDelta, "recursos", "recursos", "/open-banking/resources/v3/resources", "em_preparacao", "202"))] = preparacao,
-        });
+        var agora = DateTimeOffset.UtcNow.AddSeconds(-5);
+        await InserirExecucoesAsync(
+            Execucoes(com500, _bancoDelta, "contas", "transacoes", Transacoes, "falha_transitoria", "500", agora)
+                .Concat(Execucoes(sucesso, _bancoDelta, "contas", "transacoes", Transacoes, "sucesso", null, agora))
+                .Concat(Execucoes(preparacao, _bancoDelta, "recursos", "recursos", "/open-banking/resources/v3/resources", "em_preparacao", "202", agora))
+                .Concat(Execucoes(7, _bancoDelta, "contas", "transacoes", Transacoes, "falha_transitoria", "500", agora.AddHours(-2))));
     }
 
     [Given(@"^(\d+) fluxos de transações do Banco Delta estão com o último desfecho 500$")]
@@ -733,7 +783,9 @@ public sealed class OperacaoPassos : IAsyncDisposable
         Assert.Equal(horas, itens.Count);
         Assert.Equal(ocorrencias, itens[^1]!["ocorrencias"]!.GetValue<long>());
         Assert.Equal(coletas, itens[^1]!["coletas"]!.GetValue<long>());
-        Assert.Equal(0, itens[0]!["ocorrencias"]!.GetValue<long>());
+        // As 7 de 2 horas atrás ficam na primeira hora, e a hora do meio, sem nenhuma, separa o problema de agora.
+        Assert.Equal(7, itens[0]!["ocorrencias"]!.GetValue<long>());
+        Assert.Equal(0, itens[1]!["ocorrencias"]!.GetValue<long>());
     }
 
     [Then(@"^o começo do problema deve ser a hora corrente, ainda acontecendo$")]
@@ -816,6 +868,7 @@ public sealed class OperacaoPassos : IAsyncDisposable
             """{"errors":[{"code":"INTERNAL_ERROR","title":"Erro interno","detail":"Falha simulada"}]}""",
             false,
             null));
+        await ComClickHouseAsync();
         await FluxoAsync(id, BancoEstavel, "c-1", "ativo", extras: new BsonDocument
         {
             ["ultimoDesfecho"] = "falha_transitoria",
@@ -823,8 +876,14 @@ public sealed class OperacaoPassos : IAsyncDisposable
             ["falhasSeguidas"] = 2,
             ["ultimoCorrelationId"] = "corr-da-falha",
             ["ultimaFalhaEm"] = new BsonDateTime(em.UtcDateTime),
-            ["ultimaFalha"] = DocumentoDaFalha.Para(falha),
         });
+        var fluxoId = id;
+        ExecucaoRegistrada Linha(DateTimeOffset quando, string desfecho, string? codigo, ChamadaQueFalhou? chamada) =>
+            new(quando, fluxoId, BancoEstavel, "contas", "transacoes", Transacoes, "c-1", "conta-1", desfecho, codigo, PoliticaDeDesfecho.ContaFalha(desfecho), chamada?.CorrelationId, chamada);
+        await InserirExecucoesAsync([
+            Linha(em.AddMinutes(-30), "falha_transitoria", "503", falha.Chamada! with { Status = 503, CorrelationId = "corr-antiga" }),
+            Linha(em, falha.Desfecho, falha.Codigo, falha.Chamada),
+            Linha(em.AddMinutes(1), "sucesso", null, null)]);
     }
 
     [When(@"^o BFF lê ""GET /api/v1/fluxos/falha"" do fluxo ""(.+)""$")]

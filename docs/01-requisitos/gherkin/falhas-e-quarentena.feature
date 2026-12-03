@@ -43,11 +43,12 @@ Funcionalidade: Reagir às falhas sem insistir onde não adianta
     Quando o Banco Estável responde 202 sem corpo na API de Recursos
     Então o desfecho deve ser "falha_transitoria" com o código "202", com 3 falhas seguidas
 
-  # RN96
-  Cenário: A última falha fica no fluxo com a chamada que falhou
+  # RN96, ADR-012
+  Cenário: A chamada que falhou vai à base de transações, e o fluxo guarda só a hora
     Dado que o fluxo tem 1 falhas seguidas
     Quando a coleta falha com 500
-    Então o fluxo deve guardar a última falha com o status 500, a URL e o correlationId da coleta
+    Então a execução deve ir à base de transações com o status 500, a URL e o correlationId da coleta
+    E o fluxo deve guardar só a hora da última falha
 
   # RN51
   Cenário: Cinco falhas levam à quarentena

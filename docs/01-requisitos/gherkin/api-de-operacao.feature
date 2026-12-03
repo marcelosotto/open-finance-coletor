@@ -187,6 +187,11 @@ Funcionalidade: Atender o BFF do back-office pela API de operação
     Então a evolução deve ter 3 horas, com 140 ocorrências e 200 coletas na hora corrente
     E o começo do problema deve ser a hora corrente, ainda acontecendo
 
+  # RN95, ADR-012
+  Cenário: Com a base de transações desligada, o zoom dos erros não está disponível
+    Quando o BFF lê "GET /api/v1/erros" do Banco Delta
+    Então a resposta deve ser 503
+
   # RN95, zoom dos erros
   Cenário: Janela fora do limite nos erros é recusada
     Quando o BFF lê "GET /api/v1/erros" com "horas" "49"
@@ -209,6 +214,12 @@ Funcionalidade: Atender o BFF do back-office pela API de operação
     Dado que o fluxo "f-500" do Banco Estável guardou a última falha com 500 e o envelope de erro
     Quando o BFF lê "GET /api/v1/fluxos/falha" do fluxo "f-500"
     Então a resposta deve trazer a URL, o status 500, o correlationId, o envelope de erro e a regra "RN50"
+
+  # RN96, ADR-012
+  Cenário: Com a base de transações desligada, a chamada que falhou não está disponível
+    Dado fluxos do Banco Estável com a última falha há 10 minutos, há 1 minuto e sem falha guardada
+    Quando o BFF lê "GET /api/v1/fluxos/falha" do fluxo "u-um"
+    Então a resposta deve ser 503
 
   # RN96
   Cenário: A última falha de um fluxo que não existe

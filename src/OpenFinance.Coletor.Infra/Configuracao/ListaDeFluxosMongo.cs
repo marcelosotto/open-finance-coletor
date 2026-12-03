@@ -13,7 +13,7 @@ namespace OpenFinance.Coletor.Infra.Configuracao;
 /// <c>agenda</c>; e o resumo por transmissora numa agregação só, com a mesma fila da saúde (RN94, research R3 a R5 da
 /// spec 009).
 /// </summary>
-public sealed class ListaDeFluxosMongo(IMongoDatabase banco) : IListaDeFluxos, ILeituraDaUltimaFalha, IFluxosComFalha
+public sealed class ListaDeFluxosMongo(IMongoDatabase banco) : IListaDeFluxos, ILeituraDoFluxo, IFluxosComFalha
 {
     private static readonly string[] TodosOsEstados =
         [EstadosDoFluxo.Ativo, EstadosDoFluxo.Desligado, EstadosDoFluxo.EmQuarentena, EstadosDoFluxo.Bloqueado];
@@ -90,12 +90,10 @@ public sealed class ListaDeFluxosMongo(IMongoDatabase banco) : IListaDeFluxos, I
         return new Pagina<FluxoConsultado>(itens, proxima);
     }
 
-    public async Task<FluxoComUltimaFalha?> ObterAsync(string fluxoId, DateTimeOffset agora, CancellationToken cancellationToken)
+    public async Task<FluxoConsultado?> ObterAsync(string fluxoId, DateTimeOffset agora, CancellationToken cancellationToken)
     {
         var documento = await Fluxos.Find(Builders<BsonDocument>.Filter.Eq("_id", fluxoId)).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
-        return documento is null
-            ? null
-            : new FluxoComUltimaFalha(ConsultaDeConsentimentosMongo.FluxoDe(documento, agora), UltimaFalhaDe(documento));
+        return documento is null ? null : ConsultaDeConsentimentosMongo.FluxoDe(documento, agora);
     }
 
     /// <summary>Os fluxos pelo último desfecho sem sucesso, numa agregação só (RN95).</summary>
@@ -124,9 +122,6 @@ public sealed class ListaDeFluxosMongo(IMongoDatabase banco) : IListaDeFluxos, I
             return new FluxosComFalha(Texto(chave, "transmissora"), Texto(chave, "familia"), Texto(chave, "fluxo"), Texto(chave, "desfecho"), JsonBson.Texto(chave, "codigo"), g["n"].ToInt64());
         }).ToList();
     }
-
-    private static OpenFinance.Coletor.Dominio.Coleta.UltimaFalha? UltimaFalhaDe(BsonDocument documento) =>
-        OpenFinance.Coletor.Infra.Fluxos.DocumentoDaFalha.De(documento);
 
     private static FilterDefinition<BsonDocument> Igual(string campo, string? valor) =>
         valor is { Length: > 0 } ? Builders<BsonDocument>.Filter.Eq(campo, valor) : FilterDefinition<BsonDocument>.Empty;
