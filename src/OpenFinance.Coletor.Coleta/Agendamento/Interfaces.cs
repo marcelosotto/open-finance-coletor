@@ -12,7 +12,8 @@ public sealed record FluxoPego(
     string LeaseDono,
     long LeaseNumero,
     DateOnly? DataCoberta = null,
-    int FalhasSeguidas = 0);
+    int FalhasSeguidas = 0,
+    DateTimeOffset? CriadoEm = null);
 
 /// <summary>
 /// O desfecho que a execução devolve (spec 005, FR-007), com o próximo vencimento (nulo: a periodicidade), a data
@@ -25,7 +26,9 @@ public sealed record ResultadoDaExecucao(
     DateOnly? DataCoberta = null,
     string? CorrelationId = null,
     string? CodigoDeErro = null,
-    OpenFinance.Coletor.Dominio.Coleta.ReacaoAoDesfecho? Reacao = null);
+    OpenFinance.Coletor.Dominio.Coleta.ReacaoAoDesfecho? Reacao = null,
+    string? Endpoint = null,
+    OpenFinance.Coletor.Dominio.Coleta.UltimaFalha? Falha = null);
 
 /// <summary>
 /// A execução de um fluxo (FR-021). A spec 005 entrega a implementação real; sem uma registrada, o agendador não

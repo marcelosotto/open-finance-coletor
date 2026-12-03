@@ -37,7 +37,10 @@ Prefixo `/api/v1`. "Perfil" é o perfil que o BFF usa para chamar a rota; o Cole
 | `POST /consentimentos/consultas` | Consentimentos, recursos e fluxos de um cliente, por `documentHashes[]`, `accountHashes[]` ou `consentId`. Um critério por vez | atendimento, engenharia | C-04 |
 | `GET /saude` | Semáforo e motivo, tabela por transmissora, captura, envio, buffer, base de transações e instâncias ([RN80](regras-de-negocio.md#rn80) a [RN82](regras-de-negocio.md#rn82)) | configuracao, engenharia | C-05 |
 | `GET /saude/series?transmissora=&de=&ate=` | Fotos por minuto para os gráficos de 24 h ([RN83](regras-de-negocio.md#rn83)). Janela de até 24 h por pedido | configuracao, engenharia | C-05 |
-| `GET /fluxos?estado=&transmissora=&familia=&atrasados=&consentId=&resourceId=&ordem=&cursor=` | Fluxos em qualquer estado, ou só os de um estado: `ativo`, `desligado`, `em_quarentena` ou `bloqueado`. Com `ordem=proximaColeta`, pela próxima coleta ([RN94](regras-de-negocio.md#rn94)) | engenharia | C-06 |
+| `GET /fluxos?estado=&transmissora=&familia=&fluxo=&atrasados=&consentId=&resourceId=&desfecho=&codigo=&comFalha=&ordem=&cursor=` | Fluxos em qualquer estado, ou só os de um estado: `ativo`, `desligado`, `em_quarentena` ou `bloqueado`. Com `ordem=proximaColeta`, pela próxima coleta ([RN94](regras-de-negocio.md#rn94)). Pelo último desfecho e código ([RN95](regras-de-negocio.md#rn95)) | engenharia | C-06, C-12 |
+| `GET /fluxos/falha?id=` | A última falha guardada no fluxo, com a chamada que falhou ([RN96](regras-de-negocio.md#rn96)) | engenharia | C-12 |
+| `GET /erros?transmissora=&horas=` | As coletas sem sucesso por transmissora, endpoint, desfecho e código, em ordem de impacto ([RN95](regras-de-negocio.md#rn95)) | configuracao, engenharia | C-12 |
+| `GET /erros/evolucao?transmissora=&familia=&fluxo=&endpoint=&desfecho=&codigo=&horas=` | Um erro por hora, com o começo do problema ([RN95](regras-de-negocio.md#rn95)) | configuracao, engenharia | C-12 |
 | `GET /fluxos/resumo` | Os números dos fluxos por transmissora e por família, com os totais ([RN94](regras-de-negocio.md#rn94)) | configuracao, engenharia | C-05, C-06 |
 | `GET /fluxos/registros?id=&limite=` | O payload guardado da última coleta de um fluxo, lido da base de transações, para a busca do cliente ([RN47a](regras-de-negocio.md#rn47a)) | atendimento, engenharia | Dono do produto |
 | `POST /fluxos/reativacoes` | Reativa até 500 fluxos por `fluxoId`, com `motivo`. Resposta por fluxo, com a reativação do [UC08](casos-de-uso/README.md#uc08) ([RN55](regras-de-negocio.md#rn55)) | engenharia | C-06 |
@@ -127,6 +130,15 @@ Sem `ordem`, a lista continua por `fluxoId`. Com `ordem=proximaColeta`, ela vem 
 - `id` ausente ou `limite` fora da faixa respondem **400**, com `errors[]` por campo como no 422 das outras rotas. Fluxo inexistente responde 404. Base desligada por configuração, o padrão em produção até a [Q12](../07-gerenciamento/perguntas.md#q12), ou ClickHouse fora do ar respondem 503;
 - o pseudônimo do cliente nunca sai na resposta nem vai para log.
 
+### <a id="zoom-dos-erros"></a>Zoom dos erros (0.7.0, C-12)
+O pedido veio da tela de saúde do back-office: o cartão "Coletas na última hora" dizia quantas coletas tinham falhado, mas não onde nem por quê, e a agenda parecia normal porque os fluxos com 500 seguem reagendados pelo backoff. O analista desce do total até a chamada ([RN95](regras-de-negocio.md#rn95), [RN96](regras-de-negocio.md#rn96)):
+- `GET /erros` responde `{ atualizadoEm, de, ate, horas, totais { coletas, comFalha, semSucesso, taxaDeErro }, itens[] }`. Com `horas=1` (o padrão), a janela é a mesma da saúde, e `comFalha` bate com o "com erro" dela. Cada item traz `transmissora`, `nome`, `familia`, `fluxo`, `endpoint`, `desfecho`, `codigo`, `contaFalha`, `ocorrencias`, `coletasDoEndpoint`, `fluxosAfetados`, `ultimaEm`, `aindaAcontecendo`, `explicacao` e `regra`;
+- `GET /erros/evolucao` responde uma linha por hora (`hora`, `coletas`, `comFalha`, `ocorrencias`), da mais velha para a hora corrente, com `inicioDoProblema`, `comecouAntesDaJanela`, `ultimaEm` e `aindaAcontecendo`. O padrão é 24 horas, até 48;
+- a lista de fluxos aceita `fluxo`, `desfecho` e `codigo` (igualdade), `comFalha=true` e `ordem=ultimaFalha` (a falha mais nova primeiro, o fluxo sem falha guardada no fim), e cada fluxo traz `ultimoCorrelationId`, `ultimaFalhaEm` e `faltamParaQuarentena`;
+- `GET /fluxos/falha?id={fluxoId}` responde o fluxo (`estado`, `falhasSeguidas`, `faltamParaQuarentena`, `proximoVencimento`) e a `ultimaFalha`, com a `explicacao`, a `regra` e a `chamada`. Sem `id`, 400; fluxo inexistente, 404.
+
+`horas` fora de 1 a 48 responde 422. As duas leituras dos erros respondem 503 numa instância sem o papel `coleta` nem `operacao`.
+
 A reativação responde por fluxo:
 
 | Resultado | Quando |
@@ -163,5 +175,6 @@ Cada alerta tem `alertaId`, `tipo`, `nivel`, `estado` (`aberto` ou `resolvido`),
 | C-08 | ✏️ Alterado | Sem `DELETE`: `ativa = false`. Só `nome` e `ativa`: sem `urlBase`, certificado nem QCA, porque a coleta vai pelo proxy ([ADR-010](../05-adr/ADR-010-gateway-de-medicao.md)) |
 | C-09 | ✅ Aceito | `destinos-de-alerta` é uma seção de `/configuracao/{secao}` |
 | C-10 | ✅ Aceito | |
+| C-12 | ✅ Aceito na 0.7.0 (spec 011) | O zoom dos erros: `GET /erros`, `GET /erros/evolucao`, os filtros da lista pelo último desfecho e `GET /fluxos/falha`, com a última falha guardada no fluxo ([RN95](regras-de-negocio.md#rn95), [RN96](regras-de-negocio.md#rn96)) |
 
 Nada foi recusado.

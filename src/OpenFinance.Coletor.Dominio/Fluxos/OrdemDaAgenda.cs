@@ -7,6 +7,9 @@ namespace OpenFinance.Coletor.Dominio.Fluxos;
 public static class OrdensDaLista
 {
     public const string ProximaColeta = "proximaColeta";
+
+    /// <summary>Da última falha mais nova para a mais velha, para o zoom dos erros (RN95); a mesma chave de cursor.</summary>
+    public const string UltimaFalha = "ultimaFalha";
 }
 
 /// <summary>

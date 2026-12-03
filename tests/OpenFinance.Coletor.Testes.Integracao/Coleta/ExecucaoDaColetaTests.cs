@@ -152,7 +152,7 @@ public sealed class ExecucaoDaColetaTests(ContainersFixture containers) : IAsync
     }
 
     [Fact]
-    public async Task O_202_sem_corpo_da_api_de_recursos_e_falha_e_nao_apaga_os_recursos()
+    public async Task O_202_sem_corpo_da_api_de_recursos_fora_do_prazo_e_falha_e_nao_apaga_os_recursos()
     {
         _ambiente.Banco.Recursos.Add(("ACCOUNT", "conta-mariana-1", "AVAILABLE"));
         var recursos = _ambiente.Transacoes(familia: Familias.Recursos, fluxo: Familias.Recursos, resourceId: "urn:bancoestavel:MARIANA01");
@@ -167,6 +167,74 @@ public sealed class ExecucaoDaColetaTests(ContainersFixture containers) : IAsync
         var fluxo = await _ambiente.Coleta.FluxoAsync($"{_ambiente.Transmissora}:contas:conta-mariana-1:transacoes");
         Assert.True(fluxo["recursoDisponivel"].AsBoolean);
         Assert.Equal("ativo", fluxo["estado"].AsString);
+    }
+
+    [Fact]
+    public async Task O_202_da_api_de_recursos_no_prazo_de_preparacao_nao_e_falha()
+    {
+        var criado = DateTimeOffset.UtcNow.AddSeconds(-50);
+        var recursos = _ambiente.Transacoes(familia: Familias.Recursos, fluxo: Familias.Recursos, resourceId: "urn:bancoestavel:MARIANA01", criadoEm: criado);
+        _ambiente.Banco.Falhar(1, new FalhaProgramada(202, Corpo: string.Empty));
+        var antes = DateTimeOffset.UtcNow;
+
+        var resultado = await _ambiente.Execucao.ExecutarAsync(recursos, CancellationToken.None);
+
+        Assert.Equal(DesfechoDaColeta.EmPreparacao, resultado.Desfecho);
+        Assert.Equal("202", resultado.CodigoDeErro);
+        Assert.False(PoliticaDeDesfecho.ContaFalha(resultado.Desfecho));
+        Assert.InRange(resultado.ProximoVencimento!.Value, antes.AddSeconds(49), DateTimeOffset.UtcNow.AddSeconds(60));
+        var chamada = resultado.Falha!.Chamada!;
+        Assert.Equal(202, chamada.Status);
+        Assert.Equal(CorpoDaFalha.Vazio, chamada.MotivoSemCorpo);
+        Assert.Equal("/open-banking/resources/v3/resources", chamada.Endpoint);
+    }
+
+    [Fact]
+    public async Task O_500_guarda_a_chamada_com_o_envelope_e_as_repeticoes()
+    {
+        const string envelope = """{"errors":[{"code":"INTERNAL_ERROR","title":"Erro interno","detail":"Falha simulada"}],"meta":{"requestDateTime":"2026-12-03T22:00:00Z"}}""";
+        _ambiente.Banco.Falhar(1, Enumerable.Repeat(new FalhaProgramada(500, Corpo: envelope), 10).ToArray());
+
+        var resultado = await _ambiente.Execucao.ExecutarAsync(_ambiente.Transacoes(Hoje.AddDays(-1)), CancellationToken.None);
+
+        Assert.Equal(DesfechoDaColeta.FalhaTransitoria, resultado.Desfecho);
+        Assert.Equal("/open-banking/accounts/v2/accounts/{accountId}/transactions-current", resultado.Endpoint);
+        var falha = resultado.Falha!;
+        Assert.Equal("500", falha.Codigo);
+        var chamada = falha.Chamada!;
+        Assert.Equal(500, chamada.Status);
+        Assert.False(chamada.Timeout);
+        Assert.StartsWith("/open-banking/accounts/v2/accounts/conta-mariana-1/transactions-current?", chamada.Url, StringComparison.Ordinal);
+        Assert.Equal(resultado.CorrelationId, chamada.CorrelationId);
+        Assert.Equal(_ambiente.Banco.Recebidas[^1].Fapi, chamada.FapiInteractionId);
+        Assert.Equal(_ambiente.Opcoes.Paginacao.Repeticoes, chamada.Repeticoes);
+        Assert.Equal(["INTERNAL_ERROR"], chamada.ErrosOficiais);
+        Assert.Equal(envelope, chamada.Corpo);
+    }
+
+    [Fact]
+    public async Task O_corpo_de_dados_da_ultima_chamada_nao_e_guardado()
+    {
+        _ambiente.Aceites.Segurar = true;
+        _ambiente.Opcoes.Aceite.Prazo = TimeSpan.FromMilliseconds(200);
+
+        var resultado = await _ambiente.Execucao.ExecutarAsync(_ambiente.Transacoes(), CancellationToken.None);
+
+        Assert.Equal(DesfechoDaColeta.FalhaNoEnvio, resultado.Desfecho);
+        var chamada = resultado.Falha!.Chamada!;
+        Assert.Equal(200, chamada.Status);
+        Assert.Null(chamada.Corpo);
+        Assert.Equal(CorpoDaFalha.ForaDoEnvelope, chamada.MotivoSemCorpo);
+    }
+
+    [Fact]
+    public async Task O_sucesso_nao_traz_ultima_falha()
+    {
+        var resultado = await _ambiente.Execucao.ExecutarAsync(_ambiente.Transacoes(), CancellationToken.None);
+
+        Assert.Equal(DesfechoDaColeta.Sucesso, resultado.Desfecho);
+        Assert.Null(resultado.Falha);
+        Assert.Equal("/open-banking/accounts/v2/accounts/{accountId}/transactions", resultado.Endpoint);
     }
 
     [Theory]

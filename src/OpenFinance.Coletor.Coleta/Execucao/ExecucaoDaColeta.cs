@@ -56,8 +56,19 @@ public sealed partial class ExecucaoDaColeta(
     public async Task<ResultadoDaExecucao> ExecutarAsync(FluxoPego fluxo, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(fluxo);
-        var resultado = await ColetarAsync(fluxo, cancellationToken).ConfigureAwait(false);
-        metricas.Coleta(resultado.Desfecho, fluxo.Familia, fluxo.Transmissora);
+        var rastro = new RastroDaColeta();
+        var resultado = await ColetarAsync(fluxo, rastro, cancellationToken).ConfigureAwait(false);
+        resultado = resultado with { Endpoint = rastro.Endpoint };
+        if (resultado.Desfecho != DesfechoDaColeta.Sucesso)
+        {
+            // A última falha fica no fluxo, com a chamada que a encerrou, quando houve (RN96).
+            resultado = resultado with
+            {
+                Falha = new UltimaFalha(relogio.GetUtcNow(), resultado.Desfecho, resultado.CodigoDeErro, rastro.Coleta?.UltimaChamada?.Montar(rastro.Coleta)),
+            };
+        }
+
+        metricas.Coleta(resultado.Desfecho, fluxo.Familia, fluxo.Transmissora, fluxo.Fluxo, rastro.Endpoint, resultado.Desfecho == DesfechoDaColeta.Sucesso ? null : resultado.CodigoDeErro);
         if (resultado.Desfecho != DesfechoDaColeta.Sucesso)
         {
             ColetaSemSucesso(log, fluxo.Id, resultado.Desfecho);
@@ -66,7 +77,7 @@ public sealed partial class ExecucaoDaColeta(
         return resultado;
     }
 
-    private async Task<ResultadoDaExecucao> ColetarAsync(FluxoPego fluxo, CancellationToken cancellationToken)
+    private async Task<ResultadoDaExecucao> ColetarAsync(FluxoPego fluxo, RastroDaColeta rastro, CancellationToken cancellationToken)
     {
         var agora = relogio.GetUtcNow();
         if (RotasDaColeta.Para(fluxo.Familia, fluxo.Fluxo) is not { } rota)
@@ -87,6 +98,7 @@ public sealed partial class ExecucaoDaColeta(
         }
 
         var endpoint = operacao.Endpoint;
+        rastro.Endpoint = endpoint;
         var classe = catalogo.ClasseDe(operacao);
         var tpm = await TpmAsync(classe, fluxo.Transmissora, cancellationToken).ConfigureAwait(false);
         var chave = new ChaveDaCota(fluxo.Transmissora, endpoint, fluxo.ResourceId, consentimento.DocumentHash, MesDaCota.Chave(agora));
@@ -101,6 +113,7 @@ public sealed partial class ExecucaoDaColeta(
         }
 
         var coleta = new Coleta(fluxo, rota, consentimento, operacao, endpoint, tpm, Guid.NewGuid().ToString("D"), classe?.LimiteMensal is not null ? chave : null);
+        rastro.Coleta = coleta;
         var primeira = operacao.Prefixo + RotasDaColeta.Preencher(janela.Caminho, rota.Parametro, fluxo.ResourceId) + Consulta(rota, janela);
         var desfecho = await PaginarAsync(coleta, primeira, cancellationToken).ConfigureAwait(false);
         if (desfecho is not null)
@@ -211,6 +224,7 @@ public sealed partial class ExecucaoDaColeta(
             var valor = await token.ObterAsync(cancellationToken).ConfigureAwait(false);
             var fapi = Guid.NewGuid();
             var resposta = await proxy.ChamarAsync(new RequisicaoAoProxy(coleta.Fluxo.ConsentId, caminho, valor, fapi), cancellationToken).ConfigureAwait(false);
+            coleta.UltimaChamada = new ChamadaFeita(caminho, fapi, resposta, repeticoes);
             if (!await CapturarAsync(coleta, caminho, fapi, resposta, cancellationToken).ConfigureAwait(false))
             {
                 await DevolverAsync(coleta).ConfigureAwait(false);
@@ -228,6 +242,16 @@ public sealed partial class ExecucaoDaColeta(
 
             switch (status)
             {
+                case 202 when coleta.Fluxo.Familia == Familias.Recursos && PreparacaoDosRecursos.NoPrazo(coleta.Fluxo.CriadoEm, relogio.GetUtcNow()):
+                    // A transmissora ainda prepara a lista, no prazo oficial de 5 minutos: não é falha, e o Coletor
+                    // pergunta de novo com espera crescente (RN46b, F07).
+                    await DevolverAsync(coleta).ConfigureAwait(false);
+                    var agora = relogio.GetUtcNow();
+                    return (null, new ResultadoDaExecucao(
+                        DesfechoDaColeta.EmPreparacao,
+                        agora + PreparacaoDosRecursos.Espera(coleta.Fluxo.CriadoEm, agora),
+                        CorrelationId: coleta.CorrelationId,
+                        CodigoDeErro: "202"));
                 case >= 200 and < 300 when !LeituraDaPagina.TemDados(resposta.Corpo.Span):
                     // Um 2XX sem data não é página: o 202 da API de Recursos diz que a lista ainda não está pronta, e
                     // contar a página vazia como sucesso apagaria os recursos e não avançaria nada (RN46a).
@@ -533,6 +557,40 @@ public sealed partial class ExecucaoDaColeta(
 
     private sealed record Pagina(ReadOnlyMemory<byte> Corpo, Guid Fapi);
 
+    /// <summary>O que a execução viu: o endpoint, quando chegou a ser escolhido, e a coleta, quando chegou a começar.</summary>
+    private sealed class RastroDaColeta
+    {
+        public string? Endpoint { get; set; }
+
+        public Coleta? Coleta { get; set; }
+    }
+
+    /// <summary>A última chamada ao proxy de uma coleta, para a última falha (RN96).</summary>
+    private sealed record ChamadaFeita(string Caminho, Guid Fapi, RespostaDoProxy Resposta, int Repeticoes)
+    {
+        public ChamadaQueFalhou Montar(Coleta coleta)
+        {
+            var houveResposta = Resposta.Status is not null;
+            var (corpo, truncado, motivo) = CorpoDaFalha.Guardar(houveResposta, Resposta.Corpo, Resposta.CorpoAcimaDoTeto);
+            return new ChamadaQueFalhou(
+                "GET",
+                Caminho,
+                coleta.Endpoint,
+                Resposta.Status,
+                Resposta.Timeout,
+                Fapi.ToString("D"),
+                Resposta.FapiRecebido,
+                coleta.CorrelationId,
+                Repeticoes,
+                Resposta.Envio,
+                Resposta.Fim >= Resposta.Envio ? (long)(Resposta.Fim - Resposta.Envio).TotalMilliseconds : null,
+                houveResposta ? CodigosDeErro.Ler(Resposta.Corpo) : [],
+                corpo,
+                truncado,
+                motivo);
+        }
+    }
+
     /// <summary>O estado de uma coleta em andamento.</summary>
     private sealed class Coleta(
         FluxoPego fluxo, RotaDoFluxo rota, Consentimento consentimento, OperacaoDoCatalogo operacao, string endpoint, int tpm, string correlationId, ChaveDaCota? chave)
@@ -554,6 +612,8 @@ public sealed partial class ExecucaoDaColeta(
         public ChaveDaCota? ChaveDaCota { get; set; } = chave;
 
         public bool CotaResolvida { get; set; }
+
+        public ChamadaFeita? UltimaChamada { get; set; }
 
         public int EsperadosPcm { get; set; }
 

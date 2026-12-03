@@ -30,6 +30,8 @@ public sealed class FalhasPassos(ContextoDaColetaAtiva contexto)
     private int _falhas;
     private bool _desligarDurante;
     private DateTimeOffset _gravadoEm;
+    private int _criadoHaMinutos;
+    private ReacaoAoDesfecho? _reacao;
     private PedidoInvalidoException? _recusa;
     private IReadOnlyList<ResultadoDaReativacao> _resultados = [];
 
@@ -160,6 +162,61 @@ public sealed class FalhasPassos(ContextoDaColetaAtiva contexto)
     {
         var vencimento = (await FluxoAsync())["proximoVencimento"].ToUniversalTime();
         Assert.Equal(_gravadoEm.AddMinutes(minutos).UtcDateTime, vencimento, TimeSpan.FromSeconds(1));
+    }
+
+    [Then("o fluxo deve guardar a última falha com o status 500, a URL e o correlationId da coleta")]
+    public async Task UltimaFalhaGuardada()
+    {
+        var fluxo = await FluxoAsync();
+        var falha = DocumentoDaFalha.De(fluxo)!;
+        Assert.Equal(DesfechoDaColeta.FalhaTransitoria, falha.Desfecho);
+        Assert.Equal("500", falha.Codigo);
+        var chamada = falha.Chamada!;
+        Assert.Equal(500, chamada.Status);
+        Assert.Contains("/accounts/v2/accounts/conta-mariana-1/transactions", chamada.Url, StringComparison.Ordinal);
+        Assert.Equal(contexto.Resultados[^1].CorrelationId, chamada.CorrelationId);
+        Assert.Equal(fluxo["ultimoCorrelationId"].AsString, chamada.CorrelationId);
+        Assert.True(fluxo["ultimaFalhaEm"].IsValidDateTime);
+    }
+
+    // RN46b
+    [Given(@"^que o fluxo de recursos de Mariana foi criado há (\d+) minutos? e tem (\d+) falhas seguidas$")]
+    public void FluxoDeRecursos(int minutos, int falhas)
+    {
+        _criadoHaMinutos = minutos;
+        _falhas = falhas;
+    }
+
+    [When("o Banco Estável responde 202 sem corpo na API de Recursos")]
+    public async Task Responde202()
+    {
+        var ambiente = await contexto.AmbienteAsync();
+        ambiente.Banco.Falhar(1, new FalhaProgramada(202, Corpo: string.Empty));
+        var criadoEm = DateTimeOffset.UtcNow.AddMinutes(-_criadoHaMinutos);
+        var pego = ambiente.Transacoes(familia: Familias.Recursos, fluxo: Familias.Recursos, resourceId: Mariana, criadoEm: criadoEm) with { FalhasSeguidas = _falhas };
+        var resultado = await ambiente.Execucao.ExecutarAsync(pego, CancellationToken.None);
+        _gravadoEm = DateTimeOffset.UtcNow;
+        _reacao = PoliticaDeDesfecho.Aplicar(resultado.Desfecho, _falhas, _gravadoEm, resultado.ProximoVencimento, 0);
+        contexto.Resultados.Add(resultado);
+    }
+
+    [Then(@"^o desfecho deve ser ""em_preparacao"", sem contar falha$")]
+    public void EmPreparacao()
+    {
+        Assert.Equal(DesfechoDaColeta.EmPreparacao, contexto.Resultados[^1].Desfecho);
+        Assert.Equal(_falhas, _reacao!.FalhasSeguidas);
+    }
+
+    [Then(@"^a nova tentativa deve ser em até (\d+) min$")]
+    public void NovaTentativa(int minutos) =>
+        Assert.InRange(_reacao!.ProximoVencimento!.Value, _gravadoEm.AddSeconds(-1), _gravadoEm.AddMinutes(minutos).AddSeconds(1));
+
+    [Then(@"^o desfecho deve ser ""falha_transitoria"" com o código ""(.*)"", com (\d+) falhas seguidas$")]
+    public void FalhaDoDesvio(string codigo, int falhas)
+    {
+        Assert.Equal(DesfechoDaColeta.FalhaTransitoria, contexto.Resultados[^1].Desfecho);
+        Assert.Equal(codigo, contexto.Resultados[^1].CodigoDeErro);
+        Assert.Equal(falhas, _reacao!.FalhasSeguidas);
     }
 
     [Given("qualquer quantidade de falhas")]

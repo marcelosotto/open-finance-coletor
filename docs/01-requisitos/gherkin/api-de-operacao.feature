@@ -170,3 +170,47 @@ Funcionalidade: Atender o BFF do back-office pela API de operação
     Dado que o BFF mudou a seção "filtro-mqd"
     Quando passam 30 s
     Então o gateway deve usar o filtro novo, sem reiniciar
+
+  # RN95, zoom dos erros
+  Cenário: Os erros da coleta vêm por código e endpoint, em ordem de impacto
+    Dado que na última hora o Banco Delta teve 140 coletas com 500 e 60 com sucesso nas transações da conta, e 30 com 202 em preparação nos recursos
+    E 150 fluxos de transações do Banco Delta estão com o último desfecho 500
+    Quando o BFF lê "GET /api/v1/erros" do Banco Delta
+    Então o primeiro erro deve ser o 500 das transações da conta, com 140 ocorrências, 150 fluxos afetados e a regra "RN50"
+    E o 202 em preparação deve vir sem contar falha, com a regra "RN46b"
+    E os totais devem ter 230 coletas e 140 com falha
+
+  # RN95, zoom dos erros
+  Cenário: A evolução por hora marca o começo do problema
+    Dado que na última hora o Banco Delta teve 140 coletas com 500 e 60 com sucesso nas transações da conta, e 30 com 202 em preparação nos recursos
+    Quando o BFF lê "GET /api/v1/erros/evolucao" do 500 do Banco Delta em 3 horas
+    Então a evolução deve ter 3 horas, com 140 ocorrências e 200 coletas na hora corrente
+    E o começo do problema deve ser a hora corrente, ainda acontecendo
+
+  # RN95, zoom dos erros
+  Cenário: Janela fora do limite nos erros é recusada
+    Quando o BFF lê "GET /api/v1/erros" com "horas" "49"
+    Então a resposta deve ser 422 com o campo "horas" em "errors"
+
+  # RN95, zoom dos erros
+  Cenário: A lista de fluxos filtra pelo último desfecho e pelo código
+    Dado fluxos ativos do Banco Estável com o último desfecho "falha_transitoria", código "500" e 1 e 2 falhas seguidas, e outro com "sucesso"
+    Quando o BFF lista "GET /api/v1/fluxos" com "codigo" "500" e "comFalha" "true"
+    Então a resposta deve trazer só os dois fluxos com o código "500", com 4 e 3 falhas para a quarentena
+
+  # RN95
+  Cenário: A lista pela última falha traz a mais nova primeiro, em páginas
+    Dado fluxos do Banco Estável com a última falha há 10 minutos, há 1 minuto e sem falha guardada
+    Quando o BFF lista "GET /api/v1/fluxos" com "ordem" "ultimaFalha" de um em um
+    Então as páginas devem trazer a falha de 1 minuto, a de 10 minutos e o fluxo sem falha, nessa ordem
+
+  # RN96
+  Cenário: A última falha traz a chamada que falhou
+    Dado que o fluxo "f-500" do Banco Estável guardou a última falha com 500 e o envelope de erro
+    Quando o BFF lê "GET /api/v1/fluxos/falha" do fluxo "f-500"
+    Então a resposta deve trazer a URL, o status 500, o correlationId, o envelope de erro e a regra "RN50"
+
+  # RN96
+  Cenário: A última falha de um fluxo que não existe
+    Quando o BFF lê "GET /api/v1/fluxos/falha" do fluxo "nao-existe"
+    Então a resposta deve ser 404

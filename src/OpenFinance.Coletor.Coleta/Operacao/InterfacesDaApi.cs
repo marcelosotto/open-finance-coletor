@@ -32,7 +32,19 @@ public sealed record FluxoConsultado(
     DateTimeOffset? ProximoVencimento,
     int AtrasoMinutos,
     string? Motivo = null,
-    string? Periodicidade = null);
+    string? Periodicidade = null,
+    string? UltimoCorrelationId = null,
+    DateTimeOffset? UltimaFalhaEm = null)
+{
+    /// <summary>
+    /// Quantas falhas seguidas faltam para a quarentena (RN51) no fluxo ativo cujo último desfecho conta falha; nulo nos
+    /// outros, porque eles não andam para a quarentena.
+    /// </summary>
+    public int? FaltamParaQuarentena =>
+        Estado == EstadosDoFluxo.Ativo && UltimoDesfecho is { } desfecho && OpenFinance.Coletor.Dominio.Coleta.PoliticaDeDesfecho.ContaFalha(desfecho)
+            ? Math.Max(0, OpenFinance.Coletor.Dominio.Coleta.PoliticaDeDesfecho.FalhasParaQuarentena - FalhasSeguidas)
+            : null;
+}
 
 public sealed record ConsentimentoConsultado(
     string ConsentId,
@@ -163,7 +175,22 @@ public sealed record PedidoDaListaDeFluxos(
     bool Atrasados = false,
     string? ConsentId = null,
     string? ResourceId = null,
-    bool PelaProximaColeta = false);
+    bool PelaProximaColeta = false,
+    string? Fluxo = null,
+    string? Desfecho = null,
+    string? Codigo = null,
+    bool ComFalha = false,
+    bool PelaUltimaFalha = false);
+
+/// <summary>Um fluxo e a última falha guardada nele (RN96).</summary>
+public sealed record FluxoComUltimaFalha(FluxoConsultado Fluxo, OpenFinance.Coletor.Dominio.Coleta.UltimaFalha? UltimaFalha);
+
+/// <summary>A leitura da última falha de um fluxo pelo id (RN96).</summary>
+public interface ILeituraDaUltimaFalha
+{
+    /// <summary>Nulo se o fluxo não existe.</summary>
+    Task<FluxoComUltimaFalha?> ObterAsync(string fluxoId, DateTimeOffset agora, CancellationToken cancellationToken);
+}
 
 /// <summary>Os fluxos para a API: a lista paginada em qualquer estado e o resumo por transmissora (UC17, C-06, RN94).</summary>
 public interface IListaDeFluxos

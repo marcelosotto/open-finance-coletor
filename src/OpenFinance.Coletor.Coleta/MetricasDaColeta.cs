@@ -98,12 +98,26 @@ public sealed class MetricasDaColeta : IDisposable
 
     public void FalhaNaExecucao(string transmissora) => _falhasDaExecucao.Add(1, new KeyValuePair<string, object?>("transmissora", transmissora));
 
-    public void Coleta(string desfecho, string familia, string transmissora) =>
-        _coletas.Add(
-            1,
-            new KeyValuePair<string, object?>("desfecho", desfecho),
-            new KeyValuePair<string, object?>("familia", familia),
-            new KeyValuePair<string, object?>("transmissora", transmissora));
+    public void Coleta(string desfecho, string familia, string transmissora) => Coleta(desfecho, familia, transmissora, null, null, null);
+
+    /// <summary>Uma coleta terminada, com o fluxo, o endpoint e o código, para o zoom dos erros (RN95).</summary>
+    public void Coleta(string desfecho, string familia, string transmissora, string? fluxo, string? endpoint, string? codigo)
+    {
+        var etiquetas = new System.Diagnostics.TagList
+        {
+            { "desfecho", desfecho },
+            { "familia", familia },
+            { "transmissora", transmissora },
+        };
+        if (fluxo is not null)
+        {
+            etiquetas.Add("fluxo", fluxo);
+            etiquetas.Add("endpoint", endpoint ?? "-");
+            etiquetas.Add("codigo", codigo ?? "-");
+        }
+
+        _coletas.Add(1, etiquetas);
+    }
 
     public void Requisicao(string resultado, string transmissora) =>
         _requisicoes.Add(1, new KeyValuePair<string, object?>("resultado", resultado), new KeyValuePair<string, object?>("transmissora", transmissora));

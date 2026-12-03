@@ -30,6 +30,25 @@ Funcionalidade: Reagir às falhas sem insistir onde não adianta
     Quando a coleta termina com "timeout"
     Então a contagem de falhas deve ser 1
 
+  # RN46b
+  Cenário: O 202 da API de Recursos no prazo de preparação não conta falha
+    Dado que o fluxo de recursos de Mariana foi criado há 1 minuto e tem 2 falhas seguidas
+    Quando o Banco Estável responde 202 sem corpo na API de Recursos
+    Então o desfecho deve ser "em_preparacao", sem contar falha
+    E a nova tentativa deve ser em até 2 min
+
+  # RN46b
+  Cenário: O 202 depois do prazo de preparação é desvio e conta falha
+    Dado que o fluxo de recursos de Mariana foi criado há 10 minutos e tem 2 falhas seguidas
+    Quando o Banco Estável responde 202 sem corpo na API de Recursos
+    Então o desfecho deve ser "falha_transitoria" com o código "202", com 3 falhas seguidas
+
+  # RN96
+  Cenário: A última falha fica no fluxo com a chamada que falhou
+    Dado que o fluxo tem 1 falhas seguidas
+    Quando a coleta falha com 500
+    Então o fluxo deve guardar a última falha com o status 500, a URL e o correlationId da coleta
+
   # RN51
   Cenário: Cinco falhas levam à quarentena
     Dado que o fluxo tem 4 falhas seguidas

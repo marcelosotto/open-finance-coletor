@@ -1,14 +1,16 @@
 openapi: 3.1.0
 info:
   title: API de operação do Coletor
-  version: 0.6.0
+  version: 0.7.0
   summary: Consulta e configuração do Coletor, chamada pelo BFF do back-office e pelas ferramentas do próprio Coletor. Roda no papel operacao.
   description: |
     Specs 008 e 009. A 0.3.0 (spec 009) lista os fluxos em qualquer estado, traz o motivo de
     cada fluxo e acrescenta o resumo dos fluxos por transmissora. A 0.4.0 (agenda da coleta) traz a periodicidade de
     cada fluxo, os filtros atrasados, consentId e resourceId e a ordem pela próxima coleta. A 0.5.0 traz os fluxos de todas as
     famílias que aparecem na API de Recursos (FamiliaDoFluxo e NomeDoFluxo). A 0.6.0 traz o payload guardado da última
-    coleta de um fluxo, lido da base de transações (GET /api/v1/fluxos/registros, RN47a). As regras comuns, as decisões sobre cada pedido do back-office e os
+    coleta de um fluxo, lido da base de transações (GET /api/v1/fluxos/registros, RN47a). A 0.7.0 (spec 011) traz o zoom dos
+    erros: os desfechos sem sucesso por código e endpoint (GET /api/v1/erros), a evolução por hora (GET /api/v1/erros/evolucao),
+    os filtros de fluxo por desfecho e código e a última falha guardada no fluxo (GET /api/v1/fluxos/falha, RN95, RN96). As regras comuns, as decisões sobre cada pedido do back-office e os
     perfis estão em docs/01-requisitos/api-de-operacao.md.
 
     - Autenticação de serviço: mTLS interno ou token de serviço. No ambiente local, um token de teste fixo. Sem token, 401 (NaoAutenticado).
@@ -25,6 +27,7 @@ tags:
   - name: Consultas
   - name: Saude
   - name: Fluxos
+  - name: Erros
   - name: Configuracao
   - name: Transmissoras
   - name: Alertas
@@ -139,10 +142,17 @@ paths:
           schema: { type: boolean }
         - { name: consentId, in: query, description: Igualdade exata., schema: { type: string } }
         - { name: resourceId, in: query, description: Igualdade exata., schema: { type: string } }
+        - { name: fluxo, in: query, description: Igualdade exata (0.7.0)., schema: { $ref: '#/components/schemas/NomeDoFluxo' } }
+        - { name: desfecho, in: query, description: Igualdade exata no ultimoDesfecho (0.7.0)., schema: { type: string } }
+        - { name: codigo, in: query, description: Igualdade exata no ultimoCodigoDeErro (0.7.0)., schema: { type: string } }
+        - name: comFalha
+          in: query
+          description: true traz só os fluxos com ultimoDesfecho gravado e diferente de sucesso (0.7.0). false ou ausente, sem filtro.
+          schema: { type: boolean }
         - name: ordem
           in: query
-          description: Sem ordem, por fluxoId. Outro valor responde 422 com o campo ordem.
-          schema: { type: string, enum: [proximaColeta] }
+          description: Sem ordem, por fluxoId. ultimaFalha (0.7.0) vem da última falha mais nova para a mais velha, com o fluxo sem falha guardada no fim. Outro valor responde 422 com o campo ordem.
+          schema: { type: string, enum: [proximaColeta, ultimaFalha] }
         - $ref: '#/components/parameters/Limite'
         - $ref: '#/components/parameters/Cursor'
       responses:
@@ -203,6 +213,80 @@ paths:
               schema: { $ref: '#/components/schemas/RegistrosDoFluxo' }
         '400': { $ref: '#/components/responses/Problema' }
         '404': { $ref: '#/components/responses/Problema' }
+        '503': { $ref: '#/components/responses/Problema' }
+  /api/v1/fluxos/falha:
+    get:
+      tags: [Fluxos, Erros]
+      operationId: lerUltimaFalhaDoFluxo
+      summary: A última falha guardada no fluxo, com a chamada que falhou (RN96)
+      description: |
+        A última coleta sem sucesso do fluxo, sobrescrita a cada falha. A chamada traz a URL como foi ao proxy, o status
+        ou o timeout, os identificadores e os errors[].code. O corpo só é guardado quando é o envelope de erro oficial
+        (errors[]), até 4 KB; sem ele, motivoSemCorpo diz por quê. Sem chamada (sem cota, consentimento inativo), chamada
+        vem null. Fluxo que nunca falhou, ou que falhou antes da 0.7.0, vem com ultimaFalha null.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - name: id
+          in: query
+          required: true
+          description: O fluxoId (transmissora:familia:resourceId:fluxo).
+          schema: { type: string }
+      responses:
+        '200':
+          description: A última falha
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UltimaFalhaDoFluxo' }
+        '400': { $ref: '#/components/responses/Problema' }
+        '404': { $ref: '#/components/responses/Problema' }
+  /api/v1/erros:
+    get:
+      tags: [Erros]
+      operationId: resumirErros
+      summary: As coletas sem sucesso por transmissora, endpoint, desfecho e código, em ordem de impacto (RN95)
+      description: |
+        Conta as coletas terminadas na janela. Com horas=1, os mesmos 60 minutos da saúde (os 59 cheios e o corrente); com mais, as horas
+        cheias e a hora corrente. comFalha conta os desfechos que contam falha (o "com erro" da saúde); semSucesso conta todos
+        os desfechos diferentes de sucesso. Os itens vêm por ocorrencias decrescente. fluxosAfetados é lido na hora: os
+        fluxos que estão agora com o mesmo ultimoDesfecho e ultimoCodigoDeErro na transmissora, família e fluxo.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - { name: transmissora, in: query, schema: { type: string, format: uuid } }
+        - $ref: '#/components/parameters/HorasDosErros1'
+      responses:
+        '200':
+          description: Os erros da janela
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ResumoDosErros' }
+        '422': { $ref: '#/components/responses/Problema' }
+        '503': { $ref: '#/components/responses/Problema' }
+  /api/v1/erros/evolucao:
+    get:
+      tags: [Erros]
+      operationId: evolucaoDosErros
+      summary: As coletas e as ocorrências de um erro por hora, com o começo do problema (RN95)
+      description: |
+        Uma linha por hora, da mais velha para a mais nova; a última é a hora corrente. coletas e comFalha usam os filtros
+        de transmissora, família, fluxo e endpoint; ocorrencias usa também desfecho e código. inicioDoProblema é a primeira
+        hora da sequência de horas seguidas com ocorrência que termina na hora mais recente com ocorrência; se ela começa
+        na primeira hora da janela, comecouAntesDaJanela vem true. As contagens por hora ficam 49 h no Redis.
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - { name: transmissora, in: query, schema: { type: string, format: uuid } }
+        - { name: familia, in: query, schema: { $ref: '#/components/schemas/FamiliaDoFluxo' } }
+        - { name: fluxo, in: query, schema: { $ref: '#/components/schemas/NomeDoFluxo' } }
+        - { name: endpoint, in: query, description: 'O template do endpoint, como em itens[].endpoint do resumo.', schema: { type: string } }
+        - { name: desfecho, in: query, schema: { type: string } }
+        - { name: codigo, in: query, schema: { type: string } }
+        - $ref: '#/components/parameters/HorasDosErros24'
+      responses:
+        '200':
+          description: A evolução
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EvolucaoDosErros' }
+        '422': { $ref: '#/components/responses/Problema' }
         '503': { $ref: '#/components/responses/Problema' }
   /api/v1/fluxos/reativacoes:
     post:
@@ -457,6 +541,16 @@ components:
       description: Versão do item
       schema: { type: string }
   parameters:
+    HorasDosErros1:
+      name: horas
+      in: query
+      description: A janela em horas, de 1 a 48. Fora disso, ou sem ser número, 422 com o campo horas.
+      schema: { type: integer, minimum: 1, maximum: 48, default: 1 }
+    HorasDosErros24:
+      name: horas
+      in: query
+      description: A janela em horas, de 1 a 48. Fora disso, ou sem ser número, 422 com o campo horas.
+      schema: { type: integer, minimum: 1, maximum: 48, default: 24 }
     CorrelationId: { name: X-Correlation-Id, in: header, schema: { type: string } }
     Usuario: { name: X-Usuario, in: header, required: true, schema: { type: string } }
     Perfil: { name: X-Perfil, in: header, required: true, schema: { type: string, enum: [atendimento, configuracao, engenharia] } }
@@ -561,6 +655,116 @@ components:
         falhasSeguidas: { type: integer }
         proximoVencimento: { type: [string, 'null'], format: date-time }
         atrasoMinutos: { type: integer }
+        ultimoCorrelationId: { type: [string, 'null'], description: O correlationId da última coleta (0.7.0). }
+        ultimaFalhaEm: { type: [string, 'null'], format: date-time, description: A hora da última falha guardada (0.7.0). }
+        faltamParaQuarentena:
+          type: [integer, 'null']
+          description: Quantas falhas seguidas faltam para a quarentena (5 − falhasSeguidas) no fluxo ativo cujo último desfecho conta falha; null nos outros (0.7.0, RN51).
+    UltimaFalhaDoFluxo:
+      type: object
+      required: [fluxoId, transmissora, familia, fluxo, estado, falhasSeguidas]
+      properties:
+        fluxoId: { type: string }
+        transmissora: { type: string, format: uuid }
+        consentId: { type: string }
+        resourceId: { type: [string, 'null'] }
+        familia: { $ref: '#/components/schemas/FamiliaDoFluxo' }
+        fluxo: { $ref: '#/components/schemas/NomeDoFluxo' }
+        estado: { $ref: '#/components/schemas/EstadoDoFluxo' }
+        falhasSeguidas: { type: integer }
+        faltamParaQuarentena: { type: [integer, 'null'] }
+        proximoVencimento: { type: [string, 'null'], format: date-time }
+        ultimaFalha:
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [em, desfecho]
+              properties:
+                em: { type: string, format: date-time }
+                desfecho: { type: string }
+                codigo: { type: [string, 'null'] }
+                explicacao: { type: string }
+                regra: { type: string, description: 'A regra que decide a reação, como RN50' }
+                chamada:
+                  oneOf:
+                    - type: 'null'
+                    - $ref: '#/components/schemas/ChamadaQueFalhou'
+    ChamadaQueFalhou:
+      type: object
+      required: [metodo, url, timeout, fapiInteractionId, correlationId, repeticoes, errosOficiais, corpoTruncado]
+      properties:
+        metodo: { type: string }
+        url: { type: string, description: 'O caminho e a consulta como foram ao proxy do fornecedor.' }
+        endpoint: { type: [string, 'null'], description: O template do endpoint no catálogo. }
+        status: { type: [integer, 'null'], description: 'null no timeout e na falha de rede.' }
+        timeout: { type: boolean }
+        fapiInteractionId: { type: string, description: O x-fapi-interaction-id enviado. }
+        fapiRecebido: { type: [string, 'null'], description: O x-fapi-interaction-id que voltou. }
+        correlationId: { type: string }
+        repeticoes: { type: integer, description: As repetições da mesma URL antes de desistir (RN44). }
+        inicioEm: { type: string, format: date-time }
+        duracaoMs: { type: [integer, 'null'] }
+        errosOficiais: { type: array, items: { type: string }, description: 'Os errors[].code do envelope oficial.' }
+        corpo: { type: [string, 'null'], description: 'O corpo, só quando é o envelope de erro oficial, até 4 KB.' }
+        corpoTruncado: { type: boolean }
+        motivoSemCorpo:
+          type: [string, 'null']
+          enum: [sem_resposta, vazio, fora_do_envelope, acima_do_teto, null]
+    ResumoDosErros:
+      type: object
+      required: [atualizadoEm, de, ate, horas, totais, itens]
+      properties:
+        atualizadoEm: { type: string, format: date-time }
+        de: { type: string, format: date-time }
+        ate: { type: string, format: date-time }
+        horas: { type: integer }
+        totais:
+          type: object
+          properties:
+            coletas: { type: integer }
+            comFalha: { type: integer }
+            semSucesso: { type: integer }
+            taxaDeErro: { type: number, description: 'comFalha / coletas, de 0 a 1; 0 sem coletas.' }
+        itens:
+          type: array
+          items:
+            type: object
+            properties:
+              transmissora: { type: string, format: uuid }
+              nome: { type: string }
+              familia: { $ref: '#/components/schemas/FamiliaDoFluxo' }
+              fluxo: { $ref: '#/components/schemas/NomeDoFluxo' }
+              endpoint: { type: [string, 'null'] }
+              desfecho: { type: string }
+              codigo: { type: [string, 'null'] }
+              contaFalha: { type: boolean }
+              ocorrencias: { type: integer }
+              coletasDoEndpoint: { type: integer }
+              fluxosAfetados: { type: integer }
+              ultimaEm: { type: [string, 'null'], format: date-time }
+              aindaAcontecendo: { type: boolean, description: Houve ocorrência nos últimos 10 minutos. }
+              explicacao: { type: string }
+              regra: { type: string }
+    EvolucaoDosErros:
+      type: object
+      required: [de, ate, horas, itens, comecouAntesDaJanela, aindaAcontecendo]
+      properties:
+        de: { type: string, format: date-time }
+        ate: { type: string, format: date-time }
+        horas: { type: integer }
+        itens:
+          type: array
+          items:
+            type: object
+            properties:
+              hora: { type: string, format: date-time }
+              coletas: { type: integer }
+              comFalha: { type: integer }
+              ocorrencias: { type: integer }
+        inicioDoProblema: { type: [string, 'null'], format: date-time }
+        comecouAntesDaJanela: { type: boolean }
+        ultimaEm: { type: [string, 'null'], format: date-time }
+        aindaAcontecendo: { type: boolean }
     EstadoDoFluxo:
       type: string
       enum: [ativo, desligado, bloqueado, em_quarentena]

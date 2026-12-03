@@ -111,7 +111,9 @@ public sealed class ConsultaDeConsentimentosMongo(IMongoDatabase banco) : IConsu
             proximo,
             atraso,
             JsonBson.Texto(f, "motivo"),
-            JsonBson.Texto(f, "periodicidade"));
+            JsonBson.Texto(f, "periodicidade"),
+            JsonBson.Texto(f, "ultimoCorrelationId"),
+            Data("ultimaFalhaEm"));
     }
 
     /// <summary>O mesmo mapeamento para a lista de fluxos.</summary>

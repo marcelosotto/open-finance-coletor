@@ -190,8 +190,9 @@ internal sealed class AmbienteDaColetaAtiva : IAsyncDisposable
         Coleta.Configuracao.Atual = Coleta.Configuracao.Atual with { VersoesDesligadas = [.. Coleta.Configuracao.Atual.VersoesDesligadas, versao] };
 
     /// <summary>O fluxo de transações da conta de Mariana, pego por claim, com a data coberta dada.</summary>
-    public FluxoPego Transacoes(DateOnly? dataCoberta = null, string familia = Familias.Contas, string fluxo = "transacoes", string resourceId = "conta-mariana-1") =>
-        new($"{Transmissora}:{familia}:{resourceId}:{fluxo}", Transmissora, "urn:bancoestavel:MARIANA01", familia, resourceId, fluxo, "P1D", "teste", 1, dataCoberta);
+    public FluxoPego Transacoes(
+        DateOnly? dataCoberta = null, string familia = Familias.Contas, string fluxo = "transacoes", string resourceId = "conta-mariana-1", DateTimeOffset? criadoEm = null) =>
+        new($"{Transmissora}:{familia}:{resourceId}:{fluxo}", Transmissora, "urn:bancoestavel:MARIANA01", familia, resourceId, fluxo, "P1D", "teste", 1, dataCoberta, CriadoEm: criadoEm);
 
     public IReadOnlyList<T> Eventos<T>()
         where T : Evento => [.. Envio.Eventos.OfType<T>()];

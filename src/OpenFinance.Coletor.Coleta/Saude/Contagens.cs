@@ -22,6 +22,13 @@ public static class ChavesDaSaude
     public const string Aceites = "aceites";
     public const string Descartes = "descartes";
 
+    /// <summary>
+    /// Uma coleta terminada por fluxo, endpoint, desfecho e código, inclusive o sucesso (RN95):
+    /// <c>desfechos|{transmissora}|{familia}|{fluxo}|{endpoint}|{desfecho}|{codigo}</c>, com <c>-</c> no que falta.
+    /// É a única chave que vai também às contagens por hora.
+    /// </summary>
+    public const string Desfechos = "desfechos";
+
     /// <summary>Os motivos de descarte que são recusa por validação de um ingestor (RN63).</summary>
     public static readonly IReadOnlySet<string> MotivosDeRecusa = new HashSet<string>(StringComparer.Ordinal) { "recusado_ingestor", "lote_invalido" };
 
@@ -32,14 +39,23 @@ public static class ChavesDaSaude
         dimensoes.Length == 0 ? prefixo : prefixo + Separador + string.Join(Separador, dimensoes);
 
     /// <summary>As chaves de uma coleta terminada: sempre a coleta e, se o desfecho conta falha no UC07, a falha.</summary>
-    public static IEnumerable<string> DaColeta(string transmissora, string desfecho)
+    public static IEnumerable<string> DaColeta(string transmissora, string desfecho, string? familia = null, string? fluxo = null, string? endpoint = null, string? codigo = null)
     {
         yield return Chave(Coletas, transmissora);
         if (PoliticaDeDesfecho.ContaFalha(desfecho))
         {
             yield return Chave(Falhas, transmissora);
         }
+
+        if (familia is not null && fluxo is not null)
+        {
+            yield return Chave(Desfechos, transmissora, familia, fluxo, Dimensao(endpoint), Dimensao(desfecho), Dimensao(codigo));
+        }
     }
+
+    /// <summary>Uma dimensão da chave: o separador não pode aparecer nela, e o vazio vira <c>-</c>.</summary>
+    public static string Dimensao(string? valor) =>
+        string.IsNullOrEmpty(valor) ? "-" : valor.Replace(Separador, "/", StringComparison.Ordinal);
 
     /// <summary>A chave de uma requisição ao proxy, só para o 429, o 423 e o 529; nula para os outros resultados.</summary>
     public static string? DaRequisicao(string transmissora, string resultado) => resultado switch

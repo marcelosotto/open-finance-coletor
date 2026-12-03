@@ -46,6 +46,9 @@ public static class RotasDaApi
         api.MapGet("/fluxos", FluxosAsync);
         api.MapGet("/fluxos/resumo", ResumoAsync);
         api.MapGet("/fluxos/registros", RegistrosAsync);
+        api.MapGet("/fluxos/falha", UltimaFalhaAsync);
+        api.MapGet("/erros", ErrosAsync);
+        api.MapGet("/erros/evolucao", EvolucaoDosErrosAsync);
         api.MapPost("/fluxos/reativacoes", (Delegate)ReativarAsync);
         api.MapGet("/auditoria", AuditoriaAsync);
         api.MapGet("/configuracao/historico", HistoricoAsync);
@@ -273,8 +276,17 @@ public static class RotasDaApi
         string? resourceId,
         string? ordem,
         string? limite,
-        string? cursor)
+        string? cursor,
+        string? fluxo,
+        string? desfecho,
+        string? codigo,
+        string? comFalha)
     {
+        if (comFalha is not (null or "true" or "false"))
+        {
+            throw new ValorInvalidoException([new ErroDeCampo("comFalha", "use true ou false.")]);
+        }
+
         if (estado is not (null or EstadosDoFluxo.Ativo or EstadosDoFluxo.Desligado or EstadosDoFluxo.EmQuarentena or EstadosDoFluxo.Bloqueado))
         {
             throw new ValorInvalidoException([new ErroDeCampo("estado", "use ativo, desligado, em_quarentena ou bloqueado, ou nenhum para todos.")]);
@@ -285,17 +297,20 @@ public static class RotasDaApi
             throw new ValorInvalidoException([new ErroDeCampo("atrasados", "use true ou false.")]);
         }
 
-        if (ordem is not (null or OrdensDaLista.ProximaColeta))
+        if (ordem is not (null or OrdensDaLista.ProximaColeta or OrdensDaLista.UltimaFalha))
         {
-            throw new ValorInvalidoException([new ErroDeCampo("ordem", "use proximaColeta, ou nenhuma para a ordem por fluxoId.")]);
+            throw new ValorInvalidoException([new ErroDeCampo("ordem", "use proximaColeta ou ultimaFalha, ou nenhuma para a ordem por fluxoId.")]);
         }
 
         // O cursor vale só para o mesmo estado e a mesma ordem (research R6 da spec 009).
-        var pelaProximaColeta = ordem is not null;
-        var rota = "fluxos:" + (pelaProximaColeta ? OrdensDaLista.ProximaColeta + ":" : string.Empty) + (estado ?? "*");
-        var pedido = new PedidoDaListaDeFluxos(estado, transmissora, familia, atrasados is "true", consentId, resourceId, pelaProximaColeta);
+        var pelaProximaColeta = ordem is OrdensDaLista.ProximaColeta;
+        var pelaUltimaFalha = ordem is OrdensDaLista.UltimaFalha;
+        var rota = "fluxos:" + (ordem is not null ? ordem + ":" : string.Empty) + (estado ?? "*");
+        var pedido = new PedidoDaListaDeFluxos(estado, transmissora, familia, atrasados is "true", consentId, resourceId, pelaProximaColeta, fluxo, desfecho, codigo, comFalha is "true", pelaUltimaFalha);
         var pagina = await fluxos.ListarAsync(pedido, Limite(limite), Cursor.Ler(rota, cursor), relogio.GetUtcNow(), contexto.RequestAborted).ConfigureAwait(false);
-        return Results.Ok(Lista(rota, pagina, Fluxo, f => pelaProximaColeta ? new PosicaoNaAgenda(f.ProximoVencimento, f.FluxoId).Chave() : f.FluxoId));
+        return Results.Ok(Lista(rota, pagina, Fluxo, f =>
+            pelaUltimaFalha ? new PosicaoNaAgenda(f.UltimaFalhaEm, f.FluxoId).Chave()
+            : pelaProximaColeta ? new PosicaoNaAgenda(f.ProximoVencimento, f.FluxoId).Chave() : f.FluxoId));
     }
 
     private static async Task<IResult> ResumoAsync(HttpContext contexto, IListaDeFluxos fluxos, TimeProvider relogio)
@@ -470,7 +485,141 @@ public static class RotasDaApi
         falhasSeguidas = f.FalhasSeguidas,
         proximoVencimento = Data(f.ProximoVencimento),
         atrasoMinutos = f.AtrasoMinutos,
+        ultimoCorrelationId = f.UltimoCorrelationId,
+        ultimaFalhaEm = Data(f.UltimaFalhaEm),
+        faltamParaQuarentena = f.FaltamParaQuarentena,
     };
+
+    // ---------- Zoom dos erros (RN95, RN96)
+
+    private static PainelDeErros PainelDeErros(HttpContext contexto) =>
+        contexto.RequestServices.GetService<PainelDeErros>() ?? throw new IndisponivelException("o zoom dos erros roda nas instâncias com o papel coleta ou operacao.");
+
+    private static int Horas(string? horas, int padrao)
+    {
+        if (horas is null)
+        {
+            return padrao;
+        }
+
+        if (!int.TryParse(horas, NumberStyles.None, CultureInfo.InvariantCulture, out var valor) || OpenFinance.Coletor.Coleta.Saude.PainelDeErros.ValidarHoras(valor) is not null)
+        {
+            throw new ValorInvalidoException([new ErroDeCampo("horas", OpenFinance.Coletor.Coleta.Saude.PainelDeErros.ValidarHoras(0)!)]);
+        }
+
+        return valor;
+    }
+
+    private static async Task<IResult> ErrosAsync(HttpContext contexto, string? transmissora, string? horas)
+    {
+        var painel = PainelDeErros(contexto);
+        var resumo = await painel.ResumirAsync(transmissora, Horas(horas, 1), contexto.RequestAborted).ConfigureAwait(false);
+        return Results.Ok(new
+        {
+            atualizadoEm = Data(resumo.AtualizadoEm),
+            de = Data(resumo.De),
+            ate = Data(resumo.Ate),
+            horas = resumo.Horas,
+            totais = new
+            {
+                coletas = resumo.Totais.Coletas,
+                comFalha = resumo.Totais.ComFalha,
+                semSucesso = resumo.Totais.SemSucesso,
+                taxaDeErro = Math.Round(resumo.Totais.TaxaDeErro, 4),
+            },
+            itens = resumo.Itens.Select(i => new
+            {
+                transmissora = i.Chave.Transmissora,
+                nome = i.Nome,
+                familia = i.Chave.Familia,
+                fluxo = i.Chave.Fluxo,
+                endpoint = i.Chave.Endpoint,
+                desfecho = i.Chave.Desfecho,
+                codigo = i.Chave.Codigo,
+                contaFalha = i.ContaFalha,
+                ocorrencias = i.Ocorrencias,
+                coletasDoEndpoint = i.ColetasDoEndpoint,
+                fluxosAfetados = i.FluxosAfetados,
+                ultimaEm = Data(i.UltimaEm),
+                aindaAcontecendo = i.AindaAcontecendo,
+                explicacao = i.Explicacao.Frase,
+                regra = i.Explicacao.Regra,
+            }),
+        });
+    }
+
+    private static async Task<IResult> EvolucaoDosErrosAsync(
+        HttpContext contexto, string? transmissora, string? familia, string? fluxo, string? endpoint, string? desfecho, string? codigo, string? horas)
+    {
+        var painel = PainelDeErros(contexto);
+        var evolucao = await painel.EvolucaoAsync(new FiltroDosErros(transmissora, familia, fluxo, endpoint, desfecho, codigo), Horas(horas, 24), contexto.RequestAborted).ConfigureAwait(false);
+        return Results.Ok(new
+        {
+            de = Data(evolucao.De),
+            ate = Data(evolucao.Ate),
+            horas = evolucao.Horas,
+            itens = evolucao.Itens.Select(h => new { hora = Data(h.Hora), coletas = h.Coletas, comFalha = h.ComFalha, ocorrencias = h.Ocorrencias }),
+            inicioDoProblema = Data(evolucao.InicioDoProblema),
+            comecouAntesDaJanela = evolucao.ComecouAntesDaJanela,
+            ultimaEm = Data(evolucao.UltimaEm),
+            aindaAcontecendo = evolucao.AindaAcontecendo,
+        });
+    }
+
+    /// <summary>A última falha guardada no fluxo, com a chamada que falhou (RN96). O fluxo vem pelo id, como nos registros.</summary>
+    private static async Task<IResult> UltimaFalhaAsync(HttpContext contexto, ILeituraDaUltimaFalha leitura, TimeProvider relogio, string? id)
+    {
+        if (string.IsNullOrWhiteSpace(id))
+        {
+            var invalido = new ValorInvalidoException([new ErroDeCampo("id", "o id do fluxo é obrigatório.")]);
+            return Problemas.Criar(contexto, StatusCodes.Status400BadRequest, "Pedido inválido", invalido.Message, invalido.Erros);
+        }
+
+        var lido = await leitura.ObterAsync(id, relogio.GetUtcNow(), contexto.RequestAborted).ConfigureAwait(false)
+            ?? throw new NaoEncontradoException("o fluxo não existe.");
+        var f = lido.Fluxo;
+        var falha = lido.UltimaFalha;
+        var explicacao = falha is null ? null : OpenFinance.Coletor.Dominio.Coleta.ExplicacaoDoErro.Para(falha.Desfecho, falha.Codigo);
+        return Results.Ok(new
+        {
+            fluxoId = f.FluxoId,
+            transmissora = f.Transmissora,
+            consentId = f.ConsentId,
+            resourceId = f.ResourceId,
+            familia = f.Familia,
+            fluxo = f.Fluxo,
+            estado = f.Estado,
+            falhasSeguidas = f.FalhasSeguidas,
+            faltamParaQuarentena = f.FaltamParaQuarentena,
+            proximoVencimento = Data(f.ProximoVencimento),
+            ultimaFalha = falha is null ? null : new
+            {
+                em = Data(falha.Em),
+                desfecho = falha.Desfecho,
+                codigo = falha.Codigo,
+                explicacao = explicacao!.Frase,
+                regra = explicacao.Regra,
+                chamada = falha.Chamada is not { } c ? null : new
+                {
+                    metodo = c.Metodo,
+                    url = c.Url,
+                    endpoint = c.Endpoint,
+                    status = c.Status,
+                    timeout = c.Timeout,
+                    fapiInteractionId = c.FapiInteractionId,
+                    fapiRecebido = c.FapiRecebido,
+                    correlationId = c.CorrelationId,
+                    repeticoes = c.Repeticoes,
+                    inicioEm = Data(c.InicioEm),
+                    duracaoMs = c.DuracaoMs,
+                    errosOficiais = c.ErrosOficiais,
+                    corpo = c.Corpo,
+                    corpoTruncado = c.CorpoTruncado,
+                    motivoSemCorpo = c.MotivoSemCorpo,
+                },
+            },
+        });
+    }
 
     // ---------- Configuração (UC17)
 

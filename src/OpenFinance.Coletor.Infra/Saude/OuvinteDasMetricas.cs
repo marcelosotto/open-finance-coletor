@@ -102,7 +102,13 @@ public sealed class OuvinteDasMetricas : IDisposable
                 Interlocked.Exchange(ref _ultimoCiclo, agora.UtcTicks);
                 return;
             case "coletor.coleta.coletas":
-                foreach (var chave in ChavesDaSaude.DaColeta(transmissora, Etiqueta(etiquetas, "desfecho") ?? string.Empty))
+                foreach (var chave in ChavesDaSaude.DaColeta(
+                    transmissora,
+                    Etiqueta(etiquetas, "desfecho") ?? string.Empty,
+                    Etiqueta(etiquetas, "familia"),
+                    Etiqueta(etiquetas, "fluxo"),
+                    Etiqueta(etiquetas, "endpoint"),
+                    Etiqueta(etiquetas, "codigo")))
                 {
                     Somar(minuto, chave, valor);
                 }

@@ -38,6 +38,7 @@ public static class PoliticaDeDesfecho
         DesfechoDaColeta.Sucesso
         or DesfechoDaColeta.AguardandoRetry
         or DesfechoDaColeta.SemCota
+        or DesfechoDaColeta.EmPreparacao
         or DesfechoDaColeta.LimiteMensal
         or DesfechoDaColeta.FalhaNoEnvio
         or DesfechoDaColeta.RecursoIndisponivelTemporario
@@ -57,6 +58,8 @@ public static class PoliticaDeDesfecho
                 return new ReacaoAoDesfecho(0, null);
             case DesfechoDaColeta.AguardandoRetry:
                 return new ReacaoAoDesfecho(falhas, vencimentoDaExecucao ?? agora + DesfechoDaColeta.RetryPadrao);
+            case DesfechoDaColeta.EmPreparacao:
+                return new ReacaoAoDesfecho(falhas, vencimentoDaExecucao ?? agora + PreparacaoDosRecursos.EsperaMinima);
             case DesfechoDaColeta.SemCota or DesfechoDaColeta.LimiteMensal:
                 return new ReacaoAoDesfecho(falhas, vencimentoDaExecucao ?? MesDaCota.InicioDoMesSeguinte(agora));
             case DesfechoDaColeta.FalhaNoEnvio:

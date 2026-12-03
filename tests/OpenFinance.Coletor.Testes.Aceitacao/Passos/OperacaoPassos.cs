@@ -14,12 +14,14 @@ using OpenFinance.Coletor.Coleta;
 using OpenFinance.Coletor.Coleta.Agendamento;
 using OpenFinance.Coletor.Coleta.Configuracao;
 using OpenFinance.Coletor.Coleta.Execucao;
+using OpenFinance.Coletor.Coleta.Saude;
 using OpenFinance.Coletor.Dominio.Agendamento;
 using OpenFinance.Coletor.Dominio.Coleta;
 using OpenFinance.Coletor.Dominio.Configuracao;
 using OpenFinance.Coletor.Host.Operacao;
 using OpenFinance.Coletor.Infra.Coleta;
 using OpenFinance.Coletor.Infra.Fluxos;
+using OpenFinance.Coletor.Infra.Saude;
 using OpenFinance.Coletor.Testes.Compartilhado;
 using OpenFinance.Coletor.Testes.Compartilhado.Coleta;
 using Reqnroll;
@@ -647,6 +649,200 @@ public sealed class OperacaoPassos : IAsyncDisposable
         Assert.Contains("POST", filtro.Metodos);
         Assert.True(FiltroDoMqd.Passa(filtro, "POST", 404, 10, true));
         Assert.Equal("filtro-mqd:2", filtro.Versao);
+    }
+
+    // ---------- Zoom dos erros (RN95, RN96)
+
+    private const string Transacoes = "/open-banking/accounts/v2/accounts/{accountId}/transactions";
+    private readonly string _bancoDelta = Guid.NewGuid().ToString("D");
+
+    private static string ChaveDoDesfecho(string org, string familia, string fluxo, string endpoint, string desfecho, string? codigo) =>
+        ChavesDaSaude.DaColeta(org, desfecho, familia, fluxo, endpoint, codigo).Last();
+
+    [Given(@"^que na última hora o Banco Delta teve (\d+) coletas com 500 e (\d+) com sucesso nas transações da conta, e (\d+) com 202 em preparação nos recursos$")]
+    public async Task DadoErrosNaUltimaHora(long com500, long sucesso, long preparacao)
+    {
+        await AmbienteAsync();
+        await CadastrarAsync(_bancoDelta, "Banco Delta");
+        var agora = DateTimeOffset.UtcNow;
+        var minuto = new DateTimeOffset(agora.UtcTicks - (agora.UtcTicks % TimeSpan.TicksPerMinute), TimeSpan.Zero);
+        await _fabrica!.Services.GetRequiredService<ContagensRedis>().GravarAsync(new Dictionary<ChaveDoMinuto, long>
+        {
+            [new(minuto, ChaveDoDesfecho(_bancoDelta, "contas", "transacoes", Transacoes, "falha_transitoria", "500"))] = com500,
+            [new(minuto, ChaveDoDesfecho(_bancoDelta, "contas", "transacoes", Transacoes, "sucesso", null))] = sucesso,
+            [new(minuto, ChaveDoDesfecho(_bancoDelta, "recursos", "recursos", "/open-banking/resources/v3/resources", "em_preparacao", "202"))] = preparacao,
+        });
+    }
+
+    [Given(@"^(\d+) fluxos de transações do Banco Delta estão com o último desfecho 500$")]
+    public async Task DadoFluxosCom500(int quantidade)
+    {
+        for (var i = 0; i < quantidade; i++)
+        {
+            await FluxoAsync($"d-{i}", _bancoDelta, "c-d", "ativo", extras: new BsonDocument { ["ultimoDesfecho"] = "falha_transitoria", ["ultimoCodigoDeErro"] = "500", ["falhasSeguidas"] = 1 });
+        }
+    }
+
+    [When(@"^o BFF lê ""GET /api/v1/erros"" do Banco Delta$")]
+    public Task QuandoLeOsErros() => EnviarAsync(HttpMethod.Get, $"/api/v1/erros?transmissora={_bancoDelta}", motivo: null);
+
+    [When(@"^o BFF lê ""GET /api/v1/erros"" com ""horas"" ""(.+)""$")]
+    public Task QuandoLeOsErrosEm(string horas) => EnviarAsync(HttpMethod.Get, $"/api/v1/erros?horas={horas}", motivo: null);
+
+    [Then(@"^o primeiro erro deve ser o 500 das transações da conta, com (\d+) ocorrências, (\d+) fluxos afetados e a regra ""(.+)""$")]
+    public void EntaoPrimeiroErro(long ocorrencias, long afetados, string regra)
+    {
+        Assert.Equal(200, Status);
+        var primeiro = _corpo!["itens"]!.AsArray()[0]!;
+        Assert.Equal("Banco Delta", primeiro["nome"]!.GetValue<string>());
+        Assert.Equal("contas", primeiro["familia"]!.GetValue<string>());
+        Assert.Equal(Transacoes, primeiro["endpoint"]!.GetValue<string>());
+        Assert.Equal("500", primeiro["codigo"]!.GetValue<string>());
+        Assert.Equal(ocorrencias, primeiro["ocorrencias"]!.GetValue<long>());
+        Assert.Equal(afetados, primeiro["fluxosAfetados"]!.GetValue<long>());
+        Assert.Equal(regra, primeiro["regra"]!.GetValue<string>());
+        Assert.True(primeiro["contaFalha"]!.GetValue<bool>());
+        Assert.True(primeiro["aindaAcontecendo"]!.GetValue<bool>());
+        Assert.False(string.IsNullOrWhiteSpace(primeiro["explicacao"]!.GetValue<string>()));
+    }
+
+    [Then(@"^o 202 em preparação deve vir sem contar falha, com a regra ""(.+)""$")]
+    public void EntaoPreparacao(string regra)
+    {
+        var item = _corpo!["itens"]!.AsArray().Single(i => i!["desfecho"]!.GetValue<string>() == "em_preparacao")!;
+        Assert.False(item["contaFalha"]!.GetValue<bool>());
+        Assert.Equal(regra, item["regra"]!.GetValue<string>());
+    }
+
+    [Then(@"^os totais devem ter (\d+) coletas e (\d+) com falha$")]
+    public void EntaoTotaisDosErros(long coletas, long comFalha)
+    {
+        Assert.Equal(coletas, _corpo!["totais"]!["coletas"]!.GetValue<long>());
+        Assert.Equal(comFalha, _corpo!["totais"]!["comFalha"]!.GetValue<long>());
+    }
+
+    [When(@"^o BFF lê ""GET /api/v1/erros/evolucao"" do 500 do Banco Delta em (\d+) horas$")]
+    public Task QuandoLeAEvolucao(int horas) =>
+        EnviarAsync(HttpMethod.Get, $"/api/v1/erros/evolucao?transmissora={_bancoDelta}&familia=contas&fluxo=transacoes&codigo=500&horas={horas}", motivo: null);
+
+    [Then(@"^a evolução deve ter (\d+) horas, com (\d+) ocorrências e (\d+) coletas na hora corrente$")]
+    public void EntaoEvolucao(int horas, long ocorrencias, long coletas)
+    {
+        Assert.Equal(200, Status);
+        var itens = _corpo!["itens"]!.AsArray();
+        Assert.Equal(horas, itens.Count);
+        Assert.Equal(ocorrencias, itens[^1]!["ocorrencias"]!.GetValue<long>());
+        Assert.Equal(coletas, itens[^1]!["coletas"]!.GetValue<long>());
+        Assert.Equal(0, itens[0]!["ocorrencias"]!.GetValue<long>());
+    }
+
+    [Then(@"^o começo do problema deve ser a hora corrente, ainda acontecendo$")]
+    public void EntaoComecoDoProblema()
+    {
+        var itens = _corpo!["itens"]!.AsArray();
+        Assert.Equal(itens[^1]!["hora"]!.GetValue<string>(), _corpo!["inicioDoProblema"]!.GetValue<string>());
+        Assert.False(_corpo!["comecouAntesDaJanela"]!.GetValue<bool>());
+        Assert.True(_corpo!["aindaAcontecendo"]!.GetValue<bool>());
+    }
+
+    [Given(@"^fluxos ativos do Banco Estável com o último desfecho ""(.+)"", código ""(.+)"" e (\d+) e (\d+) falhas seguidas, e outro com ""sucesso""$")]
+    public async Task DadoFluxosPeloDesfecho(string desfecho, string codigo, int falhas1, int falhas2)
+    {
+        await FluxoAsync("x-1", BancoEstavel, "c-1", "ativo", extras: new BsonDocument { ["ultimoDesfecho"] = desfecho, ["ultimoCodigoDeErro"] = codigo, ["falhasSeguidas"] = falhas1 });
+        await FluxoAsync("x-2", BancoEstavel, "c-1", "ativo", extras: new BsonDocument { ["ultimoDesfecho"] = desfecho, ["ultimoCodigoDeErro"] = codigo, ["falhasSeguidas"] = falhas2 });
+        await FluxoAsync("x-3", BancoEstavel, "c-1", "ativo", extras: new BsonDocument { ["ultimoDesfecho"] = "sucesso", ["ultimoCodigoDeErro"] = BsonNull.Value });
+        await FluxoAsync("x-4", BancoEstavel, "c-1", "ativo", extras: new BsonDocument { ["ultimoDesfecho"] = "timeout", ["ultimoCodigoDeErro"] = "timeout" });
+    }
+
+    [When(@"^o BFF lista ""GET /api/v1/fluxos"" com ""codigo"" ""(.+)"" e ""comFalha"" ""(.+)""$")]
+    public Task QuandoListaPeloCodigo(string codigo, string comFalha) =>
+        EnviarAsync(HttpMethod.Get, $"/api/v1/fluxos?codigo={codigo}&comFalha={comFalha}", motivo: null);
+
+    [Then(@"^a resposta deve trazer só os dois fluxos com o código ""(.+)"", com (\d+) e (\d+) falhas para a quarentena$")]
+    public void EntaoFluxosPeloCodigo(string codigo, int faltam1, int faltam2)
+    {
+        Assert.Equal(200, Status);
+        var itens = _corpo!["itens"]!.AsArray();
+        Assert.Equal(["x-1", "x-2"], itens.Select(Id));
+        Assert.All(itens, i => Assert.Equal(codigo, i!["ultimoCodigoDeErro"]!.GetValue<string>()));
+        Assert.Equal([faltam1, faltam2], itens.Select(i => i!["faltamParaQuarentena"]!.GetValue<int>()));
+    }
+
+    [Given(@"^fluxos do Banco Estável com a última falha há 10 minutos, há 1 minuto e sem falha guardada$")]
+    public async Task DadoFluxosPelaUltimaFalha()
+    {
+        await FluxoAsync("u-dez", BancoEstavel, "c-1", "ativo", extras: new BsonDocument { ["ultimaFalhaEm"] = new BsonDateTime(DateTime.UtcNow.AddMinutes(-10)) });
+        await FluxoAsync("u-um", BancoEstavel, "c-1", "ativo", extras: new BsonDocument { ["ultimaFalhaEm"] = new BsonDateTime(DateTime.UtcNow.AddMinutes(-1)) });
+        await FluxoAsync("u-sem", BancoEstavel, "c-1", "ativo");
+    }
+
+    [When(@"^o BFF lista ""GET /api/v1/fluxos"" com ""ordem"" ""ultimaFalha"" de um em um$")]
+    public async Task QuandoListaPelaUltimaFalha()
+    {
+        _paginasPelaFalha.Clear();
+        string? cursor = null;
+        do
+        {
+            await EnviarAsync(HttpMethod.Get, "/api/v1/fluxos?ordem=ultimaFalha&limite=1" + (cursor is null ? string.Empty : "&cursor=" + Uri.EscapeDataString(cursor)), motivo: null);
+            Assert.Equal(200, Status);
+            _paginasPelaFalha.AddRange(_corpo!["itens"]!.AsArray().Select(Id));
+            cursor = _corpo!["proximoCursor"]?.GetValue<string>();
+        }
+        while (cursor is not null);
+    }
+
+    [Then(@"^as páginas devem trazer a falha de 1 minuto, a de 10 minutos e o fluxo sem falha, nessa ordem$")]
+    public void EntaoPelaUltimaFalha() => Assert.Equal(["u-um", "u-dez", "u-sem"], _paginasPelaFalha);
+
+    private readonly List<string> _paginasPelaFalha = [];
+
+    [Given(@"^que o fluxo ""(.+)"" do Banco Estável guardou a última falha com 500 e o envelope de erro$")]
+    public async Task DadoUltimaFalha(string id)
+    {
+        var em = DateTimeOffset.UtcNow.AddMinutes(-2);
+        var falha = new UltimaFalha(em, "falha_transitoria", "500", new ChamadaQueFalhou(
+            "GET",
+            "/open-banking/accounts/v2/accounts/conta-mariana/transactions?fromBookingDate=2026-12-02&toBookingDate=2026-12-03&page-size=1000",
+            Transacoes,
+            500,
+            false,
+            "f0f0f0f0-0000-4000-8000-000000000001",
+            null,
+            "corr-da-falha",
+            3,
+            em,
+            120,
+            ["INTERNAL_ERROR"],
+            """{"errors":[{"code":"INTERNAL_ERROR","title":"Erro interno","detail":"Falha simulada"}]}""",
+            false,
+            null));
+        await FluxoAsync(id, BancoEstavel, "c-1", "ativo", extras: new BsonDocument
+        {
+            ["ultimoDesfecho"] = "falha_transitoria",
+            ["ultimoCodigoDeErro"] = "500",
+            ["falhasSeguidas"] = 2,
+            ["ultimoCorrelationId"] = "corr-da-falha",
+            ["ultimaFalhaEm"] = new BsonDateTime(em.UtcDateTime),
+            ["ultimaFalha"] = DocumentoDaFalha.Para(falha),
+        });
+    }
+
+    [When(@"^o BFF lê ""GET /api/v1/fluxos/falha"" do fluxo ""(.+)""$")]
+    public Task QuandoLeAFalha(string id) => EnviarAsync(HttpMethod.Get, $"/api/v1/fluxos/falha?id={Uri.EscapeDataString(id)}", motivo: null);
+
+    [Then(@"^a resposta deve trazer a URL, o status 500, o correlationId, o envelope de erro e a regra ""(.+)""$")]
+    public void EntaoAFalha(string regra)
+    {
+        Assert.Equal(200, Status);
+        Assert.Equal(3, _corpo!["faltamParaQuarentena"]!.GetValue<int>());
+        var falha = _corpo!["ultimaFalha"]!;
+        Assert.Equal(regra, falha["regra"]!.GetValue<string>());
+        var chamada = falha["chamada"]!;
+        Assert.StartsWith("/open-banking/accounts/v2/accounts/conta-mariana/transactions?", chamada["url"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Equal(500, chamada["status"]!.GetValue<int>());
+        Assert.Equal("corr-da-falha", chamada["correlationId"]!.GetValue<string>());
+        Assert.Equal(["INTERNAL_ERROR"], chamada["errosOficiais"]!.AsArray().Select(e => e!.GetValue<string>()));
+        Assert.Contains("Falha simulada", chamada["corpo"]!.GetValue<string>(), StringComparison.Ordinal);
     }
 
     private sealed class MonitorFixo(OpcoesDoFiltroMqd valor) : IOptionsMonitor<OpcoesDoFiltroMqd>

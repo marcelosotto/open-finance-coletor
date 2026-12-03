@@ -72,6 +72,7 @@ internal static class ComposicaoDaOperacao
         servicos.TryAddSingleton<IConfiguracaoDosFluxos, ConfiguracaoDosFluxos>();
         servicos.TryAddSingleton<IConsultaDeConsentimentos>(sp => new ConsultaDeConsentimentosMongo(sp.GetRequiredService<IMongoDatabase>()));
         servicos.TryAddSingleton<IListaDeFluxos>(sp => new ListaDeFluxosMongo(sp.GetRequiredService<IMongoDatabase>()));
+        servicos.TryAddSingleton<ILeituraDaUltimaFalha>(sp => new ListaDeFluxosMongo(sp.GetRequiredService<IMongoDatabase>()));
         servicos.TryAddSingleton<IAlertasPaginados>(sp => new AlertasPaginadosMongo(sp.GetRequiredService<IMongoDatabase>()));
         servicos.TryAddSingleton<ILeituraDaAuditoria>(sp => new AuditoriaMongo(sp.GetRequiredService<IMongoDatabase>()));
         servicos.TryAddSingleton<IClassificadorDeFalhas, ClassificadorDeFalhasMongo>();

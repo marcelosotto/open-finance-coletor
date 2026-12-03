@@ -197,7 +197,8 @@ public sealed class RepositorioDeFluxosMongo(IMongoDatabase banco) : IRepositori
                 dono,
                 documento["leaseNumero"].ToInt64(),
                 documento.GetValue("dataCoberta", BsonNull.Value) is { IsValidDateTime: true } coberta ? DateOnly.FromDateTime(coberta.ToUniversalTime()) : null,
-                documento.GetValue("falhasSeguidas", 0).ToInt32()));
+                documento.GetValue("falhasSeguidas", 0).ToInt32(),
+                documento.GetValue("criadoEm", BsonNull.Value) is { IsValidDateTime: true } criado ? new DateTimeOffset(criado.ToUniversalTime(), TimeSpan.Zero) : null));
         }
 
         return pegos;
@@ -270,6 +271,13 @@ public sealed class RepositorioDeFluxosMongo(IMongoDatabase banco) : IRepositori
         if (resultado.CorrelationId is { } correlationId)
         {
             mudancas["ultimoCorrelationId"] = Literal(correlationId);
+        }
+
+        if (resultado.Falha is { } falha)
+        {
+            // A última falha, sobrescrita a cada coleta sem sucesso (RN96).
+            mudancas["ultimaFalhaEm"] = new BsonDateTime(falha.Em.UtcDateTime);
+            mudancas["ultimaFalha"] = new BsonDocument("$literal", DocumentoDaFalha.Para(falha));
         }
 
         var pipeline = new EmptyPipelineDefinition<BsonDocument>().AppendStage<BsonDocument, BsonDocument, BsonDocument>(new BsonDocument("$set", mudancas));

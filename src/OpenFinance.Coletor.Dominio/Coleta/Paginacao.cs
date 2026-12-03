@@ -125,6 +125,9 @@ public static class DesfechoDaColeta
     public const string RecursoIndisponivelTemporario = "recurso_indisponivel_temporario";
     public const string RecursoIndisponivel = "recurso_indisponivel";
 
+    /// <summary>O 202 da API de Recursos dentro do prazo de preparação: não é falha (RN46b).</summary>
+    public const string EmPreparacao = "em_preparacao";
+
     /// <summary>A espera do <c>falha_no_envio</c> e o primeiro passo do backoff da RN50.</summary>
     public static readonly TimeSpan EsperaDeFalha = TimeSpan.FromMinutes(5);
 
